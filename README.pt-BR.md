@@ -37,7 +37,7 @@ O ClickTrail só age nos caminhos que você ativa e ajusta nas configurações d
 
 ## Consentimento e privacidade
 
-Quando o consentimento é obrigatório, nada é armazenado até o visitante aceitar. O ClickTrail escuta o próprio banner, Cookiebot, OneTrust, Complianz, GTM ou uma fonte personalizada, ou detecta a fonte para você. O ClickTrail segue as decisões do Cookiebot e do Complianz, inclusive mudanças que o visitante faz na própria página. Quando o consentimento é retirado, o ClickTrail limpa o que armazenou e remove dos links os parâmetros que ele mesmo adicionou. Itens na fila de entrega verificam o consentimento atual de novo logo antes do envio, e a decisão de consentimento fica sincronizada entre abas. O comportamento pode ser strict, relaxed ou por região (geo). O ClickTrail ajuda você a implementar o consentimento; a conformidade continua dependendo das suas exigências legais e das suas configurações.
+Quando o consentimento é obrigatório, nada é armazenado até o visitante aceitar. O ClickTrail escuta o próprio banner, Cookiebot, OneTrust, Complianz, CookieYes, a WP Consent API, GTM ou uma fonte personalizada, ou detecta a fonte para você. O ClickTrail segue as decisões do Cookiebot e do Complianz, inclusive mudanças que o visitante faz na própria página. Quando o consentimento é retirado, o ClickTrail limpa o que armazenou e remove dos links os parâmetros que ele mesmo adicionou. Itens na fila de entrega verificam o consentimento atual de novo logo antes do envio, e a decisão de consentimento fica sincronizada entre abas. O comportamento pode ser strict, relaxed ou por região (geo). O ClickTrail ajuda você a implementar o consentimento; a conformidade continua dependendo das suas exigências legais e das suas configurações.
 
 ## O que ele não faz
 
@@ -76,7 +76,7 @@ Marcadores de mídia paga também são capturados como campos do toque, mas nunc
 - **Formulários**: Contact Form 7, Elementor Forms (Pro), Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
 - **Comércio**: WooCommerce, Easy Digital Downloads (3.0+)
 - **Cadastro**: Ultimate Member
-- **Fontes de consentimento**: banner do ClickTrail, Cookiebot, OneTrust, Complianz, GTM, personalizada
+- **Fontes de consentimento**: banner do ClickTrail, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, GTM, personalizada
 - **Webhooks**: Calendly, HubSpot, Typeform
 - **Chaves de adaptadores server-side**: coletor genérico, sGTM, Meta CAPI, Google Ads / GA4, LinkedIn CAPI, Pinterest Conversions API, TikTok Events API (status acima)
 - **Campos extras capturados**: `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbc`, `fbp`, `_ttp`, `li_gc`, `ga_client_id`, `ga_session_id`

@@ -40,13 +40,15 @@ class Consent_Mode_Settings extends Setting {
 	 * @var array<string,true>
 	 */
 	public const ALLOWED_CMP_SOURCES = array(
-		'auto'      => true,
-		'plugin'    => true,
-		'cookiebot' => true,
-		'onetrust'  => true,
-		'complianz' => true,
-		'gtm'       => true,
-		'custom'    => true,
+		'auto'           => true,
+		'plugin'         => true,
+		'cookiebot'      => true,
+		'onetrust'       => true,
+		'complianz'      => true,
+		'cookieyes'      => true,
+		'wp_consent_api' => true,
+		'gtm'            => true,
+		'custom'         => true,
 	);
 
 	/**

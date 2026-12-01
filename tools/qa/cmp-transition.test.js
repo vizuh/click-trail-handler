@@ -74,7 +74,7 @@ function selectorFor(elements) {
   }));
 }
 
-function boot({ search = '?gclid=G1&utm_source=google', cookiebot, seed = {}, config = {}, eventsConfig = {}, elements = [], calendly } = {}) {
+function boot({ search = '?gclid=G1&utm_source=google', cookiebot, seed = {}, config = {}, eventsConfig = {}, elements = [], calendly, cmpSource = 'cookiebot', setup } = {}) {
   const writes = new Set();
   // Deferred work and network sends are recorded, never run implicitly, so a test can fire them on purpose.
   const timers = [];
@@ -152,7 +152,7 @@ function boot({ search = '?gclid=G1&utm_source=google', cookiebot, seed = {}, co
       enabled: true,
       cookieName: 'ct_consent',
       serverCookieName: 'ct_consent_state',
-      cmpSource: 'cookiebot',
+      cmpSource,
       timeout: 3000,
       fallbackGranted: false,
     },
@@ -161,6 +161,7 @@ function boot({ search = '?gclid=G1&utm_source=google', cookiebot, seed = {}, co
   window.self = window;
   if (cookiebot) window.Cookiebot = cookiebot;
   if (calendly) window.Calendly = calendly;
+  if (setup) setup(window, jar);
   Object.entries(seed).forEach(([key, value]) => { window.localStorage.values[key] = value; });
 
   const context = vm.createContext(window);
@@ -213,7 +214,63 @@ function isListed(listed, written) {
   });
 }
 
+// CookieYes 3.x: getCkyConsent() plus cookieyes_consent_update on document, also fired at load with defaults (#245).
+function cookieYesPage(cmpSource = 'cookieyes') {
+  const state = { isUserActionCompleted: false, categories: { necessary: true, analytics: false, advertisement: false } };
+  const page = boot({ cmpSource, setup: (window) => { window.getCkyConsent = () => JSON.parse(JSON.stringify(state)); } });
+  page.cookieYes = (changes) => {
+    Object.assign(state, changes.state || {});
+    Object.assign(state.categories, changes.categories || {});
+    page.document.dispatchEvent(new page.window.CustomEvent('cookieyes_consent_update', { detail: { accepted: [], rejected: [] } }));
+  };
+  return page;
+}
+
+// WP Consent API 2.x: wp_set_consent() writes `<prefix>_<category>` = allow|deny, then fires the event (#245).
+const isWpConsentCookie = (key) => key.startsWith('cookie:wp_consent_');
+function wpConsentPage() {
+  const page = boot({ cmpSource: 'wp_consent_api', setup: (window) => { window.consent_api = { cookie_prefix: 'wp_consent' }; } });
+  page.wpSetConsent = (value) => {
+    page.jar.wp_consent_marketing = value;
+    page.jar.wp_consent_statistics = value;
+    page.document.dispatchEvent(new page.window.CustomEvent('wp_listen_for_consent_change', { detail: { marketing: value } }));
+  };
+  return page;
+}
+
 const tests = {
+  'CookieYes: default-state event stores nothing, accept stores the gclid, withdrawal clears it'() {
+    const page = cookieYesPage();
+    page.cookieYes({});
+    assert.deepStrictEqual(page.present(), [], 'the load-time default state is not a decision');
+    page.cookieYes({ state: { isUserActionCompleted: true }, categories: { advertisement: true, analytics: true } });
+    assert.ok(page.data().includes('G1'), 'gclid must be stored after accept');
+    assert.ok(page.present().includes('cookie:attribution'));
+    page.cookieYes({ categories: { advertisement: false } });
+    assert.deepStrictEqual(page.present().filter((key) => !CONSENT_KEYS.includes(key)), []);
+  },
+
+  'CookieYes is followed in auto mode'() {
+    const page = cookieYesPage('auto');
+    page.cookieYes({ state: { isUserActionCompleted: true }, categories: { advertisement: true } });
+    assert.ok(page.data().includes('G1'));
+  },
+
+  'plugin source ignores a CookieYes decision'() {
+    const page = cookieYesPage('plugin');
+    page.cookieYes({ state: { isUserActionCompleted: true }, categories: { advertisement: true } });
+    assert.ok(!page.present().includes('cookie:attribution'), 'plugin source must wait for the native banner');
+  },
+
+  'WP Consent API: no category cookie stores nothing, allow stores the gclid, deny clears it'() {
+    const page = wpConsentPage();
+    assert.deepStrictEqual(page.present(), []);
+    page.wpSetConsent('allow');
+    assert.ok(page.data().includes('G1'), 'gclid must be stored after allow');
+    page.wpSetConsent('deny');
+    assert.deepStrictEqual(page.present().filter((key) => !CONSENT_KEYS.includes(key) && !isWpConsentCookie(key)), []);
+  },
+
   'pending decision writes nothing'() {
     const page = boot({ cookiebot: pendingCookiebot() });
     assert.deepStrictEqual([...page.writes], []);

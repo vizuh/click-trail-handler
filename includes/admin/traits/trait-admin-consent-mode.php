@@ -95,13 +95,15 @@ trait Admin_Consent_Mode_Trait {
 		$value      = $settings->get();
 		$cmp_source = isset( $value['cmp_source'] ) ? sanitize_key( (string) $value['cmp_source'] ) : 'auto';
 		$options    = array(
-			'auto'      => __( 'Auto-detect', 'click-trail-handler' ),
-			'plugin'    => __( 'ClickTrail built-in banner', 'click-trail-handler' ),
-			'cookiebot' => __( 'Cookiebot / Usercentrics', 'click-trail-handler' ),
-			'onetrust'  => __( 'OneTrust', 'click-trail-handler' ),
-			'complianz' => __( 'Complianz', 'click-trail-handler' ),
-			'gtm'       => __( 'Google Consent Mode via GTM', 'click-trail-handler' ),
-			'custom'    => __( 'Custom integration', 'click-trail-handler' ),
+			'auto'           => __( 'Auto-detect', 'click-trail-handler' ),
+			'plugin'         => __( 'ClickTrail built-in banner', 'click-trail-handler' ),
+			'cookiebot'      => __( 'Cookiebot / Usercentrics', 'click-trail-handler' ),
+			'onetrust'       => __( 'OneTrust', 'click-trail-handler' ),
+			'complianz'      => __( 'Complianz', 'click-trail-handler' ),
+			'cookieyes'      => __( 'CookieYes', 'click-trail-handler' ),
+			'wp_consent_api' => __( 'WP Consent API', 'click-trail-handler' ),
+			'gtm'            => __( 'Google Consent Mode via GTM', 'click-trail-handler' ),
+			'custom'         => __( 'Custom integration', 'click-trail-handler' ),
 		);
 		?>
 		<select id="clicutcl_cmp_source" name="clicutcl_consent_mode[cmp_source]" class="clicktrail-field-select">

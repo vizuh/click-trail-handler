@@ -478,6 +478,61 @@
         return true;
     }
 
+    // CookieYes (cookie-law-info 3.x). getCkyConsent() returns { categories: { advertisement,
+    // analytics, ... }, isUserActionCompleted }. CookieYes also fires cookieyes_consent_update
+    // on page load with the law's default state, before the visitor acts, so state counts only
+    // once isUserActionCompleted is true (like Cookiebot.hasResponse). The listener is bound
+    // even when CookieYes has not loaded yet: its script may run after this one.
+    function tryCookieYes() {
+        function readState() {
+            if (typeof window.getCkyConsent !== 'function') return;
+            var consent;
+            try {
+                consent = window.getCkyConsent();
+            } catch (e) {
+                return;
+            }
+            if (!consent || !consent.isUserActionCompleted) return;
+            var categories = consent.categories || {};
+            resolve({
+                analytics: !!categories.analytics,
+                marketing: !!categories.advertisement
+            }, 'cookieyes', true);
+        }
+
+        document.addEventListener('cookieyes_consent_update', readState);
+        readState();
+
+        return typeof window.getCkyConsent === 'function';
+    }
+
+    // WP Consent API (wp-consent-api 2.x). Category consent lives in `<prefix>_<category>`
+    // cookies set to `allow` or `deny`; wp_set_consent() writes the cookie, then fires
+    // wp_listen_for_consent_change. wp_has_consent() is not used: it returns true when no
+    // consent type is set or in opt-out mode before any choice, which is not a decision.
+    // Service-level consent (wp_has_service_consent) needs ClickTrail registered as a service
+    // through wp_add_cookie_info(), which it is not, so only categories are read.
+    function tryWpConsentApi() {
+        function prefix() {
+            var api = window.consent_api;
+            return String((api && api.cookie_prefix) || 'wp_consent');
+        }
+
+        function readState() {
+            var marketing = readCookie(prefix() + '_marketing');
+            if (marketing !== 'allow' && marketing !== 'deny') return;
+            resolve({
+                analytics: readCookie(prefix() + '_statistics') === 'allow',
+                marketing: marketing === 'allow'
+            }, 'wp-consent-api', true);
+        }
+
+        document.addEventListener('wp_listen_for_consent_change', readState);
+        readState();
+
+        return typeof window.wp_has_consent === 'function' || typeof window.consent_api !== 'undefined';
+    }
+
     function extractGcmState(entry, key) {
         if (!entry) return null;
 
@@ -617,6 +672,16 @@
             startTimeoutFallback();
             return;
         }
+        if (source === 'cookieyes') {
+            tryCookieYes();
+            startTimeoutFallback();
+            return;
+        }
+        if (source === 'wp_consent_api') {
+            tryWpConsentApi();
+            startTimeoutFallback();
+            return;
+        }
 
         // Auto detect mode.
         if (tryCookiebot()) {
@@ -630,6 +695,11 @@
         if (tryComplianz()) {
             startTimeoutFallback();
             return;
+        }
+        // CookieYes and WP Consent API may load after this script, so both listeners stay bound
+        // unless CookieYes is already here (it also feeds WP Consent API, which would repeat it).
+        if (!tryCookieYes()) {
+            tryWpConsentApi();
         }
         tryGoogleConsentMode();
         startTimeoutFallback();

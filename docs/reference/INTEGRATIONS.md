@@ -536,8 +536,31 @@ Configured consent sources (source-present; runtime precedence still requires ve
 - Cookiebot
 - OneTrust
 - Complianz
+- CookieYes (`cookieyes`)
+- WP Consent API (`wp_consent_api`)
 - GTM
 - custom bridge
+
+CookieYes and WP Consent API (#245):
+
+- **CookieYes** (cookie-law-info 3.x, read 3.5.10): the bridge reads `getCkyConsent()` (`categories.advertisement` →
+  marketing, `categories.analytics` → analytics) on load and on every `cookieyes_consent_update` event. CookieYes fires
+  that event on page load too, with the law's default state, so the bridge only accepts the state once
+  `isUserActionCompleted` is true, like `Cookiebot.hasResponse`. Up to 1.14.0, setup detection mapped CookieYes to the
+  `plugin` source, which skipped every CMP listener.
+- **WP Consent API** (wp-consent-api 2.x, read 2.1.0): the bridge reads the `<cookie_prefix>_marketing` and
+  `<cookie_prefix>_statistics` cookies (prefix from `consent_api.cookie_prefix`, default `wp_consent`) on load and on
+  `wp_listen_for_consent_change`. Only `allow` or `deny` counts as a decision. `wp_has_consent()` is not used, because
+  it returns true when no consent type is set or in opt-out mode before any choice. Service-level consent
+  (`wp_has_service_consent`, `wp_consent_api_status_change_service`) is not read: ClickTrail does not register itself
+  as a service through `wp_add_cookie_info()`. The `wp_consent_api_registered_{plugin}` compatibility filter is a
+  registration only, not a consent source.
+- In `auto` mode, after Cookiebot, OneTrust and Complianz, the bridge listens to CookieYes, and to WP Consent API when
+  CookieYes is not on the page yet (CookieYes also writes WP Consent API, which would repeat the same decision).
+  Setup detection lists WP Consent API last, so a specific CMP wins the suggestion.
+- Choosing `plugin` still uses only the native banner and never follows a detected CookieYes install.
+- Evidence: Node contract tests in `tools/qa/consent-bridge.test.js` against the two vendors' documented globals and
+  events, read from their WordPress.org source. Not run against a real CookieYes or WP Consent API install.
 
 Implementation note:
 
