@@ -396,6 +396,20 @@ It is designed for deterministic local checks such as:
 - GTM plus native destination ownership overlap
 - delivery enabled without an endpoint URL
 
+When the scan itself fails, the status line names the cause instead of only "Conflict scan failed." (#248):
+
+| Message starts with | Meaning | What to do |
+|---|---|---|
+| `HTTP 403: the security check failed` | admin-ajax answered `-1`: the page's nonce expired or the session ended | Reload Diagnostics and run the scan again |
+| `HTTP 403 (forbidden)` | The user lacks `manage_options` | Run it as an administrator |
+| `HTTP 400: WordPress did not run the scan (response 0)` | admin-ajax answered `0`: no handler ran for the action, usually a lost login | Log in again and reload |
+| `HTTP 500 (conflict_scan_failed)` | A PHP error was thrown inside the scan; the message names it with file and line | The same text is kept as Diagnostics' Last Error (`conflict_scan_failed`) after a reload, for support |
+| `HTTP <status>: the server sent an unexpected response` | Not JSON: a fatal error page, a WAF or a security plugin block. The first 160 characters follow, without markup | Check the PHP error log and any firewall rule on `admin-ajax.php` |
+| `admin-ajax.php could not be reached` | The request never got a response (network, blocked URL, browser extension) | Retry; check firewall and security plugins |
+| `No response after 90 seconds` | The browser stopped waiting | The server may still be running the scan; check PHP time limits and proxy timeouts |
+
+A fatal error PHP cannot catch (out of memory, time limit) arrives as the unexpected-response row and is not stored as Last Error.
+
 ## Backup and Restore
 
 Diagnostics backup actions call:
