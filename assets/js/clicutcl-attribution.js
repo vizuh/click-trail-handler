@@ -509,6 +509,47 @@
         return medium === 'paid_social' ? 'Paid Social' : 'Paid Search';
     }
 
+    // AI assistants, matched by referrer host and, when the referrer is missing (app clicks often
+    // send none), by utm_source (#246). utm_source matches when it is a listed host or a subdomain
+    // of one (`chatgpt.com`), or one of the bare names. Bare names are only ones no other channel
+    // uses: `meta` stays Facebook, `you` and `duck` are too generic. Keep this table, its order,
+    // and Gf_Channel_Resolver::AI_ASSISTANTS identical. Order matters only for overlapping hosts.
+    var AI_ASSISTANTS = [
+        { label: 'ChatGPT', hosts: ['chatgpt.com', 'chat.openai.com'], sources: ['chatgpt'] },
+        { label: 'Perplexity', hosts: ['perplexity.ai'], sources: ['perplexity'] },
+        { label: 'Microsoft Copilot', hosts: ['copilot.microsoft.com'], sources: ['copilot'] },
+        { label: 'Gemini', hosts: ['gemini.google.com'], sources: ['gemini'] },
+        { label: 'Claude', hosts: ['claude.ai'], sources: ['claude'] },
+        { label: 'Grok', hosts: ['grok.com'], sources: ['grok'] },
+        { label: 'DeepSeek', hosts: ['deepseek.com'], sources: ['deepseek'] },
+        { label: 'Meta AI', hosts: ['meta.ai'], sources: [] },
+        { label: 'Mistral', hosts: ['chat.mistral.ai'], sources: ['mistral'] },
+        { label: 'Poe', hosts: ['poe.com'], sources: ['poe'] },
+        { label: 'You.com', hosts: ['you.com'], sources: [] },
+        { label: 'Duck.ai', hosts: ['duck.ai'], sources: [] },
+        { label: 'Phind', hosts: ['phind.com'], sources: ['phind'] }
+    ];
+
+    function aiLabelFromHost(host) {
+        for (var i = 0; i < AI_ASSISTANTS.length; i++) {
+            for (var j = 0; j < AI_ASSISTANTS[i].hosts.length; j++) {
+                if (hostMatchesDomain(host, AI_ASSISTANTS[i].hosts[j])) return AI_ASSISTANTS[i].label;
+            }
+        }
+        return '';
+    }
+
+    // utm_source is free text: accept `chatgpt.com`, `https://chatgpt.com/` or a bare name.
+    function aiLabelFromSource(source) {
+        var value = String(source || '').toLowerCase().trim()
+            .replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/)[0];
+        if (!value) return '';
+        for (var i = 0; i < AI_ASSISTANTS.length; i++) {
+            if (AI_ASSISTANTS[i].sources.indexOf(value) !== -1) return AI_ASSISTANTS[i].label;
+        }
+        return value.indexOf('.') !== -1 ? aiLabelFromHost(value) : '';
+    }
+
     function resolveChannelLabel(params, referrer) {
         // Paid click IDs — highest priority, checked before referrer
         if (params.gclid || params.gbraid || params.wbraid || params.gad_source) return 'Google Ads';
@@ -537,25 +578,24 @@
         // referrer block so a paid Google visit does not fall through to organic
         if (PAID_MEDIUMS.indexOf(med) !== -1) return paidLabelFromSource(utmSrc, med);
 
+        // AI assistant named in utm_source: app clicks often arrive with no referrer
+        var aiSourceLabel = aiLabelFromSource(utmSrc);
+        if (aiSourceLabel) return aiSourceLabel;
+
         // Referrer-based classification
         var refUrl = parseUrlSafely(referrer);
         var refHost = refUrl ? normalizeHostname(refUrl.hostname) : '';
 
         if (refHost) {
             // AI assistants — before search engines so gemini.google.com does not match Google Organic
-            if (hostMatchesDomain(refHost, 'chatgpt.com') || hostMatchesDomain(refHost, 'chat.openai.com')) return 'ChatGPT';
-            if (hostMatchesDomain(refHost, 'perplexity.ai')) return 'Perplexity';
-            if (hostMatchesDomain(refHost, 'copilot.microsoft.com') ||
-                (hostMatchesDomain(refHost, 'bing.com') && refUrl.pathname && refUrl.pathname.startsWith('/chat'))) {
+            var aiHostLabel = aiLabelFromHost(refHost);
+            if (aiHostLabel) return aiHostLabel;
+            if (hostMatchesDomain(refHost, 'bing.com') && refUrl.pathname && refUrl.pathname.startsWith('/chat')) {
                 return 'Microsoft Copilot';
             }
-            if (hostMatchesDomain(refHost, 'gemini.google.com')) return 'Gemini';
-            if (hostMatchesDomain(refHost, 'claude.ai')) return 'Claude';
-            if (hostMatchesDomain(refHost, 'grok.com') ||
-                (hostMatchesDomain(refHost, 'x.com') && refUrl.pathname && refUrl.pathname.startsWith('/i/grok'))) {
+            if (hostMatchesDomain(refHost, 'x.com') && refUrl.pathname && refUrl.pathname.startsWith('/i/grok')) {
                 return 'Grok';
             }
-            if (hostMatchesDomain(refHost, 'deepseek.com')) return 'DeepSeek';
 
             // Organic search
             if (hostMatchesLabel(refHost, 'google')) return 'Google Organic';

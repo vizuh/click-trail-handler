@@ -548,6 +548,35 @@ Consent bridge assets:
 - `assets/js/clicutcl-consent-bridge.js`
 - `assets/js/clicutcl-consent.js`
 
+### AI assistant channel labels
+
+The channel classifier (`resolveChannelLabel()` in `assets/js/clicutcl-attribution.js` and its PHP twin
+`Gf_Channel_Resolver`) labels visits from AI assistants with one shared table, `AI_ASSISTANTS`, kept identical in
+both files:
+
+| Label | Referrer hosts (and subdomains) | Bare `utm_source` names |
+|---|---|---|
+| ChatGPT | `chatgpt.com`, `chat.openai.com` | `chatgpt` |
+| Perplexity | `perplexity.ai` | `perplexity` |
+| Microsoft Copilot | `copilot.microsoft.com` (also `bing.com/chat…`) | `copilot` |
+| Gemini | `gemini.google.com` | `gemini` |
+| Claude | `claude.ai` | `claude` |
+| Grok | `grok.com` (also `x.com/i/grok…`) | `grok` |
+| DeepSeek | `deepseek.com` | `deepseek` |
+| Meta AI | `meta.ai` | none (`meta` stays Facebook) |
+| Mistral | `chat.mistral.ai` | `mistral` |
+| Poe | `poe.com` | `poe` |
+| You.com | `you.com` | none (`you` is too generic) |
+| Duck.ai | `duck.ai` | none (`duckduckgo.com` stays DuckDuckGo) |
+| Phind | `phind.com` | `phind` |
+
+Since #246 a visit is labelled from `utm_source` when it names one of these hosts (`chatgpt.com`,
+`https://chatgpt.com/`) or a bare name, even with no referrer, which is common for clicks from AI apps. Click IDs,
+`oppref` (`ChatGPT Ads`), email-platform signals and a paid `utm_medium` are checked first and still win. Which
+assistants actually append a `utm_source` is not verified here; the table only decides what a value means when one
+arrives. To add an assistant, add one row to both tables and a case to `tests/fixtures/ai-channel/cases.json`,
+which both `tools/qa/ai-channel.test.js` and `tests/unit/AiChannelParityTest.php` run.
+
 ## Browser Event and Analytics Helpers
 
 ## Google Tag Manager
