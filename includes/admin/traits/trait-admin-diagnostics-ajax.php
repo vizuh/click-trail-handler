@@ -321,17 +321,48 @@ trait Admin_Diagnostics_Ajax_Trait {
 	 */
 	public function ajax_conflict_scan() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_send_json_error( array( 'message' => __( 'Forbidden', 'click-trail-handler' ) ), 403 );
+			wp_send_json_error(
+				array(
+					'code'    => 'forbidden',
+					'message' => __( 'Forbidden', 'click-trail-handler' ),
+				),
+				403
+			);
 		}
 		check_ajax_referer( 'clicutcl_diag', 'nonce' );
 
+		try {
+			$payload = $this->conflict_scan_payload();
+		} catch ( \Throwable $e ) {
+			// A thrown error used to surface only as the generic "Conflict scan failed." Keep the cause
+			// in Diagnostics' last error so a later copy of the page still has it.
+			$detail = sprintf( '%s (%s:%d)', $e->getMessage(), basename( $e->getFile() ), $e->getLine() );
+			Dispatcher::record_last_error( 'conflict_scan_failed', 'Conflict scan: ' . $detail );
+			wp_send_json_error(
+				array(
+					'code'    => 'conflict_scan_failed',
+					/* translators: %s: PHP error message, file and line. */
+					'message' => sprintf( __( 'The scan stopped with a PHP error: %s', 'click-trail-handler' ), $detail ),
+				),
+				500
+			);
+		}
+
+		wp_send_json_success( $payload );
+	}
+
+	/**
+	 * Build the conflict scan response payload.
+	 *
+	 * @return array{message: string, html: string, report: array}
+	 */
+	protected function conflict_scan_payload(): array {
 		$report = $this->build_conflict_scan_report();
-		wp_send_json_success(
-			array(
-				'message' => isset( $report['summary'] ) ? $report['summary'] : '',
-				'html'    => $this->render_conflict_scan_results( $report ),
-				'report'  => $report,
-			)
+
+		return array(
+			'message' => isset( $report['summary'] ) ? $report['summary'] : '',
+			'html'    => $this->render_conflict_scan_results( $report ),
+			'report'  => $report,
 		);
 	}
 

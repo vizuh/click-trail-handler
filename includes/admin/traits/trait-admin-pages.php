@@ -291,6 +291,7 @@ trait Admin_Pages_Trait {
 						<button class="button button-secondary" id="clicutcl-run-conflict-scan"><?php esc_html_e( 'Run Conflict Scan', 'click-trail-handler' ); ?></button>
 						<span id="clicutcl-conflict-scan-status" class="clicktrail-action-status"></span>
 					</div>
+					<p class="description"><?php esc_html_e( 'If the scan fails, the message names the HTTP status. 403 or -1: reload this page (the security token expired) and check you are an administrator. 500: a PHP error, also kept under Last Error at the top of this page after a reload. No response: a firewall or security plugin may be blocking admin-ajax.php.', 'click-trail-handler' ); ?></p>
 					<div id="clicutcl-conflict-scan-results" class="clicktrail-diagnostics-results">
 						<?php echo wp_kses_post( $this->render_conflict_scan_results( array() ) ); ?>
 					</div>

@@ -288,6 +288,15 @@ class Admin {
 						'requeue_failed'        => __( 'Retry failed', 'click-trail-handler' ),
 						'running_scan'          => __( 'Scanning...', 'click-trail-handler' ),
 						'scan_failed'           => __( 'Conflict scan failed.', 'click-trail-handler' ),
+						/* translators: %s: HTTP status code. */
+						'scan_nonce'            => __( 'HTTP %s: the security check failed (expired page or logged out). Reload this page and run the scan again.', 'click-trail-handler' ),
+						/* translators: %s: HTTP status code. */
+						'scan_no_action'        => __( 'HTTP %s: WordPress did not run the scan (response 0). Log in again and reload this page.', 'click-trail-handler' ),
+						/* translators: %s: HTTP status code. */
+						'scan_unexpected'       => __( 'HTTP %s: the server sent an unexpected response, often a PHP error page or a security plugin block.', 'click-trail-handler' ),
+						/* translators: %s: number of seconds. */
+						'scan_timeout'          => __( 'No response after %s seconds. The server may still be running the scan, or a proxy dropped the request.', 'click-trail-handler' ),
+						'scan_network'          => __( 'admin-ajax.php could not be reached. A firewall, security plugin or browser extension may be blocking it.', 'click-trail-handler' ),
 						'exporting'             => __( 'Preparing backup...', 'click-trail-handler' ),
 						'export_failed'         => __( 'Backup export failed.', 'click-trail-handler' ),
 						'importing'             => __( 'Importing backup...', 'click-trail-handler' ),

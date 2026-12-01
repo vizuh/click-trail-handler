@@ -51,6 +51,10 @@ jobs:
         if: matrix.php == '8.3'
         run: npm run test:attribution
 
+      - name: Run admin diagnostics checks
+        if: matrix.php == '8.3'
+        run: npm run test:admin
+
       - name: Check admin CSS stays scoped to the dashboard
         if: matrix.php == '8.3'
         run: node tools/admin-css/check-scope.js

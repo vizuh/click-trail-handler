@@ -9,13 +9,48 @@
         return fallback;
     }
 
-    function post(url, data) {
+    function post(url, data, signal) {
         return fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-            body: new URLSearchParams(data).toString()
+            body: new URLSearchParams(data).toString(),
+            signal: signal
         });
+    }
+
+    // Longer than common PHP and proxy limits, so a timeout here means nothing came back at all.
+    const SCAN_TIMEOUT_MS = 90000;
+
+    function format(template, value) {
+        return String(template).replace('%s', value);
+    }
+
+    // Name the failure instead of the bare "Conflict scan failed.": admin-ajax.php answers a failed
+    // nonce with -1 (403) and an unknown action with 0 (400), and a PHP fatal with an HTML page.
+    function describeScanFailure(status, body, data) {
+        const prefix = getString('scan_failed', 'Conflict scan failed.');
+        const httpStatus = String(status || 0);
+        const error = data && data.data && typeof data.data === 'object' ? data.data : null;
+        if (error && error.message) {
+            const code = error.code ? ' (' + error.code + ')' : '';
+            return prefix + ' HTTP ' + httpStatus + code + ': ' + error.message;
+        }
+
+        const text = String(body || '').trim();
+        if (text === '-1') {
+            return prefix + ' ' + format(getString('scan_nonce', 'HTTP %s: the security check failed (expired page or logged out). Reload this page and run the scan again.'), httpStatus);
+        }
+        if (text === '0') {
+            return prefix + ' ' + format(getString('scan_no_action', 'HTTP %s: WordPress did not run the scan (response 0). Log in again and reload this page.'), httpStatus);
+        }
+        if (data !== null) {
+            return prefix + ' HTTP ' + httpStatus;
+        }
+
+        const excerpt = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+        return prefix + ' ' + format(getString('scan_unexpected', 'HTTP %s: the server sent an unexpected response, often a PHP error page or a security plugin block.'), httpStatus) +
+            (excerpt ? ' ' + excerpt : '');
     }
 
     function init() {
@@ -156,21 +191,32 @@
             scanBtn.addEventListener('click', function (e) {
                 e.preventDefault();
                 scanStatus.textContent = getString('running_scan', 'Scanning...');
+                const controller = typeof AbortController === 'function' ? new AbortController() : null;
+                const timer = controller ? setTimeout(function () { controller.abort(); }, SCAN_TIMEOUT_MS) : null;
                 post(window.clicutclDiagnostics.ajaxUrl, {
                     action: 'clicutcl_conflict_scan',
                     nonce: window.clicutclDiagnostics.nonce
-                })
-                    .then(function (res) { return res.json(); })
-                    .then(function (data) {
+                }, controller ? controller.signal : undefined)
+                    .then(function (res) {
+                        return res.text().then(function (body) { return { status: res.status, body: body }; });
+                    })
+                    .then(function (response) {
+                        if (timer) clearTimeout(timer);
+                        let data = null;
+                        try { data = JSON.parse(response.body); } catch (err) { data = null; }
                         if (data && data.success) {
                             scanStatus.textContent = data.data && data.data.message ? data.data.message : '';
                             scanResults.innerHTML = data.data && data.data.html ? data.data.html : '';
                             return;
                         }
-                        scanStatus.textContent = data && data.data && data.data.message ? data.data.message : getString('scan_failed', 'Conflict scan failed.');
+                        scanStatus.textContent = describeScanFailure(response.status, response.body, data);
                     })
-                    .catch(function () {
-                        scanStatus.textContent = getString('scan_failed', 'Conflict scan failed.');
+                    .catch(function (err) {
+                        if (timer) clearTimeout(timer);
+                        const aborted = err && err.name === 'AbortError';
+                        scanStatus.textContent = getString('scan_failed', 'Conflict scan failed.') + ' ' + (aborted
+                            ? format(getString('scan_timeout', 'No response after %s seconds. The server may still be running the scan, or a proxy dropped the request.'), String(SCAN_TIMEOUT_MS / 1000))
+                            : getString('scan_network', 'admin-ajax.php could not be reached. A firewall, security plugin or browser extension may be blocking it.'));
                     });
             });
         }
