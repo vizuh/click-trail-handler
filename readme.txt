@@ -46,7 +46,7 @@ ClickTrail only acts on the paths you turn on and set up in its settings. That i
 
 = Consent and privacy =
 
-When consent is required, nothing is stored until the visitor agrees. ClickTrail listens to its own banner, Cookiebot, OneTrust, Complianz, GTM, or a custom source, or detects the source for you. ClickTrail follows Cookiebot and Complianz decisions, including changes the visitor makes on the page. On withdrawal, ClickTrail clears its storage and removes the parameters it added to links. Queued deliveries check current consent again right before they are sent, and the consent decision stays in sync across tabs. Consent behavior can be strict, relaxed, or geo-based. ClickTrail helps you implement consent; compliance still depends on your legal requirements and your settings.
+When consent is required, nothing is stored until the visitor agrees. ClickTrail listens to its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, GTM, or a custom source, or detects the source for you. ClickTrail follows Cookiebot and Complianz decisions, including changes the visitor makes on the page. On withdrawal, ClickTrail clears its storage and removes the parameters it added to links. Queued deliveries check current consent again right before they are sent, and the consent decision stays in sync across tabs. Consent behavior can be strict, relaxed, or geo-based. ClickTrail helps you implement consent; compliance still depends on your legal requirements and your settings.
 
 = What it does not do =
 
@@ -80,7 +80,7 @@ Paid markers are captured as touch fields too, but are never the selected click 
 * **Forms**: Contact Form 7, Elementor Forms (Pro), Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
 * **Commerce**: WooCommerce, Easy Digital Downloads (3.0+)
 * **Registration**: Ultimate Member
-* **Consent sources**: ClickTrail banner, Cookiebot, OneTrust, Complianz, GTM, custom
+* **Consent sources**: ClickTrail banner, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, GTM, custom
 * **Webhooks**: Calendly, HubSpot, Typeform
 * **Server-side adapter keys**: generic collector, sGTM, Meta CAPI, Google Ads / GA4, LinkedIn CAPI, Pinterest Conversions API, TikTok Events API (status above)
 * **Extra fields captured**: `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbc`, `fbp`, `_ttp`, `li_gc`, `ga_client_id`, `ga_session_id`
@@ -191,7 +191,7 @@ Consent mode is optional in configuration. When enabled, ClickTrail applies the 
 
 = Can I keep using my existing consent platform? =
 
-Yes. ClickTrail can listen to its own banner, Cookiebot, OneTrust, Complianz, GTM, or a custom source. You do not need to replace an existing CMP just to use the plugin.
+Yes. ClickTrail can listen to its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, GTM, or a custom source. You do not need to replace an existing CMP just to use the plugin.
 
 = How do I track UTM parameters in Contact Form 7? =
 

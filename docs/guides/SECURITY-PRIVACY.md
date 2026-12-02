@@ -73,6 +73,8 @@ Supported consent sources:
 - `cookiebot`
 - `onetrust`
 - `complianz`
+- `cookieyes`
+- `wp_consent_api`
 - `gtm`
 - `custom`
 
@@ -139,6 +141,11 @@ CMP notes:
 - **OneTrust**: assign the keys to the matching cookie categories (Targeting for Marketing,
   Performance for Statistics) and keep ClickTrail's consent source set to `onetrust`.
 - **Complianz**: add the keys under Marketing / Statistics in the cookie scan so the cookie policy lists them.
+- **CookieYes**: list the keys under Advertisement / Analytics. ClickTrail reads CookieYes's Advertisement category as
+  marketing consent, and only after the visitor has answered the banner.
+- **WP Consent API**: the banner plugin that writes the API decides the categories; ClickTrail reads `marketing` and
+  `statistics`. A site with the API but no banner writing it never resolves consent through it (ClickTrail falls back
+  to its timeout setting).
 
 ## Geo Consent Resolution
 

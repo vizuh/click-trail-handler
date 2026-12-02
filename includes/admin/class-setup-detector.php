@@ -305,7 +305,7 @@ class Setup_Detector {
 				$found[] = array(
 					'key'        => 'cookieyes',
 					'label'      => 'CookieYes',
-					'cmp_source' => 'plugin',
+					'cmp_source' => 'cookieyes',
 				);
 				break;
 			}
@@ -339,6 +339,16 @@ class Setup_Detector {
 				'key'        => 'complianz',
 				'label'      => 'Complianz',
 				'cmp_source' => 'complianz',
+			);
+		}
+
+		// WP Consent API: a banner that writes consent through it (and is not detected above) can
+		// still be read. Listed last so a specific CMP wins the suggestion.
+		if ( function_exists( 'wp_has_consent' ) ) {
+			$found[] = array(
+				'key'        => 'wp_consent_api',
+				'label'      => 'WP Consent API',
+				'cmp_source' => 'wp_consent_api',
 			);
 		}
 

@@ -1094,6 +1094,8 @@
                         { label: __('Cookiebot', 'click-trail-handler'), value: 'cookiebot' },
                         { label: __('OneTrust', 'click-trail-handler'), value: 'onetrust' },
                         { label: __('Complianz', 'click-trail-handler'), value: 'complianz' },
+                        { label: __('CookieYes', 'click-trail-handler'), value: 'cookieyes' },
+                        { label: __('WP Consent API', 'click-trail-handler'), value: 'wp_consent_api' },
                         { label: __('Google Tag Manager', 'click-trail-handler'), value: 'gtm' },
                         { label: __('Custom', 'click-trail-handler'), value: 'custom' }
                     ]),

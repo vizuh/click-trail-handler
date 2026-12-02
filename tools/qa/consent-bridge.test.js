@@ -205,8 +205,52 @@ function testComplianzCategoriesAndChanges() {
   assert.strictEqual(apiTab.window.ClickTrailConsent.isGranted(), false, 'withdrawal via cmplz_status_change must deny');
 }
 
+function testCookieYesAndWpConsentApi() {
+  // CookieYes can load after the bridge: the listener is bound before getCkyConsent exists.
+  const lateTab = makeContext(new Storage(), Object.create(null), { cmpSource: 'cookieyes' });
+  assert.strictEqual(lateTab.window.ClickTrailConsent.isResolved(), false);
+  lateTab.window.getCkyConsent = () => ({ isUserActionCompleted: true, categories: { advertisement: true, analytics: false } });
+  lateTab.document.dispatchEvent({ type: 'cookieyes_consent_update', detail: {} });
+  assert.strictEqual(lateTab.window.ClickTrailConsent.isGranted(), true, 'a late CookieYes decision must be read');
+  assert.strictEqual(lateTab.window.ClickTrailConsent.getState().analytics, false, 'analytics follows the Analytics category');
+  assert.strictEqual(lateTab.window.ClickTrailConsent.getState().source, 'cookieyes');
+
+  // A getCkyConsent() that throws is ignored, not fatal.
+  const brokenTab = makeContext(new Storage(), Object.create(null), { cmpSource: 'cookieyes' }, (w) => {
+    w.getCkyConsent = () => { throw new Error('not ready'); };
+  });
+  assert.strictEqual(brokenTab.window.ClickTrailConsent.isResolved(), false);
+
+  // WP Consent API: a custom cookie prefix is read from consent_api.cookie_prefix at load.
+  const prefixJar = Object.create(null);
+  prefixJar.site_marketing = 'allow';
+  const prefixTab = makeContext(new Storage(), prefixJar, { cmpSource: 'wp_consent_api' }, (w) => {
+    w.consent_api = { cookie_prefix: 'site' };
+  });
+  assert.strictEqual(prefixTab.window.ClickTrailConsent.isGranted(), true, 'custom prefix must be honoured');
+  assert.strictEqual(prefixTab.window.ClickTrailConsent.getState().source, 'wp-consent-api');
+
+  // wp_has_consent() answers true with no consent type or before an opt-out choice; that is not a decision.
+  const undecidedTab = makeContext(new Storage(), Object.create(null), { cmpSource: 'wp_consent_api' }, (w) => {
+    w.wp_has_consent = () => true;
+    w.consent_api = { cookie_prefix: 'wp_consent' };
+  });
+  assert.strictEqual(undecidedTab.window.ClickTrailConsent.isResolved(), false, 'wp_has_consent() alone must not grant');
+
+  // Auto mode without CookieYes follows a WP Consent API decision.
+  const autoJar = Object.create(null);
+  const autoTab = makeContext(new Storage(), autoJar, { cmpSource: 'auto' }, (w) => {
+    w.consent_api = { cookie_prefix: 'wp_consent' };
+  });
+  autoJar.wp_consent_marketing = 'deny';
+  autoTab.document.dispatchEvent({ type: 'wp_listen_for_consent_change', detail: { marketing: 'deny' } });
+  assert.strictEqual(autoTab.window.ClickTrailConsent.isResolved(), true);
+  assert.strictEqual(autoTab.window.ClickTrailConsent.isGranted(), false, 'deny must resolve as denied');
+}
+
 testGrantWithdrawalRetryAndReload();
 testServerCookieFallback();
 testCrossTabStorageEvent();
 testComplianzCategoriesAndChanges();
+testCookieYesAndWpConsentApi();
 console.log('Consent bridge browser-boundary tests passed.');
