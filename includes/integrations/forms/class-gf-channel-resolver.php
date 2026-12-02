@@ -30,6 +30,84 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gf_Channel_Resolver {
 
 	/**
+	 * AI assistants by referrer host and utm_source (#246).
+	 *
+	 * Mirror of `AI_ASSISTANTS` in `assets/js/clicutcl-attribution.js`: keep the
+	 * entries and their order identical. utm_source matches a listed host (or a
+	 * subdomain of one) or a bare name; bare names are only ones no other channel
+	 * uses (`meta` stays Facebook; `you` and `duck` are too generic).
+	 *
+	 * @var array<int, array{label: string, hosts: string[], sources: string[]}>
+	 */
+	private const AI_ASSISTANTS = array(
+		array(
+			'label'   => 'ChatGPT',
+			'hosts'   => array( 'chatgpt.com', 'chat.openai.com' ),
+			'sources' => array( 'chatgpt' ),
+		),
+		array(
+			'label'   => 'Perplexity',
+			'hosts'   => array( 'perplexity.ai' ),
+			'sources' => array( 'perplexity' ),
+		),
+		array(
+			'label'   => 'Microsoft Copilot',
+			'hosts'   => array( 'copilot.microsoft.com' ),
+			'sources' => array( 'copilot' ),
+		),
+		array(
+			'label'   => 'Gemini',
+			'hosts'   => array( 'gemini.google.com' ),
+			'sources' => array( 'gemini' ),
+		),
+		array(
+			'label'   => 'Claude',
+			'hosts'   => array( 'claude.ai' ),
+			'sources' => array( 'claude' ),
+		),
+		array(
+			'label'   => 'Grok',
+			'hosts'   => array( 'grok.com' ),
+			'sources' => array( 'grok' ),
+		),
+		array(
+			'label'   => 'DeepSeek',
+			'hosts'   => array( 'deepseek.com' ),
+			'sources' => array( 'deepseek' ),
+		),
+		array(
+			'label'   => 'Meta AI',
+			'hosts'   => array( 'meta.ai' ),
+			'sources' => array(),
+		),
+		array(
+			'label'   => 'Mistral',
+			'hosts'   => array( 'chat.mistral.ai' ),
+			'sources' => array( 'mistral' ),
+		),
+		array(
+			'label'   => 'Poe',
+			'hosts'   => array( 'poe.com' ),
+			'sources' => array( 'poe' ),
+		),
+		array(
+			'label'   => 'You.com',
+			'hosts'   => array( 'you.com' ),
+			'sources' => array(),
+		),
+		array(
+			'label'   => 'Duck.ai',
+			'hosts'   => array( 'duck.ai' ),
+			'sources' => array(),
+		),
+		array(
+			'label'   => 'Phind',
+			'hosts'   => array( 'phind.com' ),
+			'sources' => array( 'phind' ),
+		),
+	);
+
+	/**
 	 * Resolve a channel label from an attribution payload and optional referrer.
 	 *
 	 * Priority order matches the JS classifier:
@@ -40,8 +118,8 @@ class Gf_Channel_Resolver {
 	 *      `Facebook Ads`.
 	 *   3. Email-platform signals (`mc_cid`/`mc_eid`, `utm_source` matches
 	 *      `hubspot`/`pardot`/`constantcontact`).
-	 *   4. Referrer-based AI assistant detection (ChatGPT, Perplexity, Copilot,
-	 *      Gemini, Claude, Grok, DeepSeek). Checked BEFORE the generic Google
+	 *   4. AI assistants from `AI_ASSISTANTS`: first by `utm_source` (works with
+	 *      no referrer), then by referrer host. Checked BEFORE the generic Google
 	 *      check so `gemini.google.com` does not match `Google Organic`.
 	 *   5. Referrer-based organic search and social.
 	 *   6. `fbclid` without a paid medium → `Facebook Organic`.
@@ -117,6 +195,12 @@ class Gf_Channel_Resolver {
 			return 'Constant Contact';
 		}
 
+		// 4. AI assistant named in utm_source: app clicks often arrive with no referrer.
+		$ai_source_label = $this->ai_label_from_source( $utm_source );
+		if ( '' !== $ai_source_label ) {
+			return $ai_source_label;
+		}
+
 		// 4–5. Referrer-based classification.
 		$ref_host = $this->normalize_hostname( $this->parse_host( $referrer ) );
 		$ref_path = $this->parse_path( $referrer );
@@ -132,30 +216,15 @@ class Gf_Channel_Resolver {
 		if ( '' !== $ref_host ) {
 			// AI assistants — checked BEFORE search engines so that
 			// gemini.google.com does not match `Google Organic`.
-			if ( $this->host_matches_domain( $ref_host, 'chatgpt.com' ) || $this->host_matches_domain( $ref_host, 'chat.openai.com' ) ) {
-				return 'ChatGPT';
+			$ai_host_label = $this->ai_label_from_host( $ref_host );
+			if ( '' !== $ai_host_label ) {
+				return $ai_host_label;
 			}
-			if ( $this->host_matches_domain( $ref_host, 'perplexity.ai' ) ) {
-				return 'Perplexity';
-			}
-			if ( $this->host_matches_domain( $ref_host, 'copilot.microsoft.com' )
-				|| ( $this->host_matches_domain( $ref_host, 'bing.com' ) && 0 === strpos( $ref_path, '/chat' ) )
-			) {
+			if ( $this->host_matches_domain( $ref_host, 'bing.com' ) && 0 === strpos( $ref_path, '/chat' ) ) {
 				return 'Microsoft Copilot';
 			}
-			if ( $this->host_matches_domain( $ref_host, 'gemini.google.com' ) ) {
-				return 'Gemini';
-			}
-			if ( $this->host_matches_domain( $ref_host, 'claude.ai' ) ) {
-				return 'Claude';
-			}
-			if ( $this->host_matches_domain( $ref_host, 'grok.com' )
-				|| ( $this->host_matches_domain( $ref_host, 'x.com' ) && 0 === strpos( $ref_path, '/i/grok' ) )
-			) {
+			if ( $this->host_matches_domain( $ref_host, 'x.com' ) && 0 === strpos( $ref_path, '/i/grok' ) ) {
 				return 'Grok';
-			}
-			if ( $this->host_matches_domain( $ref_host, 'deepseek.com' ) ) {
-				return 'DeepSeek';
 			}
 
 			// Organic search.
@@ -279,6 +348,46 @@ class Gf_Channel_Resolver {
 			return '';
 		}
 		return (string) $parsed['path'];
+	}
+
+	/**
+	 * AI assistant label for a referrer host, or ''.
+	 *
+	 * @param string $host Host (already normalized).
+	 * @return string
+	 */
+	private function ai_label_from_host( string $host ): string {
+		foreach ( self::AI_ASSISTANTS as $assistant ) {
+			foreach ( $assistant['hosts'] as $domain ) {
+				if ( $this->host_matches_domain( $host, $domain ) ) {
+					return $assistant['label'];
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * AI assistant label for a utm_source value, or ''.
+	 *
+	 * The utm_source value is free text: accepts `chatgpt.com`, `https://chatgpt.com/` or a bare name.
+	 *
+	 * @param string $source Lowercased utm_source.
+	 * @return string
+	 */
+	private function ai_label_from_source( string $source ): string {
+		$value = trim( strtolower( $source ) );
+		$value = (string) preg_replace( '#^[a-z][a-z0-9+.-]*://#', '', $value );
+		$value = (string) preg_split( '#[/?\#]#', $value )[0];
+		if ( '' === $value ) {
+			return '';
+		}
+		foreach ( self::AI_ASSISTANTS as $assistant ) {
+			if ( in_array( $value, $assistant['sources'], true ) ) {
+				return $assistant['label'];
+			}
+		}
+		return false !== strpos( $value, '.' ) ? $this->ai_label_from_host( $this->normalize_hostname( $value ) ) : '';
 	}
 
 	/**
