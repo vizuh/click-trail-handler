@@ -5,7 +5,7 @@ Author URI: https://vizuh.com
 Tags: utm tracking, gclid, lead source, attribution, woocommerce
 Requires at least: 6.5
 Tested up to: 7.1
-Stable tag: 1.14.0
+Stable tag: 1.15.0
 Requires PHP: 8.1
 WC requires at least: 10.4.2
 License: GPLv2 or later
@@ -235,6 +235,12 @@ ClickTrail does not change GA4 reports and it does not install the Google tag. I
 
 == Changelog ==
 
+= 1.15.0 =
+* New: CookieYes is a consent source of its own. The consent bridge reads the Advertisement and Analytics categories on load and on every change, and only once the visitor has answered the banner. Sites saved as "ClickTrail banner" because of the old CookieYes suggestion keep that setting: choose CookieYes (or Auto-detect) under Privacy & consent.
+* New: WP Consent API is a consent source. The bridge reads its marketing and statistics cookies and only treats an explicit allow or deny as a decision. Service-level consent is not read.
+* New: visits from AI assistants are labelled even without a referrer. A landing with `utm_source=chatgpt.com` (or `perplexity`, `claude` and similar) is labelled ChatGPT, Perplexity or Claude instead of Unknown. Meta AI, Mistral, Poe, You.com, Duck.ai and Phind are recognised too.
+* Diagnostics: a failed Conflict Scan now says why (expired security check, lost login, missing permission, PHP error, non-JSON response, unreachable admin-ajax.php or no answer after 90 seconds) instead of only "Conflict scan failed."
+
 = 1.14.0 =
 * Fix: a new visit now replaces the whole last touch. Before, a Meta or organic visit after a Google Ads click kept the earlier campaign, source and `gclid` in the last touch, so leads and orders mixed two campaigns. First touch and the newest value of each click ID are unchanged. (#230)
 * New: `gad_source`, `gad_campaignid` and `oppref` are captured. A Google Ads visit whose `gclid` was stripped (Safari link protection, Brave, ad blockers) is labelled Google Ads instead of Google Organic, and ChatGPT Ads (`oppref`) is labelled separately from unpaid ChatGPT referrals. They reach `ct_*` form fields and order meta, and are never chosen as the click ID for conversion upload. Visible changes: a Google Ads click without UTMs (`gclid`, `gbraid`, `wbraid`) now stores medium `cpc` instead of an empty medium; an `oppref` visit stores source `chatgpt`; a `gad_source` landing no longer records `google` as source or the Google referrer. (#231)
@@ -253,30 +259,13 @@ ClickTrail does not change GA4 reports and it does not install the Google tag. I
 * Fix: the retention cleanup cron re-schedules itself when missing (including network-activated sites), and uninstall removes every ClickTrail option, table and scheduled task on every site of a network.
 * Performance: dedup diagnostics counters are buffered per request and written at most every 10 seconds (on busy sites the Diagnostics hit/miss numbers are a sample); touch-event inserts no longer probe the table on every event.
 
-= 1.13.0 =
-* Fixed: two simultaneous submissions or purchase notifications could both be recorded on sites without a persistent object cache.
-* Important: if you use Google Tag Manager, ClickTrail's dataLayer pushes no longer carry `session_id`, `client_id`, `user_id`, `session_number`, `engagement_time_msec`, `timestamp_micros`, `page_location` and `page_referrer` under those names. They are now sent as `ct_session_id`, `ct_client_id` and so on, and the page view event is `ct_page_view`. Custom GTM variables that read the old names must be updated; the bundled starter kit already is.
-* Important: Contact Form 7 only gets hidden fields for `ct_` tags that the form or its mail references. Add `[hidden ct_gclid]` to the form to get the value into mail and CRM add-ons. ClickTrail's own record is unaffected.
-* Important: attribution fields rendered by the server are now empty and are filled in the visitor's browser, so page caches can no longer serve one visitor's campaign to another.
-* Important: new installs default to cookie scope "registrable" (the cookie is shared across subdomains, including staging sites) and cookie re-issue on. Existing installs keep their current behaviour.
-* Important: behind a trusted proxy, the visitor IP is now taken from the rightmost untrusted `X-Forwarded-For` hop. Sites reachable only through Cloudflare can opt in to `CF-Connecting-IP` with the filter `clicutcl_trust_cf_connecting_ip`.
-* Important: the WooCommerce and Easy Digital Downloads thank-you page no longer pushes a purchase for orders older than the data retention window.
-* New: Easy Digital Downloads orders now carry attribution and send a purchase event.
-* New: Ultimate Member registrations now carry attribution and send a sign-up event, with privacy export, erase and retention support.
-* New: Formidable Forms, Forminator, SureForms and MetForm are supported: add a hidden field named `ct_<key>`, for example `ct_gclid`.
-* New: clicks on WhatsApp links send a `contact_whatsapp_start` event. The optional "Append attribution to message" setting (still off by default) now adds a short reference code instead of a long encoded block.
-* New: cookie scope setting (this host only, shared across subdomains, or a custom domain) on the Capture tab.
-* Safari: the attribution cookie is re-issued after Safari's tracking prevention shortens it.
-* Fix: Google Analytics 4 session cookies in the newer GS2 format are now read correctly.
-* Fix: WooCommerce privacy erase and retention cleanup now work on stores using High-Performance Order Storage.
-* Fix: no cookie is set on a visitor's first page view, so CDNs can keep caching the page.
-* Security: WhatsApp reference requests are rate limited per visitor address, the server-side GTM test only fetches safe URLs, values posted by forms are length-capped, and leftover form locks are cleaned up.
-* Privacy: the personal data exporter and eraser now match an email or user exactly instead of by partial text.
-* Forms: simultaneous duplicate form submissions are caught even across a time boundary.
 
 Older releases: see the [full changelog](https://github.com/vizuh/click-trail-handler/blob/main/changelog.txt). The entries below are historical release notes. They do not replace the current source/evidence status in `docs/reference/INTEGRATIONS.md` and `docs/guides/SECURITY-PRIVACY.md`; earlier claims may describe intended behavior that still requires current runtime verification. In particular, older wording that calls platform-named server paths “first-class native delivery adapters” predates the current evidence classification: those paths are configured-endpoint relays whose provider authentication, acceptance, and runtime delivery remain unverified.
 
 == Upgrade Notice ==
+
+= 1.15.0 =
+CookieYes and WP Consent API are now consent sources. If Consent source is saved as ClickTrail banner on a CookieYes site, switch it to CookieYes or Auto-detect. AI assistant visits are labelled from utm_source.
 
 = 1.14.0 =
 A new visit replaces the whole last touch. Google Ads clicks without UTMs now store medium cpc, gad_source and oppref are captured, and email, phone, token and similar parameters are removed from stored URLs.
