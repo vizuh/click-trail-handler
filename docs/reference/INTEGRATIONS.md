@@ -194,6 +194,8 @@ Managed by:
 
 - `includes/integrations/class-form-integration-manager.php`
 
+Each adapter is activated only when its plugin is present and `form_capture.<platform>` in `clicutcl_tracking_v2` is not `0` (default on), and the `clicutcl_form_capture_enabled` filter returns true. A disabled adapter registers no submission hooks, so no submission is logged, deduplicated or dispatched for that platform. The same switch gates the browser events script for the matching provider (`disabledForms` in `clicutclEventsConfig`). This is the per-platform off switch for form plugins that ClickTrail would otherwise hook automatically.
+
 Source-present form adapters (runtime-unverified in this audit):
 
 - Contact Form 7

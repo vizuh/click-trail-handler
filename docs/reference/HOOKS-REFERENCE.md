@@ -168,6 +168,35 @@ add_filter( 'clicutcl_sensitive_query_keys', function ( $keys ) {
 } );
 ```
 
+### `clicutcl_form_capture_enabled`
+
+Type:
+
+- filter
+
+Purpose:
+
+- decide whether one form plugin's submission hooks are registered
+
+Notes:
+
+- runs for each form adapter in `Form_Integration_Manager::activate_adapters()`; `$platform` is the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`), or an empty string when the adapter has none
+- the default comes from `form_capture.<platform>` in `clicutcl_tracking_v2` (on when unset)
+- returning `false` registers no submission hooks for that platform, so nothing is logged, deduplicated or dispatched for it; the Elementor `ct_*` hidden-field fill is part of those hooks and stops too. The browser events script also skips that platform's form events (the same filter feeds `clicutclEventsConfig.disabledForms`)
+
+Arguments:
+
+- `bool $enabled`
+- `string $platform`
+
+Example:
+
+```php
+add_filter( 'clicutcl_form_capture_enabled', function ( $enabled, $platform ) {
+	return 'elementor_forms' === $platform ? false : $enabled;
+}, 10, 2 );
+```
+
 ## Consent
 
 ### `clicutcl_consent_defaults`

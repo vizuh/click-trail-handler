@@ -71,9 +71,22 @@ class Settings {
 				'diagnostics_v2'                => 1,
 				'lifecycle_ingestion'           => 1,
 			),
+			'form_capture'    => array(
+				'contact-form-7'  => 1,
+				'elementor_forms' => 1,
+				'fluentform'      => 1,
+				'formidable'      => 1,
+				'forminator'      => 1,
+				'gravityforms'    => 1,
+				'metform'         => 1,
+				'ninjaforms'      => 1,
+				'sureforms'       => 1,
+				'wpforms'         => 1,
+			),
 			'destinations'    => Feature_Registry::destination_defaults(),
 			'identity_policy' => array(
-				'mode' => 'consent_gated_minimal',
+				'mode'                     => 'consent_gated_minimal',
+				'form_submission_identity' => 'hashed',
 			),
 			'external_forms'  => array(
 				'providers' => array(
@@ -166,6 +179,21 @@ class Settings {
 			$mode                              = sanitize_key( (string) $input['identity_policy']['mode'] );
 			$allowed                           = array( 'consent_gated_minimal' );
 			$merged['identity_policy']['mode'] = in_array( $mode, $allowed, true ) ? $mode : 'consent_gated_minimal';
+		}
+
+		// Form capture switches, keyed by the platform slug written to clicutcl_events.
+		if ( isset( $input['form_capture'] ) && is_array( $input['form_capture'] ) ) {
+			foreach ( array_keys( $defaults['form_capture'] ) as $platform ) {
+				if ( array_key_exists( $platform, $input['form_capture'] ) ) {
+					$merged['form_capture'][ $platform ] = ! empty( $input['form_capture'][ $platform ] ) ? 1 : 0;
+				}
+			}
+		}
+
+		// Form submission identity: 'hashed' keeps hashed email/phone in form events; 'none' drops identity from them.
+		if ( isset( $input['identity_policy']['form_submission_identity'] ) ) {
+			$identity_mode                                         = sanitize_key( (string) $input['identity_policy']['form_submission_identity'] );
+			$merged['identity_policy']['form_submission_identity'] = in_array( $identity_mode, array( 'hashed', 'none' ), true ) ? $identity_mode : 'hashed';
 		}
 
 		// External providers.

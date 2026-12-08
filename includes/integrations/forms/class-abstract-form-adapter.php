@@ -13,6 +13,7 @@ use CLICUTCL\Server_Side\Dispatcher;
 use CLICUTCL\Tracking\Claim_Lock;
 use CLICUTCL\Tracking\Dedup_Store;
 use CLICUTCL\Tracking\Identity_Resolver;
+use CLICUTCL\Tracking\Settings as Tracking_Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -388,6 +389,12 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 	 */
 	protected function resolve_identity_payload( $identity_input = array() ) {
 		$identity_input = is_array( $identity_input ) ? $identity_input : array();
+
+		// identity_policy.form_submission_identity = none: nothing is logged or dispatched as identity.
+		if ( 'none' === Tracking_Settings::get()['identity_policy']['form_submission_identity'] ) {
+			return array();
+		}
+
 		$candidates     = $this->extract_identity_candidates( $identity_input );
 
 		if ( isset( $identity_input['email'] ) && is_scalar( $identity_input['email'] ) ) {

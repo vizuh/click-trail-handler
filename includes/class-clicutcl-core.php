@@ -64,6 +64,13 @@ class Plugin {
 	protected $booted = false; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- protected class property, not a global variable.
 
 	/**
+	 * Booted instance used by static entry points.
+	 *
+	 * @var Plugin|null
+	 */
+	private static $instance = null;
+
+	/**
 	 * Constructor — loads dependencies and builds module objects only.
 	 * Does NOT register any WordPress hooks.
 	 */
@@ -109,6 +116,7 @@ class Plugin {
 
 		$this->define_admin_hooks();
 		$this->define_public_hooks();
+		self::$instance = $this;
 
 		$cleanup = new Cleanup();
 		$cleanup->register();
@@ -199,6 +207,30 @@ class Plugin {
 			$ultimate_member_integration = new Integrations\Ultimate_Member();
 			$ultimate_member_integration->init();
 		}
+	}
+
+	/**
+	 * Print the consent bridge and attribution scripts on a page that does not run wp_head()/wp_footer().
+	 *
+	 * For standalone HTML documents, such as plugin-rendered landing pages. WordPress skips handles already printed.
+	 *
+	 * @return void
+	 */
+	public static function print_standalone_scripts() {
+		static $printed = false;
+
+		if ( ! did_action( 'init' ) ) {
+			_doing_it_wrong( __METHOD__, 'Standalone scripts must not be printed before the init action.', '1.16.0' );
+			return;
+		}
+
+		if ( $printed || null === self::$instance ) {
+			return;
+		}
+
+		$printed = true;
+		self::$instance->enqueue_scripts();
+		wp_print_scripts( array( 'clicutcl-consent-bridge-js', 'clicutcl-attribution-js' ) );
 	}
 
 	/**
@@ -329,6 +361,7 @@ class Plugin {
 					'cookieDomain'     => $cookie_scope['domain'],
 					'eventsBatchUrl'   => esc_url_raw( $events_batch_url ),
 					'eventsToken'      => $events_token,
+					'disabledForms'    => $this->disabled_form_capture_providers(),
 					'wooCommerce'      => $this->build_woocommerce_events_config(),
 					'thankYouMatchers' => array_values(
 						(array) apply_filters( 'clicutcl_thank_you_matchers', array() )
@@ -557,6 +590,35 @@ class Plugin {
 				'secure'   => is_ssl(),
 				'httponly' => false,
 				'samesite' => 'Lax',
+			)
+		);
+	}
+
+	/**
+	 * Browser-side provider keys (as the events script names them) whose `form_capture` is off.
+	 *
+	 * The events script listens to form-plugin DOM events itself; this list lets it skip them, so a
+	 * disabled platform sends nothing from the browser either.
+	 *
+	 * @return string[]
+	 */
+	private function disabled_form_capture_providers(): array {
+		$slugs = array(
+			'cf7'             => 'contact-form-7',
+			'gravity_forms'   => 'gravityforms',
+			'wpforms'         => 'wpforms',
+			'ninja_forms'     => 'ninjaforms',
+			'fluent_forms'    => 'fluentform',
+			'elementor_forms' => 'elementor_forms',
+			'formidable'      => 'formidable',
+		);
+
+		return array_keys(
+			array_filter(
+				$slugs,
+				static function ( $slug ) {
+					return ! \CLICUTCL\Integrations\Form_Integration_Manager::capture_enabled( $slug );
+				}
 			)
 		);
 	}
