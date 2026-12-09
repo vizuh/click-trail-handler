@@ -20,9 +20,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Order_Attribution_Coverage
  *
- * Orders are read through `wc_get_orders()` count queries, so classic post storage and HPOS use the
- * same code path. All statuses WooCommerce lists are counted, because attribution is written when the
- * order is created, before payment.
+ * Orders are counted by a query that really applies the meta clause on the active order storage:
+ *
+ * - HPOS (custom orders table): `wc_get_orders()` count queries (`paginate`, `return => ids`).
+ * - Legacy post storage: a count-only `WP_Query` on `shop_order`. WooCommerce ignores `meta_query` in
+ *   `wc_get_orders()` on post-backed orders (and warns), so that API cannot be used there.
+ *
+ * Both paths count only real orders (`shop_order`, never refunds) in the statuses WooCommerce lists
+ * except `wc-checkout-draft` (Checkout-block drafts), because attribution is written when the order is
+ * created, before payment. The attributed clause is one `meta_key IN (...)` clause (one join on both
+ * engines); no `REGEXP`, which MySQL 8.0.22+ rejects on the binary-cast key HPOS generates.
  *
  * "Consent denied" is read from the consent snapshot ClickTrail stores on every order it sees
  * (`_clicutcl_consent`, written before the consent gate that skips attribution). A snapshot whose
@@ -30,6 +37,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * made yet), so no attribution was allowed to be stored. Orders created before the snapshot existed
  * (or before ClickTrail was active) have no snapshot and are counted as unattributed: the snapshot is
  * the only consent marker an order carries, so their consent state is unknown.
+ *
+ * Not separated out: orders not placed through the storefront checkout (admin-created, REST, renewals)
+ * and buyers who only ever arrived direct. Neither gets attribution, so both count as unattributed.
  */
 final class Order_Attribution_Coverage {
 
@@ -239,6 +249,7 @@ final class Order_Attribution_Coverage {
 	 * @return array{total:int,attributed:int,consent_denied:int,unattributed:int}
 	 */
 	private static function count_window( int $since ): array {
+		$custom_table      = self::uses_custom_orders_table();
 		$attributed_clause = self::attributed_clause();
 		$denied_clause     = array(
 			'key'     => self::CONSENT_META_KEY,
@@ -246,16 +257,17 @@ final class Order_Attribution_Coverage {
 			'compare' => 'LIKE',
 		);
 
-		$total                 = self::count_orders( $since, array() );
-		$attributed            = self::count_orders( $since, array( $attributed_clause ) );
-		$denied                = self::count_orders( $since, array( $denied_clause ) );
+		$total                 = self::count_orders( $since, array(), $custom_table );
+		$attributed            = self::count_orders( $since, array( $attributed_clause ), $custom_table );
+		$denied                = self::count_orders( $since, array( $denied_clause ), $custom_table );
 		$denied_and_attributed = self::count_orders(
 			$since,
 			array(
 				'relation' => 'AND',
 				$attributed_clause,
 				$denied_clause,
-			)
+			),
+			$custom_table
 		);
 
 		// An attributed order is never reported as consent-denied, so the three buckets add up to the total.
@@ -272,14 +284,50 @@ final class Order_Attribution_Coverage {
 	}
 
 	/**
+	 * Whether orders live in the HPOS custom orders table.
+	 *
+	 * @return bool
+	 */
+	private static function uses_custom_orders_table(): bool {
+		$util = '\Automattic\WooCommerce\Utilities\OrderUtil';
+
+		return class_exists( $util ) && (bool) $util::custom_orders_table_usage_is_enabled();
+	}
+
+	/**
+	 * Order statuses that are counted: every status WooCommerce lists except Checkout-block drafts.
+	 *
+	 * @return string[] Prefixed statuses (`wc-processing`, ...).
+	 */
+	private static function counted_statuses(): array {
+		return array_values( array_diff( array_keys( wc_get_order_statuses() ), array( 'wc-checkout-draft' ) ) );
+	}
+
+	/**
 	 * Count orders created at or after a timestamp that match a meta query.
+	 *
+	 * @param int   $since        Unix timestamp.
+	 * @param array $meta_query   WP meta query; empty counts every order.
+	 * @param bool  $custom_table Whether orders live in the HPOS table.
+	 * @return int
+	 */
+	private static function count_orders( int $since, array $meta_query, bool $custom_table ): int {
+		return $custom_table
+			? self::count_orders_hpos( $since, $meta_query )
+			: self::count_orders_legacy( $since, $meta_query );
+	}
+
+	/**
+	 * Count HPOS orders through `wc_get_orders()`.
 	 *
 	 * @param int   $since      Unix timestamp.
 	 * @param array $meta_query WP meta query; empty counts every order.
 	 * @return int
 	 */
-	private static function count_orders( int $since, array $meta_query ): int {
+	private static function count_orders_hpos( int $since, array $meta_query ): int {
 		$args = array(
+			'type'         => 'shop_order',
+			'status'       => self::counted_statuses(),
 			'limit'        => 1,
 			'paginate'     => true,
 			'return'       => 'ids',
@@ -295,13 +343,51 @@ final class Order_Attribution_Coverage {
 	}
 
 	/**
+	 * Count post-backed orders with a count-only `WP_Query`.
+	 *
+	 * `wc_get_orders()` drops `meta_query` on post storage, so the meta clause would never apply.
+	 *
+	 * @param int   $since      Unix timestamp.
+	 * @param array $meta_query WP meta query; empty counts every order.
+	 * @return int
+	 */
+	private static function count_orders_legacy( int $since, array $meta_query ): int {
+		$args = array(
+			'post_type'              => 'shop_order',
+			'post_status'            => self::counted_statuses(),
+			'fields'                 => 'ids',
+			'posts_per_page'         => 1,
+			'no_found_rows'          => false,
+			'orderby'                => 'none',
+			'cache_results'          => false,
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+			'date_query'             => array(
+				array(
+					'column'    => 'post_date_gmt',
+					'after'     => gmdate( 'Y-m-d H:i:s', $since ),
+					'inclusive' => true,
+				),
+			),
+		);
+		if ( ! empty( $meta_query ) ) {
+			$args['meta_query'] = $meta_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded to a date window and cached for minutes.
+		}
+
+		$query = new \WP_Query( $args );
+
+		return absint( $query->found_posts );
+	}
+
+	/**
 	 * Meta clause matching an order that stores a first-touch source or any click ID with a value.
 	 *
-	 * One anchored `meta_key` REGEXP instead of one clause per key: each non-compatible clause costs a
-	 * table join, and the click-ID keys alone would approach the 61-table join limit
-	 * (see `Woo_Order_Privacy::managed_meta_query()`).
+	 * One `meta_key IN (...)` clause over the explicit key list instead of one clause per key: each
+	 * non-compatible clause costs a table join, and the click-ID keys alone would approach the 61-table
+	 * join limit (see `Woo_Order_Privacy::managed_meta_query()`). No `REGEXP`: MySQL 8.0.22+ rejects it
+	 * against the binary-cast key column HPOS generates.
 	 *
-	 * @return array<string,string>
+	 * @return array<string,mixed>
 	 */
 	private static function attributed_clause(): array {
 		$keys = array( '_clicutcl_ft_source' );
@@ -312,9 +398,8 @@ final class Order_Attribution_Coverage {
 		}
 
 		return array(
-			'key'         => '^(' . implode( '|', array_map( 'preg_quote', $keys ) ) . ')$',
-			'compare_key' => 'REGEXP',
-			'type_key'    => 'BINARY',
+			'key'         => $keys,
+			'compare_key' => 'IN',
 			'value'       => '',
 			'compare'     => '!=',
 		);

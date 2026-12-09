@@ -1,12 +1,17 @@
 <?php
 /**
  * WooCommerce order attribution coverage (#260, step 1): window counts, consent-denied
- * separation, the Site Health threshold, and the WooCommerce-inactive path.
+ * separation, the Site Health threshold and result shape, the dashboard widget capability gate,
+ * and the WooCommerce-inactive path.
  *
  * Every test runs in its own process: `wc_get_orders()` is a global function, so declaring it for
  * the active-store tests would otherwise leak into the inactive-store test (and into the doubles
- * other test files declare). The fake below interprets the same date and meta-query arguments the
- * class sends to WooCommerce, so classic and HPOS storage share one code path under test.
+ * other test files declare).
+ *
+ * The fake store behaves like WooCommerce where it matters for correctness: on legacy (post)
+ * storage `wc_get_orders()` drops `meta_query` (so a count that relies on it reads 100%), refunds
+ * and Checkout-block drafts are returned unless `type` / `status` exclude them, and a key
+ * comparison other than `IN` is rejected the way MySQL 8.0.22+ rejects the HPOS REGEXP clause.
  *
  * @package ClickTrail
  */
@@ -33,6 +38,110 @@ namespace {
 	}
 
 	/**
+	 * Order store shared by the fake `wc_get_orders()` and the fake `WP_Query`.
+	 *
+	 * An order is `array( 'created' => int, 'meta' => array<string,string>, 'type' => string, 'status' => string )`.
+	 */
+	final class ClickTrailCoverageFakeStore {
+
+		public const STATUSES = array(
+			'wc-pending'        => 'Pending payment',
+			'wc-processing'     => 'Processing',
+			'wc-on-hold'        => 'On hold',
+			'wc-completed'      => 'Completed',
+			'wc-cancelled'      => 'Cancelled',
+			'wc-refunded'       => 'Refunded',
+			'wc-failed'         => 'Failed',
+			'wc-checkout-draft' => 'Draft',
+		);
+
+		/**
+		 * Evaluate one meta-query clause (or a nested AND group) against an order's meta.
+		 *
+		 * Mirrors the engines: only `key` + `compare_key => IN` (with `value != ''`) and a plain
+		 * `LIKE` clause exist; anything else (REGEXP, BINARY key casts) is an SQL error in production.
+		 *
+		 * @param array $clause Clause or group.
+		 * @param array $meta   Order meta.
+		 * @return bool
+		 */
+		public static function meta_matches( array $clause, array $meta ): bool {
+			if ( isset( $clause['relation'] ) ) {
+				foreach ( $clause as $key => $child ) {
+					if ( 'relation' !== $key && ! self::meta_matches( $child, $meta ) ) {
+						return false;
+					}
+				}
+				return true;
+			}
+			if ( isset( $clause['compare_key'] ) || isset( $clause['type_key'] ) ) {
+				if ( 'IN' !== ( $clause['compare_key'] ?? '' ) || isset( $clause['type_key'] ) || ! is_array( $clause['key'] ) ) {
+					throw new RuntimeException( 'Unsupported meta key comparison: ' . wp_json_encode( $clause ) );
+				}
+				foreach ( $meta as $key => $value ) {
+					if ( in_array( $key, $clause['key'], true ) && ( '!=' !== $clause['compare'] || (string) $value !== (string) $clause['value'] ) ) {
+						return true;
+					}
+				}
+				return false;
+			}
+			$stored = $meta[ $clause['key'] ] ?? null;
+			return null !== $stored && 'LIKE' === $clause['compare'] && false !== strpos( (string) $stored, (string) $clause['value'] );
+		}
+
+		/**
+		 * Count orders the way a correct query would.
+		 *
+		 * @param int          $since      Unix timestamp.
+		 * @param string[]     $types      Order types.
+		 * @param string[]     $statuses   Prefixed statuses.
+		 * @param array        $meta_query Meta query; empty matches every order.
+		 * @return int
+		 */
+		public static function count( int $since, array $types, array $statuses, array $meta_query ): int {
+			$total = 0;
+			foreach ( $GLOBALS['clicktrail_test_wc_orders'] as $order ) {
+				if ( $order['created'] < $since || ! in_array( $order['type'], $types, true ) || ! in_array( $order['status'], $statuses, true ) ) {
+					continue;
+				}
+				// A plain list of clauses and an explicit AND group both mean "all clauses match".
+				if ( empty( $meta_query ) || self::meta_matches( array( 'relation' => 'AND' ) + $meta_query, $order['meta'] ) ) {
+					++$total;
+				}
+			}
+			return $total;
+		}
+	}
+
+	/**
+	 * Stands in for `Automattic\WooCommerce\Utilities\OrderUtil` (aliased inside the tests).
+	 */
+	final class ClickTrailCoverageFakeOrderUtil {
+		public static function custom_orders_table_usage_is_enabled(): bool {
+			return (bool) $GLOBALS['clicktrail_test_hpos'];
+		}
+	}
+
+	/**
+	 * Stands in for `WP_Query` (aliased inside the tests): a count-only query on post storage.
+	 */
+	final class ClickTrailCoverageFakeWpQuery {
+
+		public int $found_posts = 0;
+
+		public function __construct( array $args = array() ) {
+			$GLOBALS['clicktrail_test_wp_query_calls'][] = $args;
+			$after                                       = strtotime( $args['date_query'][0]['after'] . ' UTC' );
+			$this->found_posts                           = ClickTrailCoverageFakeStore::count(
+				$after,
+				(array) $args['post_type'],
+				(array) $args['post_status'],
+				$args['meta_query'] ?? array()
+			);
+		}
+	}
+
+	/**
 	 * @runTestsInSeparateProcesses
 	 * @preserveGlobalState disabled
 	 */
@@ -41,44 +150,29 @@ namespace {
 		private const DAY = 86400;
 
 		protected function setUp(): void {
-			$GLOBALS['clicktrail_test_transients'] = array();
-			$GLOBALS['clicktrail_test_filters']    = array();
-			$GLOBALS['clicktrail_test_wc_orders']  = array();
-			$GLOBALS['clicktrail_test_wc_queries'] = 0;
+			$GLOBALS['clicktrail_test_transients']      = array();
+			$GLOBALS['clicktrail_test_filters']         = array();
+			$GLOBALS['clicktrail_test_wc_orders']       = array();
+			$GLOBALS['clicktrail_test_wc_queries']      = 0;
+			$GLOBALS['clicktrail_test_wc_calls']        = array();
+			$GLOBALS['clicktrail_test_wp_query_calls']  = array();
+			$GLOBALS['clicktrail_test_wc_meta_ignored'] = 0;
+			$GLOBALS['clicktrail_test_hpos']            = true;
 		}
 
 		/**
-		 * Declare a `wc_get_orders()` that counts fake orders the way WooCommerce would.
+		 * Declare the WooCommerce and WordPress doubles for the chosen order storage.
 		 *
-		 * An order is `array( 'age_days' => float, 'meta' => array<string,string> )`.
+		 * @param bool $hpos True for the HPOS custom orders table, false for legacy post storage.
 		 */
-		private static function use_fake_store(): void {
-			/**
-			 * Evaluate one meta-query clause (or a nested AND group) against an order's meta.
-			 *
-			 * @param array $clause Clause or group.
-			 * @param array $meta   Order meta.
-			 * @return bool
-			 */
-			function clicktrail_test_meta_clause_matches( array $clause, array $meta ): bool {
-				if ( isset( $clause['relation'] ) ) {
-					foreach ( $clause as $key => $child ) {
-						if ( 'relation' !== $key && ! clicktrail_test_meta_clause_matches( $child, $meta ) ) {
-							return false;
-						}
-					}
-					return true;
-				}
-				if ( isset( $clause['compare_key'] ) ) {
-					foreach ( $meta as $key => $value ) {
-						if ( 1 === preg_match( '/' . str_replace( '/', '\/', $clause['key'] ) . '/', (string) $key ) && ( '!=' !== $clause['compare'] || (string) $value !== (string) $clause['value'] ) ) {
-							return true;
-						}
-					}
-					return false;
-				}
-				$stored = $meta[ $clause['key'] ] ?? null;
-				return null !== $stored && 'LIKE' === $clause['compare'] && false !== strpos( (string) $stored, (string) $clause['value'] );
+		private static function use_fake_store( bool $hpos = true ): void {
+			$GLOBALS['clicktrail_test_hpos'] = $hpos;
+
+			class_alias( ClickTrailCoverageFakeOrderUtil::class, 'Automattic\WooCommerce\Utilities\OrderUtil' );
+			class_alias( ClickTrailCoverageFakeWpQuery::class, 'WP_Query' );
+
+			function wc_get_order_statuses() {
+				return ClickTrailCoverageFakeStore::STATUSES;
 			}
 
 			/**
@@ -87,31 +181,37 @@ namespace {
 			 */
 			function wc_get_orders( $args = array() ) {
 				++$GLOBALS['clicktrail_test_wc_queries'];
-				$since = (int) ltrim( (string) $args['date_created'], '>=' );
-				$total = 0;
-				foreach ( $GLOBALS['clicktrail_test_wc_orders'] as $order ) {
-					if ( $order['created'] < $since ) {
-						continue;
-					}
-					$meta_query = $args['meta_query'] ?? array();
-					// A plain list of clauses and an explicit AND group both mean "all clauses match".
-					$matches = empty( $meta_query ) || clicktrail_test_meta_clause_matches( array( 'relation' => 'AND' ) + $meta_query, $order['meta'] );
-					if ( $matches ) {
-						++$total;
-					}
+				$GLOBALS['clicktrail_test_wc_calls'][] = $args;
+				$since                                 = (int) ltrim( (string) $args['date_created'], '>=' );
+				$meta_query                            = $args['meta_query'] ?? array();
+				if ( ! $GLOBALS['clicktrail_test_hpos'] && ! empty( $meta_query ) ) {
+					// WooCommerce drops meta_query on post-backed orders (and raises wc_doing_it_wrong).
+					++$GLOBALS['clicktrail_test_wc_meta_ignored'];
+					$meta_query = array();
 				}
-				return (object) array( 'total' => $total );
+				return (object) array(
+					'total' => ClickTrailCoverageFakeStore::count(
+						$since,
+						(array) ( $args['type'] ?? array( 'shop_order', 'shop_order_refund' ) ),
+						(array) ( $args['status'] ?? array_keys( ClickTrailCoverageFakeStore::STATUSES ) ),
+						$meta_query
+					),
+				);
 			}
 		}
 
 		/**
 		 * @param float                $age_days Age in days.
 		 * @param array<string,string> $meta     Order meta.
+		 * @param string               $status   Prefixed status.
+		 * @param string               $type     Order type.
 		 */
-		private static function add_order( float $age_days, array $meta = array() ): void {
+		private static function add_order( float $age_days, array $meta = array(), string $status = 'wc-processing', string $type = 'shop_order' ): void {
 			$GLOBALS['clicktrail_test_wc_orders'][] = array(
 				'created' => time() - (int) ( $age_days * self::DAY ),
 				'meta'    => $meta,
+				'type'    => $type,
+				'status'  => $status,
 			);
 		}
 
@@ -140,8 +240,31 @@ namespace {
 			self::add_order( 40, array( '_clicutcl_ft_source' => 'google' ) + self::consent( true ) );
 		}
 
-		public function test_counts_attributed_unattributed_and_consent_denied_per_window(): void {
-			self::use_fake_store();
+		/**
+		 * Rows WooCommerce stores next to real orders but that never carry ClickTrail meta.
+		 */
+		private static function seed_non_orders(): void {
+			self::add_order( 1, array(), 'wc-processing', 'shop_order_refund' );
+			self::add_order( 2, array(), 'wc-completed', 'shop_order_refund' );
+			self::add_order( 1, array(), 'wc-checkout-draft' );
+			self::add_order( 2, array(), 'wc-checkout-draft' );
+			self::add_order( 3, array(), 'wc-checkout-draft' );
+			self::add_order( 3, array(), 'trash' );
+			self::add_order( 4, array(), 'auto-draft' );
+		}
+
+		public static function storageProvider(): array {
+			return array(
+				'HPOS'               => array( true ),
+				'legacy post storage' => array( false ),
+			);
+		}
+
+		/**
+		 * @dataProvider storageProvider
+		 */
+		public function test_counts_attributed_unattributed_and_consent_denied_per_window( bool $hpos ): void {
+			self::use_fake_store( $hpos );
 			self::seed_mixed_orders();
 
 			$coverage = Order_Attribution_Coverage::get_coverage();
@@ -164,6 +287,84 @@ namespace {
 				),
 				$coverage[30]
 			);
+		}
+
+		/**
+		 * @dataProvider storageProvider
+		 */
+		public function test_refunds_and_checkout_drafts_are_not_counted_as_orders( bool $hpos ): void {
+			self::use_fake_store( $hpos );
+			self::seed_mixed_orders();
+			self::seed_non_orders();
+			// Real orders in every other status stay in.
+			self::add_order( 1, array(), 'wc-refunded' );
+			self::add_order( 1, array(), 'wc-failed' );
+
+			$coverage = Order_Attribution_Coverage::get_coverage();
+
+			$this->assertSame( 11, $coverage[7]['total'], 'Refund rows and checkout drafts must not inflate the total.' );
+			$this->assertSame( 5, $coverage[7]['unattributed'] );
+			$this->assertSame( 13, $coverage[30]['total'] );
+		}
+
+		public function test_legacy_storage_counts_with_a_wp_query_that_applies_the_meta_clause(): void {
+			self::use_fake_store( false );
+			self::seed_mixed_orders();
+
+			$coverage = Order_Attribution_Coverage::get_coverage();
+
+			$this->assertSame( 0, $GLOBALS['clicktrail_test_wc_queries'], 'wc_get_orders() ignores meta_query on post storage, so it must not be used there.' );
+			$this->assertSame( 0, $GLOBALS['clicktrail_test_wc_meta_ignored'] );
+			$this->assertCount( 8, $GLOBALS['clicktrail_test_wp_query_calls'], 'Four counts per window, two windows.' );
+			$this->assertLessThan( $coverage[7]['total'], $coverage[7]['attributed'], 'Legacy storage must not read 100% attributed.' );
+
+			$with_meta = 0;
+			foreach ( $GLOBALS['clicktrail_test_wp_query_calls'] as $args ) {
+				$this->assertSame( 'shop_order', $args['post_type'] );
+				$this->assertSame( 'ids', $args['fields'] );
+				$this->assertFalse( $args['no_found_rows'] );
+				$this->assertContains( 'wc-processing', $args['post_status'] );
+				$this->assertContains( 'wc-refunded', $args['post_status'] );
+				$this->assertNotContains( 'wc-checkout-draft', $args['post_status'] );
+				if ( ! empty( $args['meta_query'] ) ) {
+					++$with_meta;
+				}
+			}
+			$this->assertSame( 6, $with_meta, 'Every count but the total carries a meta clause.' );
+		}
+
+		public function test_hpos_counts_through_wc_get_orders_with_type_status_and_key_in(): void {
+			self::use_fake_store( true );
+			self::seed_mixed_orders();
+
+			Order_Attribution_Coverage::get_coverage();
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_wp_query_calls'], 'HPOS orders are not posts.' );
+			$this->assertCount( 8, $GLOBALS['clicktrail_test_wc_calls'] );
+
+			$attributed_clauses = 0;
+			foreach ( $GLOBALS['clicktrail_test_wc_calls'] as $args ) {
+				$this->assertSame( 'shop_order', $args['type'], 'Refunds are a different order type.' );
+				$this->assertContains( 'wc-processing', $args['status'] );
+				$this->assertNotContains( 'wc-checkout-draft', $args['status'] );
+
+				$encoded = (string) wp_json_encode( $args );
+				$this->assertStringNotContainsString( 'REGEXP', $encoded );
+				$this->assertStringNotContainsString( 'type_key', $encoded );
+				$this->assertStringNotContainsString( 'BINARY', $encoded );
+
+				foreach ( $args['meta_query'] ?? array() as $clause ) {
+					if ( is_array( $clause ) && is_array( $clause['key'] ?? null ) ) {
+						++$attributed_clauses;
+						$this->assertSame( 'IN', $clause['compare_key'] );
+						$this->assertContains( '_clicutcl_ft_source', $clause['key'] );
+						$this->assertContains( '_clicutcl_gclid', $clause['key'] );
+						$this->assertContains( '_clicutcl_ft_fbclid', $clause['key'] );
+						$this->assertContains( '_clicutcl_lt_msclkid', $clause['key'] );
+					}
+				}
+			}
+			$this->assertSame( 4, $attributed_clauses, 'The attributed clause is in two counts per window.' );
 		}
 
 		public function test_result_is_cached_until_refresh_is_requested(): void {
@@ -240,17 +441,23 @@ namespace {
 			$this->assertSame( array( '1 of 1 orders carry attribution (last 30 days)' ), Order_Attribution_Coverage::summary_lines() );
 		}
 
-		public function test_site_health_recommends_action_when_capture_stops_while_orders_keep_arriving(): void {
-			self::use_fake_store();
+		/**
+		 * @dataProvider storageProvider
+		 */
+		public function test_site_health_recommends_action_when_capture_stops_while_orders_keep_arriving( bool $hpos ): void {
+			self::use_fake_store( $hpos );
 			for ( $i = 0; $i < 12; $i++ ) {
 				self::add_order( 1, $i < 3 ? array( '_clicutcl_ft_source' => 'google' ) : array() );
 			}
 			// Consent-denied orders must not push the share down further.
 			self::add_order( 1, self::consent( false ) );
+			// Neither do refunds or abandoned Checkout-block drafts.
+			self::seed_non_orders();
 
 			$result = ( new SiteHealth() )->test_order_attribution_coverage();
 
 			$this->assertSame( 'recommended', $result['status'] );
+			$this->assertSame( 'clicutcl_order_attribution_coverage', $result['test'] );
 			$this->assertStringContainsString( '3 of 12 orders', $result['description'] );
 		}
 
@@ -263,6 +470,7 @@ namespace {
 			}
 			$result = $health->test_order_attribution_coverage();
 			$this->assertSame( 'good', $result['status'], 'Four unattributed orders are below the minimum, so nothing is judged.' );
+			$this->assertSame( 'clicutcl_order_attribution_coverage', $result['test'] );
 			$this->assertStringContainsString( 'Not enough', $result['label'] );
 
 			$GLOBALS['clicktrail_test_transients'] = array();
@@ -271,6 +479,7 @@ namespace {
 			}
 			$result = $health->test_order_attribution_coverage();
 			$this->assertSame( 'good', $result['status'] );
+			$this->assertSame( 'clicutcl_order_attribution_coverage', $result['test'] );
 			$this->assertSame( 'WooCommerce orders carry attribution', $result['label'] );
 		}
 
@@ -287,6 +496,52 @@ namespace {
 			self::use_fake_store();
 
 			$this->assertArrayHasKey( 'clicutcl_order_attribution_coverage', ( new SiteHealth() )->add_tests( array() )['direct'] );
+		}
+
+		/**
+		 * Render the dashboard widget for a user with or without the shop-manager capability.
+		 */
+		private static function render_widget( bool $can_manage_woocommerce ): string {
+			if ( ! defined( 'CLICUTCL_DIR' ) ) {
+				define( 'CLICUTCL_DIR', dirname( __DIR__, 2 ) . '/' );
+			}
+			require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin.php';
+			if ( ! function_exists( 'esc_html__' ) ) {
+				function esc_html__( $text ) {
+					return $text;
+				}
+			}
+			if ( ! function_exists( 'esc_url' ) ) {
+				function esc_url( $url ) {
+					return (string) $url;
+				}
+			}
+			if ( ! function_exists( 'admin_url' ) ) {
+				function admin_url( $path = '' ) {
+					return 'https://www.example.com/wp-admin/' . $path;
+				}
+			}
+
+			$GLOBALS['clicktrail_test_current_user_can'] = $can_manage_woocommerce;
+			$admin                                       = ( new ReflectionClass( \CLICUTCL\Admin\Admin::class ) )->newInstanceWithoutConstructor();
+
+			ob_start();
+			$admin->display_dashboard_widget();
+			return (string) ob_get_clean();
+		}
+
+		public function test_dashboard_widget_shows_order_counts_only_to_users_who_can_manage_woocommerce(): void {
+			self::use_fake_store();
+			self::add_order( 1, array( '_clicutcl_ft_source' => 'google' ) );
+
+			$visible = self::render_widget( true );
+			$this->assertStringContainsString( 'Order Attribution', $visible );
+			$this->assertStringContainsString( '1 of 1 orders carry attribution (last 7 days)', $visible );
+
+			$hidden = self::render_widget( false );
+			$this->assertStringNotContainsString( 'Order Attribution', $hidden );
+			$this->assertStringNotContainsString( 'orders carry attribution', $hidden );
+			$this->assertStringContainsString( 'Attribution Cookie', $hidden, 'The configuration rows stay for everyone who sees the widget.' );
 		}
 	}
 }

@@ -133,17 +133,19 @@ class SiteHealth {
 		$assessment = Order_Attribution_Coverage::assess( $coverage[7] ?? array() );
 
 		if ( 'insufficient' === $assessment['status'] ) {
-			return array(
-				'status'      => 'good',
-				'label'       => __( 'Not enough recent WooCommerce orders to judge attribution coverage', 'click-trail-handler' ),
-				'description' => esc_html(
-					sprintf(
-						/* translators: 1: eligible orders in the last 7 days, 2: minimum orders needed. */
-						__( '%1$d eligible orders in the last 7 days; ClickTrail judges coverage from %2$d. Orders placed without consent are not counted.', 'click-trail-handler' ),
-						$assessment['eligible'],
-						$assessment['min_orders']
-					)
-				),
+			return $this->coverage_result(
+				array(
+					'status'      => 'good',
+					'label'       => __( 'Not enough recent WooCommerce orders to judge attribution coverage', 'click-trail-handler' ),
+					'description' => esc_html(
+						sprintf(
+							/* translators: 1: eligible orders in the last 7 days, 2: minimum orders needed. */
+							__( '%1$d eligible orders in the last 7 days; ClickTrail judges coverage from %2$d. Orders placed without consent are not counted.', 'click-trail-handler' ),
+							$assessment['eligible'],
+							$assessment['min_orders']
+						)
+					),
+				)
 			);
 		}
 
@@ -157,19 +159,44 @@ class SiteHealth {
 		);
 
 		if ( 'good' === $assessment['status'] ) {
-			return array(
-				'status'      => 'good',
-				'label'       => __( 'WooCommerce orders carry attribution', 'click-trail-handler' ),
-				'description' => esc_html( $summary ),
+			return $this->coverage_result(
+				array(
+					'status'      => 'good',
+					'label'       => __( 'WooCommerce orders carry attribution', 'click-trail-handler' ),
+					'description' => esc_html( $summary ),
+				)
 			);
 		}
 
-		return array(
-			'status'      => 'recommended',
-			'label'       => __( 'Few recent WooCommerce orders carry attribution', 'click-trail-handler' ),
-			'description' => esc_html(
-				$summary . ' ' . __( 'Page caching, a consent banner that never grants consent, or a theme or checkout change can stop capture. Run the Conflict Scan in ClickTrail Diagnostics.', 'click-trail-handler' )
+		return $this->coverage_result(
+			array(
+				'status'      => 'recommended',
+				'label'       => __( 'Few recent WooCommerce orders carry attribution', 'click-trail-handler' ),
+				'description' => esc_html(
+					$summary . ' ' . __( 'Page caching, a script optimizer, or a theme or checkout change can stop capture. Buyers who only ever arrived direct and orders not placed at checkout (admin, REST, renewals) also count as without attribution. Run the Conflict Scan in ClickTrail Diagnostics.', 'click-trail-handler' )
+				),
+			)
+		);
+	}
+
+	/**
+	 * Add the keys WordPress needs to list an order coverage result on the Site Health screen.
+	 *
+	 * The Site Health script discards a result without a string `test` key.
+	 *
+	 * @param array $result Result with status, label and description.
+	 * @return array Site Health result.
+	 */
+	private function coverage_result( array $result ): array {
+		return array_merge(
+			array(
+				'test'  => 'clicutcl_order_attribution_coverage',
+				'badge' => array(
+					'label' => __( 'ClickTrail', 'click-trail-handler' ),
+					'color' => 'blue',
+				),
 			),
+			$result
 		);
 	}
 

@@ -388,7 +388,7 @@ The Woo order trace lookup is diagnostics-only. It reads stored purchase and mil
 Additional admin surfaces:
 
 - dashboard widget: quick status summary
-  - on WooCommerce sites, an "Order Attribution" row per window (last 7 and 30 days): "x of y orders carry attribution", with orders placed without marketing consent counted separately and left out of y; hidden when WooCommerce is inactive or a window has no orders
+  - on WooCommerce sites, for users who can `manage_woocommerce`, an "Order Attribution" row per window (last 7 and 30 days): "x of y orders carry attribution", with orders placed without marketing consent counted separately and left out of y; hidden when WooCommerce is inactive or a window has no orders
 - Site Health tests:
   - cache/conflict detection
   - admin heartbeat visibility
