@@ -33,6 +33,13 @@
     { "id": "bare-you-is-not-ai", "params": { "utm_source": "you" }, "referrer": "", "expected": "Unknown" },
     { "id": "lookalike-host-is-not-ai", "params": { "utm_source": "notchatgpt.com" }, "referrer": "", "expected": "Unknown" },
     { "id": "suffix-lookalike-is-not-ai", "params": { "utm_source": "chatgpt.com.example.test" }, "referrer": "", "expected": "Unknown" },
-    { "id": "google-referrer-unchanged", "params": {}, "referrer": "https://www.google.com/", "expected": "Google Organic" }
+    { "id": "google-referrer-unchanged", "params": {}, "referrer": "https://www.google.com/", "expected": "Google Organic" },
+    { "id": "paid-cpc-beats-ai-bare-source", "params": { "utm_source": "perplexity", "utm_medium": "cpc" }, "referrer": "", "expected": "Paid Search" },
+    { "id": "paid-medium-beats-ai-host-source", "params": { "utm_source": "chatgpt.com", "utm_medium": "paid" }, "referrer": "", "expected": "Paid Search" },
+    { "id": "paid-social-beats-ai-source", "params": { "utm_source": "claude", "utm_medium": "paid_social" }, "referrer": "", "expected": "Paid Social" },
+    { "id": "paid-medium-ad-network-source", "params": { "utm_source": "google", "utm_medium": "cpc" }, "referrer": "", "expected": "Google Ads" },
+    { "id": "paid-medium-beats-ai-referrer", "params": { "utm_source": "newsletter", "utm_medium": "ppc" }, "referrer": "https://chatgpt.com/", "expected": "Paid Search" },
+    { "id": "fbclid-paidsearch-medium-is-facebook-ads", "params": { "fbclid": "x", "utm_medium": "paidsearch" }, "referrer": "", "expected": "Facebook Ads" },
+    { "id": "organic-medium-keeps-ai-source", "params": { "utm_source": "perplexity", "utm_medium": "organic" }, "referrer": "", "expected": "Perplexity" }
   ]
 }
