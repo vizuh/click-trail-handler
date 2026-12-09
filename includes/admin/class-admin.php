@@ -153,7 +153,7 @@ class Admin {
 
 		// WooCommerce order attribution coverage (#260); store order counts are for shop managers only.
 		// Nothing is shown without WooCommerce or recent orders.
-		if ( current_user_can( 'manage_woocommerce' ) ) {
+		if ( current_user_can( 'manage_woocommerce' ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce capability; this sniff only knows WordPress core capabilities.
 			foreach ( Order_Attribution_Coverage::summary_lines() as $coverage_line ) {
 				echo '<tr><td><strong>' . esc_html__( 'Order Attribution', 'click-trail-handler' ) . '</strong></td><td>' . esc_html( $coverage_line ) . '</td></tr>';
 			}
