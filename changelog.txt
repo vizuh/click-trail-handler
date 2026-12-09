@@ -1,6 +1,9 @@
 Changelog
 ========
 
+= Unreleased =
+* Fix: link previews from VK (`vkShare`) and the W3C validator (`W3C_Validator`) are now recognised as bots, so attribution capture no longer runs for them. Their list entries had capitals and were compared against a lowercased user agent, so they never matched; the comparison now lowercases every entry. (#271) Test: `tools/qa/bot-detector.test.js` (in `npm run test:attribution`).
+
 = 1.16.0 =
 * New: `form_capture` switches in `clicutcl_tracking_v2` turn form-plugin capture off per platform, including the browser events script's listeners for that platform (Contact Form 7 leads, and form start and submit-attempt events for the matching provider), and `identity_policy.form_submission_identity` = `none` stops logging and dispatching identity for form submissions. Both default to the current behavior. Filter `clicutcl_form_capture_enabled`.
 * New: `clicutcl_print_standalone_scripts()` (`CLICUTCL\Plugin::print_standalone_scripts()`) prints the consent bridge and attribution scripts on a page that does not run `wp_head()`/`wp_footer()`.

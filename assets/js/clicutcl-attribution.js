@@ -1775,9 +1775,9 @@
                 "telegrambot", "semrushbot", "mj12bot", "ahrefsbot", "dotbot"
             ];
 
-            // 1. User Agent Check
+            // 1. User Agent Check (case-insensitive: entries such as "vkShare" are lowercased too)
             const lowerUa = ua.toLowerCase();
-            if (bots.some(b => lowerUa.indexOf(b) !== -1)) return true;
+            if (bots.some(b => lowerUa.indexOf(b.toLowerCase()) !== -1)) return true;
 
             // 2. Headless Browser Check (WebDriver)
             if (navigator.webdriver) return true;
