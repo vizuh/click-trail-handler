@@ -395,7 +395,7 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 			return array();
 		}
 
-		$candidates     = $this->extract_identity_candidates( $identity_input );
+		$candidates = $this->extract_identity_candidates( $identity_input );
 
 		if ( isset( $identity_input['email'] ) && is_scalar( $identity_input['email'] ) ) {
 			$email = (string) $identity_input['email'];

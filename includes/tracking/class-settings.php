@@ -192,7 +192,7 @@ class Settings {
 
 		// Form submission identity: 'hashed' keeps hashed email/phone in form events; 'none' drops identity from them.
 		if ( isset( $input['identity_policy']['form_submission_identity'] ) ) {
-			$identity_mode                                         = sanitize_key( (string) $input['identity_policy']['form_submission_identity'] );
+			$identity_mode = sanitize_key( (string) $input['identity_policy']['form_submission_identity'] );
 			$merged['identity_policy']['form_submission_identity'] = in_array( $identity_mode, array( 'hashed', 'none' ), true ) ? $identity_mode : 'hashed';
 		}
 
