@@ -108,7 +108,7 @@ class Gf_Channel_Resolver {
 	);
 
 	/**
-	 * utm_medium values that mark a visit as paid.
+	 * Values of utm_medium that mark a visit as paid.
 	 *
 	 * Mirror of `PAID_MEDIUMS` in `assets/js/clicutcl-attribution.js`.
 	 *
