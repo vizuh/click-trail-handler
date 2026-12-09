@@ -111,17 +111,19 @@ class Tracking_Controller extends WP_REST_Controller {
 	 * @return void
 	 */
 	public function register_routes() {
-		register_rest_route(
-			$this->namespace,
-			'/events/batch',
-			array(
+		if ( Tracking_Settings::browser_event_collection_enabled() ) {
+			register_rest_route(
+				$this->namespace,
+				'/events/batch',
 				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'batch_events' ),
-					'permission_callback' => array( $this, 'batch_events_permissions_check' ),
-				),
-			)
-		);
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'batch_events' ),
+						'permission_callback' => array( $this, 'batch_events_permissions_check' ),
+					),
+				)
+			);
+		}
 
 		register_rest_route(
 			$this->namespace,
@@ -159,17 +161,19 @@ class Tracking_Controller extends WP_REST_Controller {
 			)
 		);
 
-		register_rest_route(
-			$this->namespace,
-			'/webhooks/(?P<provider>[a-z0-9_-]+)',
-			array(
+		if ( Tracking_Settings::feature_enabled( 'external_webhooks' ) ) {
+			register_rest_route(
+				$this->namespace,
+				'/webhooks/(?P<provider>[a-z0-9_-]+)',
 				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'ingest_webhook' ),
-					'permission_callback' => array( $this, 'webhook_permissions_check' ),
-				),
-			)
-		);
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'ingest_webhook' ),
+						'permission_callback' => array( $this, 'webhook_permissions_check' ),
+					),
+				)
+			);
+		}
 
 		register_rest_route(
 			$this->namespace,

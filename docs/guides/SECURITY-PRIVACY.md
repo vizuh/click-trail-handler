@@ -188,6 +188,8 @@ not touch the Dispatcher failure telemetry. The calling-code table is the ISO 31
 `includes/tracking/class-phone-calling-codes.php`; national trunk prefixes (for example a leading `0` in UK or
 German numbers) are not stripped. Source-present / runtime-unverified in a live WordPress.
 
+Form submissions (`write_and_dispatch_submission()` in the form adapter base class) store in `clicutcl_events` only an IP-anonymized copy of the identity: `hashed_email` (SHA-256 of the trimmed, lower-cased address) and `hashed_phone` (SHA-256 of the E.164 number), plus the anonymized IP and the user agent. Plain email and phone are not written to that table. The hashes are unsalted, so they remain personal data: anyone holding a candidate address can recompute its hash. The full identity, including the raw IP and user agent, still goes to server-side dispatch. `identity_policy.form_submission_identity` = `none` stops both the logging and the dispatch of identity for form submissions, and `form_capture.<platform>` = `0` stops all capture for that form plugin.
+
 HubSpot embedded form capture (`assets/js/clicutcl-events.js`) reads only identifiers: `formId` and `instanceId`
 from HubSpot's v4 event, the conversion ID from `getConversionId()`, and the form `id` from a legacy
 `hsFormCallback` message. It never calls `getFieldValue()` / `getFormFieldValues()` and never reads the legacy

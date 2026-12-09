@@ -297,6 +297,13 @@ Relevant destination keys now include:
 - `pinterest`
 - `tiktok`
 
+Form capture and form-event identity keys:
+
+- `form_capture`: one switch per form platform, keyed by the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`). Default `1`. `0` registers no submission hooks for that platform, so its submissions are not logged, deduplicated or dispatched, and Elementor's `ct_*` hidden-field fill stops too. The browser events script also sends nothing for that platform: the Contact Form 7 lead, and the `form_start` and `form_submit_attempt` events for a form detected as Contact Form 7, Gravity Forms, WPForms, Ninja Forms, Fluent Forms, Elementor Forms or Formidable.
+- `identity_policy.form_submission_identity`: `hashed` (default) keeps the hashed email and phone on form-submission events; `none` stores and dispatches no identity for form submissions. Unknown values fall back to `hashed`.
+
+There is no admin control for these keys in this release; set them in the `clicutcl_tracking_v2` option.
+
 ## Unified Settings AJAX
 
 The active settings screen uses these admin AJAX actions:

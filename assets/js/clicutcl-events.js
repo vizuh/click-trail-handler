@@ -49,6 +49,9 @@
             this.iframeOrigins = Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.iframeOrigins)
                 ? window.clicutclEventsConfig.iframeOrigins
                 : [];
+            this.disabledFormProviders = new Set(Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.disabledForms)
+                ? window.clicutclEventsConfig.disabledForms
+                : []);
             this.formStarts = new WeakSet();
             this.externalMarkers = new Map();
             this.hubspotPageNonce = '';
@@ -837,8 +840,10 @@
                 const form = e.target && e.target.closest ? e.target.closest('form') : null;
                 if (!form || this.formStarts.has(form)) return;
 
-                this.formStarts.add(form);
                 const ctx = this.getFormContext(form);
+                if (this.disabledFormProviders.has(ctx.provider)) return;
+
+                this.formStarts.add(form);
                 // Record start time keyed by form_id for completion timing (T4)
                 if (!this._formStartTimes) this._formStartTimes = {};
                 this._formStartTimes[ctx.form_id || '_default'] = Date.now();
@@ -857,6 +862,7 @@
                 if (!form) return;
 
                 const ctx = this.getFormContext(form);
+                if (this.disabledFormProviders.has(ctx.provider)) return;
                 const startKey = ctx.form_id || '_default';
                 const timeToSubmit = (this._formStartTimes && this._formStartTimes[startKey])
                     ? Date.now() - this._formStartTimes[startKey]
@@ -873,6 +879,7 @@
             }, true);
 
             document.addEventListener('wpcf7mailsent', (e) => {
+                if (this.disabledFormProviders.has('cf7')) return;
                 const detail = e && e.detail ? e.detail : {};
                 const formId = detail.contactFormId ? String(detail.contactFormId) : '';
                 const unitTag = this.safeText(detail.unitTag || '', 60);
