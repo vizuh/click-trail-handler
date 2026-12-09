@@ -7,6 +7,7 @@ Changelog
 * Docs: form-submission events store SHA-256 hashes of email and phone, not plain values; see SECURITY-PRIVACY.
 * New: `clicutcl_print_frontend_scripts()` is a global alias of `clicutcl_print_standalone_scripts()`. Standalone printing now does nothing before the `init` action (with `_doing_it_wrong()`) and prints at most once per request.
 * Changed: the events batch route (`/events/batch`) and the external webhook route are not registered while `event_v2` or `external_webhooks` is off, so they return 404 instead of 403.
+* Compatibility metadata: tested up to WordPress 7.2.
 
 = 1.15.0 =
 * Diagnostics: a failed Conflict Scan now says why instead of only "Conflict scan failed.": the HTTP status plus an expired security check (`-1`), a lost login (`0`), a missing capability, a PHP error with file and line, a non-JSON response (with a short tag-free excerpt), an unreachable `admin-ajax.php`, or no response after 90 seconds. A PHP error thrown inside the scan is also kept as Diagnostics' Last Error (`conflict_scan_failed`). A successful scan renders the same report as before. (#248) `ajax_conflict_scan()` / `conflict_scan_payload()`; `describeScanFailure()` in `admin-diagnostics.js`; tests `tests/unit/ConflictScanAjaxTest.php`, `tools/qa/conflict-scan-errors.test.js` (`npm run test:admin`).

@@ -4,7 +4,7 @@ Author: Vizuh
 Author URI: https://vizuh.com
 Tags: utm tracking, gclid, lead source, attribution, woocommerce
 Requires at least: 6.5
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 1.16.0
 Requires PHP: 8.1
 WC requires at least: 10.4.2
