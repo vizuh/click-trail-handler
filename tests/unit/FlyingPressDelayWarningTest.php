@@ -13,6 +13,7 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-optimizer-compat.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/admin/class-setup-detector.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/admin/class-sitehealth.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Intelligence/class-order-attribution-coverage.php';
 
 	use CLICUTCL\Admin\Setup_Detector;
 	use CLICUTCL\Admin\SiteHealth;

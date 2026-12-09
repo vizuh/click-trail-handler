@@ -390,6 +390,7 @@ Common transients:
 - `clicutcl_v2_events_buffer`
 - `clicutcl_v2_dedup_stats`
 - `clicutcl_v2_dedup_stats_flush_lock`
+- `clicutcl_order_attribution_coverage`: WooCommerce order attribution counts for the last 7 and 30 days (`Order_Attribution_Coverage`), cached for 5 minutes; read-only, removed by the `_transient_clicutcl_*` uninstall sweep
 
 `clicutcl_v2_dedup_stats` (read by `GET /clicutcl/v2/diagnostics/dedup`) is not written by the dedup check itself: `Dedup_Store` counts hits and misses in memory and writes them once at `shutdown`, at most once every 10 seconds site-wide (`clicutcl_v2_dedup_stats_flush_lock`). A request that ends while the lock is held drops its counts, so under load the counters are a sample, not an exact tally. They are advisory only.
 

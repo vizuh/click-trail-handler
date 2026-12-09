@@ -7,6 +7,8 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Intelligence\Order_Attribution_Coverage;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -54,6 +56,14 @@ class SiteHealth {
 			'label' => __( 'ClickTrail: Attribution cookie readable', 'click-trail-handler' ),
 			'test'  => array( $this, 'test_cookie_seen' ),
 		);
+
+		// Only on WooCommerce sites: the check counts orders and has nothing to measure otherwise.
+		if ( Order_Attribution_Coverage::is_available() ) {
+			$tests['direct']['clicutcl_order_attribution_coverage'] = array(
+				'label' => __( 'ClickTrail: WooCommerce order attribution coverage', 'click-trail-handler' ),
+				'test'  => array( $this, 'test_order_attribution_coverage' ),
+			);
+		}
 
 		return $tests;
 	}
@@ -105,6 +115,60 @@ class SiteHealth {
 				/* translators: %s: List of detected caching or conflict plugins. */
 				__( 'Detected: %s. Full-page caching can make hidden field values stale. Enable ClickTrail\'s client-side capture fallback.', 'click-trail-handler' ),
 				esc_html( implode( ', ', $found ) )
+			),
+		);
+	}
+
+	/**
+	 * Warns when few recent WooCommerce orders carry attribution while orders keep arriving (#260).
+	 *
+	 * Looks at the last 7 days, leaves consent-denied orders out of the denominator, and needs a
+	 * minimum number of eligible orders before judging. Threshold and minimum are filterable
+	 * (`clicutcl_attribution_coverage_threshold`, `clicutcl_attribution_coverage_min_orders`).
+	 *
+	 * @return array Site Health result.
+	 */
+	public function test_order_attribution_coverage(): array {
+		$coverage   = Order_Attribution_Coverage::get_coverage();
+		$assessment = Order_Attribution_Coverage::assess( $coverage[7] ?? array() );
+
+		if ( 'insufficient' === $assessment['status'] ) {
+			return array(
+				'status'      => 'good',
+				'label'       => __( 'Not enough recent WooCommerce orders to judge attribution coverage', 'click-trail-handler' ),
+				'description' => esc_html(
+					sprintf(
+						/* translators: 1: eligible orders in the last 7 days, 2: minimum orders needed. */
+						__( '%1$d eligible orders in the last 7 days; ClickTrail judges coverage from %2$d. Orders placed without consent are not counted.', 'click-trail-handler' ),
+						$assessment['eligible'],
+						$assessment['min_orders']
+					)
+				),
+			);
+		}
+
+		$summary = sprintf(
+			/* translators: 1: orders with attribution, 2: eligible orders, 3: share in percent, 4: threshold in percent. */
+			__( '%1$d of %2$d orders in the last 7 days carry attribution (%3$d%%; recommended at least %4$d%%). Orders placed without consent are not counted.', 'click-trail-handler' ),
+			$assessment['attributed'],
+			$assessment['eligible'],
+			(int) floor( (float) $assessment['share'] ),
+			$assessment['threshold']
+		);
+
+		if ( 'good' === $assessment['status'] ) {
+			return array(
+				'status'      => 'good',
+				'label'       => __( 'WooCommerce orders carry attribution', 'click-trail-handler' ),
+				'description' => esc_html( $summary ),
+			);
+		}
+
+		return array(
+			'status'      => 'recommended',
+			'label'       => __( 'Few recent WooCommerce orders carry attribution', 'click-trail-handler' ),
+			'description' => esc_html(
+				$summary . ' ' . __( 'Page caching, a consent banner that never grants consent, or a theme or checkout change can stop capture. Run the Conflict Scan in ClickTrail Diagnostics.', 'click-trail-handler' )
 			),
 		);
 	}

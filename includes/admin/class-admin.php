@@ -8,6 +8,7 @@
 namespace CLICUTCL\Admin;
 
 use CLICUTCL\Core\Cookie_Scope;
+use CLICUTCL\Intelligence\Order_Attribution_Coverage;
 use CLICUTCL\Modules\Consent_Mode\Consent_Mode_Settings;
 use CLICUTCL\Modules\GTM\GTM_Settings;
 use CLICUTCL\Server_Side\Dispatcher;
@@ -149,6 +150,11 @@ class Admin {
 		echo '<tr><td><strong>' . esc_html__( 'Caching Status', 'click-trail-handler' ) . '</strong></td><td>' . esc_html( $caching ) . '</td></tr>';
 		echo '<tr><td><strong>' . esc_html__( 'Form Capture Fallback', 'click-trail-handler' ) . '</strong></td><td>' . ( $js_enabled ? '✅ On' : '❌ Off' ) . '</td></tr>';
 		echo '<tr><td><strong>' . esc_html__( 'Cross-domain Links', 'click-trail-handler' ) . '</strong></td><td>' . ( $link_decor ? '✅ On (' . intval( $domain_count ) . ' domains)' : '❌ Off' ) . '</td></tr>';
+
+		// WooCommerce order attribution coverage (#260); nothing is shown without WooCommerce or recent orders.
+		foreach ( Order_Attribution_Coverage::summary_lines() as $coverage_line ) {
+			echo '<tr><td><strong>' . esc_html__( 'Order Attribution', 'click-trail-handler' ) . '</strong></td><td>' . esc_html( $coverage_line ) . '</td></tr>';
+		}
 		echo '</table>';
 		echo '<p style="text-align:right;margin-top:10px;"><a href="' . esc_url( admin_url( 'site-health.php?tab=status' ) ) . '">' . esc_html__( 'Run Full Diagnostics', 'click-trail-handler' ) . ' &rarr;</a></p>';
 		echo '</div>';

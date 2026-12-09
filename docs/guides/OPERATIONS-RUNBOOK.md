@@ -64,6 +64,7 @@ Diagnostics exposes:
 - read-only attribution readiness analysis
 - settings backup export and restore
 - Woo order trace lookup
+- WooCommerce order attribution coverage (WooCommerce only; hidden without orders): "x of y orders carry attribution" for the last 7 and 30 days. Consent-denied orders are counted separately and left out of y. A Site Health test recommends action when fewer than 50% of the last 7 days' eligible orders carry attribution (judged from 10 eligible orders). Common causes are full-page caching, a consent banner that never grants consent, and a theme or checkout change; run the conflict scan next. The figures are cached for 5 minutes and orders created before ClickTrail was active count as without attribution
 - queue backlog
 - last error
 - debug logging state

@@ -78,6 +78,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/Intelligence/class-attribution-readiness-analyzer.php`: pure UTM/click-ID evidence analyzer and copy-only test URL builder
 - `includes/Intelligence/class-form-readiness-analyzer.php`: pure M5 form-presence comparator; contract-only, with no live form lookup or persistence
 - `includes/Intelligence/class-woo-readiness-analyzer.php`: pure M6-A Woo evidence classifier; 16 synthetic scenarios, no WordPress/Woo runtime dependency
+- `includes/Intelligence/class-order-attribution-coverage.php`: read-only WooCommerce order attribution counts for the last 7 and 30 days (`wc_get_orders` count queries, 5-minute transient); feeds the dashboard widget, Diagnostics and a Site Health test
 
 ### Server-side delivery
 

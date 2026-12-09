@@ -436,6 +436,18 @@ Purpose:
 
 - tune diagnostic ring buffers, last-error retention, and failure-telemetry behavior
 
+### `clicutcl_attribution_coverage_threshold`
+
+Purpose:
+
+- share of eligible WooCommerce orders (percent, clamped to 1-100, default `50`) that must carry attribution in the last 7 days before the Site Health test "ClickTrail: WooCommerce order attribution coverage" stops recommending action
+
+### `clicutcl_attribution_coverage_min_orders`
+
+Purpose:
+
+- minimum eligible orders (consent-denied orders excluded) in the last 7 days before that Site Health test judges the share (minimum `1`, default `10`)
+
 ## Dedup and Queue Retention
 
 ### `clicutcl_v2_dedup_ttl`
