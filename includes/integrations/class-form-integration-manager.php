@@ -34,16 +34,16 @@ class Form_Integration_Manager {
 	 * @var array
 	 */
 	const PLATFORM_KEYS = array(
-		'CLICUTCL\Integrations\Forms\CF7_Adapter'             => 'contact-form-7',
+		'CLICUTCL\Integrations\Forms\CF7_Adapter'          => 'contact-form-7',
 		'CLICUTCL\Integrations\Forms\Elementor_Forms_Adapter' => 'elementor_forms',
-		'CLICUTCL\Integrations\Forms\Fluent_Forms_Adapter'    => 'fluentform',
-		'CLICUTCL\Integrations\Forms\Formidable_Adapter'      => 'formidable',
-		'CLICUTCL\Integrations\Forms\Forminator_Adapter'      => 'forminator',
-		'CLICUTCL\Integrations\Forms\Gravity_Forms_Adapter'   => 'gravityforms',
-		'CLICUTCL\Integrations\Forms\MetForm_Adapter'         => 'metform',
-		'CLICUTCL\Integrations\Forms\Ninja_Forms_Adapter'     => 'ninjaforms',
-		'CLICUTCL\Integrations\Forms\SureForms_Adapter'       => 'sureforms',
-		'CLICUTCL\Integrations\Forms\WPForms_Adapter'         => 'wpforms',
+		'CLICUTCL\Integrations\Forms\Fluent_Forms_Adapter' => 'fluentform',
+		'CLICUTCL\Integrations\Forms\Formidable_Adapter'   => 'formidable',
+		'CLICUTCL\Integrations\Forms\Forminator_Adapter'   => 'forminator',
+		'CLICUTCL\Integrations\Forms\Gravity_Forms_Adapter' => 'gravityforms',
+		'CLICUTCL\Integrations\Forms\MetForm_Adapter'      => 'metform',
+		'CLICUTCL\Integrations\Forms\Ninja_Forms_Adapter'  => 'ninjaforms',
+		'CLICUTCL\Integrations\Forms\SureForms_Adapter'    => 'sureforms',
+		'CLICUTCL\Integrations\Forms\WPForms_Adapter'      => 'wpforms',
 	);
 
 	/**
