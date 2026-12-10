@@ -672,6 +672,49 @@
         }
       ]
     },
+    "purchase-trigger-paid": {
+      "label": "Purchase counted when the order is paid (purchase_trigger, spec 014)",
+      "expected_behavior": "With purchase_trigger = paid, a WooCommerce or EDD purchase is counted once per channel only for a paid order: the server copy is sent from the paid status hooks or the thank-you page, whichever comes first under the purchase lock; the thank-you page always pushes the ct_thank_you_view step and never counts an unpaid order. Existing installs keep purchase_trigger = thankyou.",
+      "prerequisites": [
+        "WooCommerce or Easy Digital Downloads 3.0+ is active.",
+        "Events > Purchase counts when is set to the order is paid; server-side delivery is enabled to observe the server copy."
+      ],
+      "automated": true,
+      "manual_verification": [
+        "Place a BACS order, open the thank-you page and confirm ct_thank_you_view but no purchase; mark it paid in admin and confirm one server purchase in Diagnostics > Woo Order Trace Lookup.",
+        "Pay by card, reload the thank-you page and confirm one purchase per channel."
+      ],
+      "evidence": [
+        {
+          "file": "includes/integrations/class-woocommerce.php",
+          "patterns": [
+            "maybe_dispatch_purchase",
+            "dispatch_purchase_locked",
+            "clicutcl_woocommerce_paid_statuses"
+          ]
+        },
+        {
+          "file": "includes/integrations/class-edd.php",
+          "patterns": [
+            "edd_update_payment_status",
+            "on_status_change"
+          ]
+        },
+        {
+          "file": "tests/unit/WooCommercePurchaseDispatchLockTest.php",
+          "patterns": [
+            "test_bacs_on_hold_then_paid_by_an_administrator",
+            "test_paid_mode_never_counts_an_unpaid_status"
+          ]
+        },
+        {
+          "file": "tests/unit/EddIntegrationTest.php",
+          "patterns": [
+            "test_pending_then_complete_counts_once_per_channel"
+          ]
+        }
+      ]
+    },
     "edd-order-attribution": {
       "label": "Easy Digital Downloads order attribution",
       "expected_behavior": "A checkout with a click ID in the cookie stores the consent snapshot and the allowlisted _clicutcl_* attribution on the EDD order when it is built; denied or withdrawn consent stores the snapshot only; cron, WP-CLI and plain admin requests store nothing.",

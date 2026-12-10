@@ -123,6 +123,7 @@ Primary controls:
 - sGTM setup wizard with preview checks and destination template hints
 - WooCommerce storefront events
 - richer Woo `dataLayer` contract and optional consent-aware `user_data`
+- Conversion semantics: **Purchase counts when** (`purchase_trigger`) and **Thank-you page counts as a lead** (`thank_you_lead`), stored in `clicutcl_attribution_settings` and sent as `capture.purchase_trigger` / `capture.thank_you_lead` in the unified payload, with the double-counting warning
 - registry-driven destination toggles
 - destination enablement
 - lifecycle update intake
@@ -131,7 +132,7 @@ WooCommerce guidance now lives inside the `Events` tab rather than in a separate
 
 - where WooCommerce order attribution is stored
 - that the `Source` column and `Marketing Attribution` order panel support classic and HPOS order screens
-- how purchase pushes work on the thank-you page
+- how purchase pushes work in the browser and the server pipeline (when they count is the Conversion semantics card)
 - what the optional storefront events setting does, including `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout`
 - what the richer Woo `dataLayer` contract adds for GTM-first setups
 - where to verify Woo attribution and event output
@@ -209,6 +210,8 @@ Relevant keys:
 - `embed_allowed_domains`
 - `ga4_measurement_id` (default empty): one or more GA4 measurement IDs (`G-` plus letters and digits, comma separated, uppercased on save, anything else dropped; the setup wizard writes the same key). Localized as `clicutcl_config.ga4MeasurementId` and pins the `_ga_<ID>` cookie that supplies `ga_session_id` / `ga_session_number`
 - `enable_whatsapp`
+- `purchase_trigger` (`thankyou` | `paid`; schema default and missing key `thankyou`, fresh installs seeded `paid`): when a WooCommerce or Easy Digital Downloads `purchase` counts. `paid` reports it when the order reaches a paid status (server copy from the paid hooks, browser copy on the thank-you page only for a paid order); see [INTEGRATIONS.md](../reference/INTEGRATIONS.md#conversion-semantics-purchase_trigger-spec-014). Never written by upgrades or the setup wizard
+- `thank_you_lead` (`always` | `fallback` | `never`; schema default and missing key `always`, fresh installs seeded `never`): whether a page matched by `clicutcl_thank_you_matchers` also pushes the legacy `lead` after its `ct_thank_you_view` step. Localized as `clicutclEventsConfig.thankYouLead`
 - `whatsapp_append_attribution` (default off): the pre-filled WhatsApp text gets a short `Ref: CT-<8 chars>` code that the server maps to the stored attribution; Diagnostics > WhatsApp Reference Lookup resolves it. The click event `contact_whatsapp_start` does not depend on this setting
 
 Sanitizer:
@@ -409,6 +412,8 @@ Additional admin surfaces:
   - cache/conflict detection
   - admin heartbeat visibility
   - attribution cookie visibility
+  - conversion semantics (`good` in both modes): which `purchase_trigger` and `thank_you_lead` apply, the migration-notes pointer in legacy mode, and a hint when a block theme's WooCommerce order-confirmation template lacks the "Additional information" block
+- setup wizard step 3: with WooCommerce or EDD active, the summary adds "Purchases: counted when the order is paid" or "Purchases: counted at the thank-you page"
 
 ## Network Settings
 

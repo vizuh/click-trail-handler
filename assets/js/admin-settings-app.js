@@ -1229,7 +1229,7 @@
                     }),
                     el(InlineNotice, {
                         key: 'events-woo-purchase',
-                        text: __('Purchase events are pushed automatically on the thank-you page and can also flow into ClickTrail\'s server-side delivery adapters when Delivery is enabled.', 'click-trail-handler')
+                        text: __('Purchase events are pushed in the browser and can also flow into ClickTrail\'s server-side delivery adapters when Delivery is enabled. When they count is set under Conversion semantics below.', 'click-trail-handler')
                     }),
                     renderToggle('events.woocommerce_storefront_events', __('Enable WooCommerce storefront events', 'click-trail-handler'), __('Emit GA4-style `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout` events through ClickTrail\'s browser event layer. Existing installs keep this off until you enable it.', 'click-trail-handler'), {
                         disabled: !browserPipelineEnabled
@@ -1246,6 +1246,28 @@
                         key: 'events-woo-verify',
                         text: __('Verify WooCommerce order attribution in the order screen, storefront/browser events with GTM Preview or the dataLayer, and server-side traces from ClickTrail > Diagnostics.', 'click-trail-handler')
                     })
+                ]),
+                el(AppCard, {
+                    key: 'events-conversion-semantics',
+                    sectionId: 'events-conversion-semantics',
+                    icon: 'dashicons-yes-alt',
+                    title: __('Conversion semantics', 'click-trail-handler'),
+                    description: __('Decide what counts as a purchase and whether a thank-you page counts as a lead.', 'click-trail-handler')
+                }, [
+                    renderSelect('capture.purchase_trigger', __('Purchase counts when', 'click-trail-handler'), __('A purchase is reported when the order reaches a paid status: processing or completed in WooCommerce, completed in Easy Digital Downloads. Bank transfers and orders waiting for payment are not counted until they are paid. Cash on delivery counts when WooCommerce marks it processing, which is before the cash is collected. The thank-you page is reported separately as `ct_thank_you_view`.', 'click-trail-handler'), {}, [
+                        { label: __('The order is paid (recommended)', 'click-trail-handler'), value: 'paid' },
+                        { label: __('The visitor reaches the thank-you page (legacy)', 'click-trail-handler'), value: 'thankyou' }
+                    ]),
+                    el(InlineNotice, {
+                        key: 'events-purchase-trigger-warning',
+                        warning: true,
+                        text: __('Changing this changes your reported revenue. Before you switch, move any Google Tag Manager trigger or ad conversion that fires on the thank-you page URL to the `purchase` event, or the same sale is counted twice.', 'click-trail-handler')
+                    }),
+                    renderSelect('capture.thank_you_lead', __('Thank-you page counts as a lead', 'click-trail-handler'), __('Pages added with `clicutcl_thank_you_matchers` are always reported as `ct_thank_you_view`. Choose Only when no form submit was seen if some of your forms have no ClickTrail integration; Always counts every visit to the page as a lead, including reloads in a new tab.', 'click-trail-handler'), {}, [
+                        { label: __('Never: only the form submit is a lead (recommended)', 'click-trail-handler'), value: 'never' },
+                        { label: __('Only when no form submit was seen in this visit', 'click-trail-handler'), value: 'fallback' },
+                        { label: __('Always (legacy)', 'click-trail-handler'), value: 'always' }
+                    ])
                 ]),
                 el(AppCard, {
                     key: 'events-destinations',

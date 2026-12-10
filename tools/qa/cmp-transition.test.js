@@ -505,7 +505,15 @@ const tests = {
   'every written storage key is listed in the inventory'() {
     const page = boot({ cookiebot: pendingCookiebot() });
     page.decide(true, ['CookiebotOnConsentReady', 'CookiebotOnAccept']);
+    // Form evidence for `thank_you_lead = fallback` (spec 014): a CF7 lead and a form submit.
+    const form = { getAttribute: () => null, dataset: {}, className: '' };
+    page.document.dispatchEvent({ type: 'submit', target: { closest: () => form } });
+    page.document.dispatchEvent({ type: 'wpcf7mailsent', detail: { contactFormId: 5, unitTag: 'u5' } });
+    ['session:ct_lead_seen', 'session:ct_form_submit_seen', 'session:ct_thankyou_view_/landing'].forEach((key) => {
+      assert.ok(page.writes.has(key), key + ' is exercised');
+    });
     page.decide(false, ['CookiebotOnDecline']);
+    assert.deepStrictEqual(page.present().filter((key) => /ct_(lead_seen|form_submit_seen|thankyou_)/.test(key)), [], 'withdrawal clears the thank-you markers');
     const listed = inventoryKeys();
     const unlisted = [...page.writes].filter((key) => !isListed(listed, key));
     assert.deepStrictEqual(unlisted, [], 'add these keys to the storage inventory in SECURITY-PRIVACY.md');

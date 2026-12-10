@@ -16,8 +16,11 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/database/class-installer.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/admin/class-sitehealth.php';
 
 	use CLICUTCL\Admin\Admin;
+	use CLICUTCL\Admin\SiteHealth;
+	use CLICUTCL\Core\Storage\Option_Cache;
 	use CLICUTCL\Database\Installer;
 	use CLICUTCL\Settings\Attribution_Settings;
 	use PHPUnit\Framework\TestCase;
@@ -32,6 +35,7 @@ namespace {
 		}
 
 		protected function tearDown(): void {
+			Option_Cache::delete( 'clicutcl_attribution_settings' );
 			unset(
 				$GLOBALS['clicktrail_test_options'],
 				$GLOBALS['clicktrail_test_home_url'],
@@ -155,6 +159,62 @@ namespace {
 			$upgrade   = substr( $installer, (int) strpos( $installer, 'function maybe_upgrade' ), 2000 );
 			$this->assertStringNotContainsString( 'purchase_trigger', $upgrade );
 			$this->assertSame( 1, substr_count( $installer, "'purchase_trigger'" ), 'Only the fresh-install seed writes it.' );
+		}
+
+		public function test_site_health_reports_the_legacy_mode_with_the_migration_pointer(): void {
+			Option_Cache::set( 'clicutcl_attribution_settings', array() );
+
+			$result = ( new SiteHealth() )->test_conversion_semantics();
+
+			$this->assertSame( 'good', $result['status'] );
+			$this->assertStringContainsString( 'thank-you page (legacy)', $result['description'] );
+			$this->assertStringContainsString( 'migration notes', $result['description'] );
+			$this->assertStringContainsString( 'Thank-you page counts as a lead: always (legacy).', $result['description'] );
+		}
+
+		public function test_site_health_reports_the_paid_mode(): void {
+			Option_Cache::set(
+				'clicutcl_attribution_settings',
+				array(
+					'purchase_trigger' => 'paid',
+					'thank_you_lead'   => 'never',
+				)
+			);
+
+			$result = ( new SiteHealth() )->test_conversion_semantics();
+
+			$this->assertSame( 'good', $result['status'] );
+			$this->assertStringContainsString( 'Purchase counts when the order is paid.', $result['description'] );
+			$this->assertStringContainsString( 'Thank-you page counts as a lead: never.', $result['description'] );
+		}
+
+		/**
+		 * @runInSeparateProcess
+		 * @preserveGlobalState disabled
+		 */
+		public function test_site_health_hints_when_the_block_template_lacks_additional_information(): void {
+			class_alias( \stdClass::class, 'WooCommerce' );
+			if ( ! function_exists( 'wp_is_block_theme' ) ) {
+				function wp_is_block_theme() {
+					return true;
+				}
+			}
+			if ( ! function_exists( 'get_stylesheet' ) ) {
+				function get_stylesheet() {
+					return 'twentytwentyfive';
+				}
+			}
+			if ( ! function_exists( 'get_block_template' ) ) {
+				function get_block_template( $id, $type = 'wp_template' ) {
+					return (object) array( 'content' => $GLOBALS['clicktrail_test_template_content'] );
+				}
+			}
+
+			$GLOBALS['clicktrail_test_template_content'] = '<!-- wp:woocommerce/order-confirmation-status /--><!-- wp:woocommerce/order-confirmation-additional-information /-->';
+			$this->assertStringNotContainsString( 'Additional information', ( new SiteHealth() )->test_conversion_semantics()['description'] );
+
+			$GLOBALS['clicktrail_test_template_content'] = '<!-- wp:woocommerce/order-confirmation-status /-->';
+			$this->assertStringContainsString( 'Additional information', ( new SiteHealth() )->test_conversion_semantics()['description'] );
 		}
 	}
 }

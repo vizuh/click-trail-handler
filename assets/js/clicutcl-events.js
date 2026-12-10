@@ -46,6 +46,9 @@
             this.thankYouMatchers = Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.thankYouMatchers)
                 ? window.clicutclEventsConfig.thankYouMatchers
                 : [];
+            this.thankYouLead = ['always', 'fallback', 'never'].indexOf(window.clicutclEventsConfig && window.clicutclEventsConfig.thankYouLead) !== -1
+                ? window.clicutclEventsConfig.thankYouLead
+                : 'always';
             this.iframeOrigins = Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.iframeOrigins)
                 ? window.clicutclEventsConfig.iframeOrigins
                 : [];
@@ -118,7 +121,28 @@
             this.debugLog('ClickTrail Event:', eventName, eventData);
 
             window.dataLayer.push(this.toDataLayerPush(eventData));
+            // Session evidence for `thank_you_lead = fallback`: a form lead was already counted in this tab.
+            if (eventName === 'lead' && !(params && params.lead_context && params.lead_context.provider === 'redirect_thank_you')) {
+                try { sessionStorage.setItem('ct_lead_seen', '1'); } catch (e) {}
+            }
             this.sendServerEvent(eventName, eventData, eventId);
+        }
+
+        /**
+         * Push the `ct_thank_you_view` funnel step: dataLayer only, never the server route, and
+         * none of pushEvent()'s identity or marketing-trail fields (no IDs, URL, path or value).
+         */
+        pushThankYouView(context) {
+            if (!this.collectionEnabled) return;
+            const consentBridge = window.ClickTrailConsent;
+            if (typeof consentBridge === 'undefined' || !consentBridge.isGranted()) return;
+
+            window.dataLayer = window.dataLayer || [];
+            window.dataLayer.push(this.toDataLayerPush({
+                event: 'ct_thank_you_view',
+                event_id: this.generateEventId('thank_you_view'),
+                thank_you: { context: String(context || '') }
+            }));
         }
 
         /**
@@ -669,10 +693,12 @@
 
         clearIdentity() {
             try { sessionStorage.removeItem('ct_session_id'); } catch (e) {}
+            try { sessionStorage.removeItem('ct_lead_seen'); } catch (e) {}
+            try { sessionStorage.removeItem('ct_form_submit_seen'); } catch (e) {}
             try {
                 for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
                     const key = sessionStorage.key(i);
-                    if (key && key.indexOf('ct_thankyou_lead_') === 0) sessionStorage.removeItem(key);
+                    if (key && (key.indexOf('ct_thankyou_lead_') === 0 || key.indexOf('ct_thankyou_view_') === 0)) sessionStorage.removeItem(key);
                 }
             } catch (e) {}
             try { localStorage.removeItem('ct_visitor_id'); } catch (e) {}
@@ -863,6 +889,11 @@
 
                 const ctx = this.getFormContext(form);
                 if (this.disabledFormProviders.has(ctx.provider)) return;
+                // Session evidence for `thank_you_lead = fallback`, written only with consent; no form content.
+                const submitConsent = window.ClickTrailConsent;
+                if (typeof submitConsent !== 'undefined' && submitConsent.isGranted()) {
+                    try { sessionStorage.setItem('ct_form_submit_seen', '1'); } catch (e) {}
+                }
                 const startKey = ctx.form_id || '_default';
                 const timeToSubmit = (this._formStartTimes && this._formStartTimes[startKey])
                     ? Date.now() - this._formStartTimes[startKey]
@@ -2121,6 +2152,7 @@
 
             return {
                 enabled: !!source.enabled,
+                orderReceived: !!source.orderReceived,
                 pageType: this.safeText(source.pageType || 'other', 32) || 'other',
                 currency: this.safeText(source.currency || '', 16),
                 product: source.product && typeof source.product === 'object' ? source.product : {},
@@ -2239,6 +2271,34 @@
             // nothing is written to storage before consent.
             const consentBridge = window.ClickTrailConsent;
             if (typeof consentBridge === 'undefined' || !consentBridge.isGranted()) return;
+
+            // The WooCommerce order-received page gets its single `order_confirmation` step from PHP: the
+            // path-keyed and order-keyed markers could not dedupe a second one, so nothing is pushed here
+            // before the legacy `always` lead (kept unchanged for existing installs).
+            const orderReceived = !!(this.wooCommerce && this.wooCommerce.orderReceived);
+            if (orderReceived && this.thankYouLead !== 'always') return;
+
+            // The thank-you page is a funnel step (`ct_thank_you_view`), dataLayer only, once per path per tab.
+            if (!orderReceived) {
+                const viewMarker = 'ct_thankyou_view_' + path;
+                let viewSeen = false;
+                try {
+                    viewSeen = sessionStorage.getItem(viewMarker) === '1';
+                    if (!viewSeen) sessionStorage.setItem(viewMarker, '1');
+                } catch (e) {}
+                if (!viewSeen) this.pushThankYouView('lead_thank_you');
+            }
+
+            // Whether the page view is also a lead: `always` (legacy), `fallback` (no lead or form
+            // submit seen in this tab session) or `never` (the form submit is the lead).
+            if (this.thankYouLead === 'never') return;
+            if (this.thankYouLead === 'fallback') {
+                let seen = false;
+                try {
+                    seen = !!(sessionStorage.getItem('ct_lead_seen') || sessionStorage.getItem('ct_form_submit_seen'));
+                } catch (e) {}
+                if (seen) return;
+            }
 
             const marker = 'ct_thankyou_lead_' + path;
             try {

@@ -366,6 +366,7 @@ class Plugin {
 					'thankYouMatchers' => array_values(
 						(array) apply_filters( 'clicutcl_thank_you_matchers', array() )
 					),
+					'thankYouLead'     => Attribution_Settings::get_thank_you_lead( $options ),
 					'iframeOrigins'    => array_values(
 						(array) apply_filters(
 							'clicutcl_iframe_origin_allowlist',
@@ -641,11 +642,16 @@ class Plugin {
 				'enhancedContract' => false,
 				'includeUserData'  => false,
 			),
+			'orderReceived'  => false,
 		);
 
 		if ( ! class_exists( 'WooCommerce' ) || ! class_exists( 'CLICUTCL\\Tracking\\Settings' ) ) {
 			return $config;
 		}
+
+		// The order-received page gets its `ct_thank_you_view` from PHP (`order_confirmation`), so the matcher-based
+		// lead-page step defers to it even when storefront events are off. A page-type flag only, never order data.
+		$config['orderReceived'] = function_exists( 'is_order_received_page' ) && is_order_received_page();
 
 		$gtm_settings = class_exists( 'CLICUTCL\\Modules\\GTM\\GTM_Settings' )
 			? ( new GTM_Settings() )->get()
