@@ -619,6 +619,41 @@ trait Admin_Diagnostics_Ajax_Trait {
 	}
 
 	/**
+	 * Build a UTM-tagged link and report the channel the classifier gives it (#261).
+	 *
+	 * Settings app, Capture tab. Read-only: nothing is stored, logged, counted or sent off the site.
+	 * Values are passed raw to `Utm_Link_Builder`, which rejects control characters and invalid
+	 * UTF-8 (`sanitize_text_field()` would silently strip a URL's percent-encoded octets).
+	 *
+	 * @return void
+	 */
+	public function ajax_build_utm_link() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'code' => 'forbidden' ), 403 );
+		}
+		check_ajax_referer( 'clicutcl_admin_settings', 'nonce' );
+
+		$input = array();
+		foreach ( Utm_Link_Builder::FIELDS as $field ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce verified above; validated by Utm_Link_Builder and only echoed back as JSON.
+			$input[ $field ] = isset( $_POST[ $field ] ) && is_scalar( $_POST[ $field ] ) ? (string) wp_unslash( $_POST[ $field ] ) : '';
+		}
+
+		$result = ( new Utm_Link_Builder() )->build( $input, (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		if ( ! empty( $result['errors'] ) ) {
+			wp_send_json_error(
+				array(
+					'code'   => 'invalid_input',
+					'errors' => $result['errors'],
+				),
+				400
+			);
+		}
+
+		wp_send_json_success( $result );
+	}
+
+	/**
 	 * Run the read-only Attribution Readiness analyzer against a test payload.
 	 *
 	 * The payload is never persisted or dispatched. The response is allowlisted

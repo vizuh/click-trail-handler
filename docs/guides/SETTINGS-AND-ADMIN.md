@@ -86,6 +86,8 @@ Primary user-facing controls:
 - embedded widget hosts (exact hosts for `window.ClickTrail.decorateEmbedUrl()`)
 - GA4 measurement ID (`ga4_measurement_id`): pins which `_ga_<property>` cookie supplies the GA4 session ID when several GA4 properties share the domain; empty reads the first `_ga_*` cookie with a session ID (source-present / runtime-unverified, #135)
 
+UTM link builder card (#261, not a setting): enter a landing page URL, source, medium, campaign and optional term and content, then **Build link**. Values are trimmed, lower-cased, capped at 255 bytes and RFC 3986 encoded (spaces become `%20`; `{` and `}` stay literal so ValueTrack and Meta macros still work). Existing query parameters are kept, an existing `utm_*` parameter is replaced, and the UTM parameters go before any `#fragment`. Non-HTTP schemes, credentials in the URL and control characters are rejected; an empty source or medium is named and no link is offered. The card then shows the channel the server classifier (`Gf_Channel_Resolver::resolve()`, no referrer) gives a click on that link, warns when it is `Unknown`, and adds a softer note when the medium contains `paid`, `cpc`, `ppc` or `cpm` but the result is not an ads label. It also notes a macro and a landing page on another host. The output is a read-only field with an explicit **Copy link** button. Nothing is stored, logged, counted or sent off the site, and the fields are empty after a reload. Logic in `CLICUTCL\Admin\Utm_Link_Builder`, AJAX action `clicutcl_build_utm_link`.
+
 ## Forms
 
 Purpose:
@@ -316,6 +318,7 @@ The active settings screen uses these admin AJAX actions:
 - `wp_ajax_clicutcl_sgtm_preview_check`
 - `wp_ajax_clicutcl_list_form_connections` (Forms > Form field setup: forms and their `ct_*` state; read-only)
 - `wp_ajax_clicutcl_connect_form_fields` (`builder` = `gravity`, `wpforms`, `formidable` or `forminator`, `form_id`; adds the missing standard fields to that one form; HTTP 400 with the same result shape when nothing was added)
+- `wp_ajax_clicutcl_build_utm_link` (UTM link builder on the Capture tab; `manage_options` and the settings nonce; read-only)
 
 All require `manage_options` and the `clicutcl_admin_settings` nonce.
 
