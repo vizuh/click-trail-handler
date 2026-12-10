@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started. ClickTrail claims are source-read from `main`. WP Consent API facts are read from its WordPress.org release 2.1.0 (`wp-consent-api.latest-stable.zip`, read 2026-12-09, `wp-consent-api.php:25`); paths below are relative to that zip's `wp-consent-api/` folder. Nothing was run.
+**Status**: Implemented in the PR from branch `ccr-91ff6eaf-3k60n9-wpca-service-consent` (US1 and US2), with the FR-005 default (one service `ClickTrail` that sets both signals) and the FR-006 default (an explicit service grant overrides a denied `marketing` category). The banner cookie is registered when the built-in banner can load, which is `auto` or `plugin` (US1.3 named only `plugin`). Vendor facts were re-read from WP Consent API 2.1.0 on 2026-12-10. Verified by PHPUnit and Node VM tests only. Unverified: a live WP Consent API site (SC-003), how banners show the `ct_thankyou_lead_<path>` pattern entry, and whether any shipped banner calls `wp_set_service_consent()`.
 
 **Input**: GitHub issue [#245](https://github.com/vizuh/click-trail-handler/issues/245), remaining scope only. Category consent shipped in 1.15.0 (#254, `changelog.txt:15`). The issue comment keeps #245 open for service-level consent and notes that registering ClickTrail's cookies is a disclosure change that needs its own PR.
 
