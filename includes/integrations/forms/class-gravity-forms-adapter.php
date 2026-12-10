@@ -209,6 +209,16 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * Attribution keys a Gravity Forms field is marked with (the fill rule, for field setup).
+	 *
+	 * @param mixed $field Gravity Forms field object.
+	 * @return string[] Unprefixed attribution keys.
+	 */
+	public function marked_keys( $field ): array {
+		return array_values( array_unique( $this->marked_inputs( $field ) ) );
+	}
+
+	/**
 	 * Resolve ct_* dynamic-population inputs at submit time (#152).
 	 *
 	 * The hidden values come from whatever request rendered the page, which a page cache can make

@@ -93,6 +93,17 @@ class WPForms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * Attribution keys a WPForms field is marked with (the rule above, for field setup).
+	 *
+	 * @param mixed $field WPForms field settings (`css`, `label`).
+	 * @return string[] Unprefixed attribution keys.
+	 */
+	public function marked_keys( $field ): array {
+		$name = $this->field_name( $field );
+		return '' === $name ? array() : array( substr( $name, strlen( $this->field_prefix ) ) );
+	}
+
+	/**
 	 * Fill a marked hidden field from the attribution cookie at render, only when
 	 * `clicutcl_render_server_attribution_values` opts in (cached HTML, #152).
 	 *

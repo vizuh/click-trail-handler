@@ -94,7 +94,7 @@ ClickTrail can be rolled out in layers. A basic attribution setup for forms or W
 
 * If you only want attribution inside WooCommerce or forms, you can leave server-side delivery disabled.
 * If your site already loads Google Tag Manager, do not add the GTM container ID again in ClickTrail.
-* If you use Gravity Forms, WPForms, Everest Forms or Formidable Forms, add the `ct_*` hidden fields you want stored or exported before testing.
+* If you use Gravity Forms, WPForms, Everest Forms, Formidable Forms or Forminator, add the `ct_*` hidden fields you want stored or exported before testing (Settings > Forms > Form field setup adds a standard set to one form at a time; not on WPForms Lite or Everest Forms).
 * If your site has consent requirements, decide whether ClickTrail or your existing CMP should be the consent source.
 
 = Recommended first setup =
@@ -199,11 +199,11 @@ Add `[hidden ct_ft_source]`, `[hidden ct_lt_campaign]` or `[hidden ct_gclid]` to
 
 = How do I capture UTM parameters in Gravity Forms? =
 
-Add a Hidden field, tick "Allow field to be populated dynamically", and set the parameter name to a ClickTrail key such as `ct_lt_source` or `ct_gclid`. Gravity Forms also gets a channel label, nine `{clicutcl_*}` merge tags, and a per-form Attribution Tracking switch.
+Add a Hidden field, tick "Allow field to be populated dynamically", and set the parameter name to a ClickTrail key such as `ct_lt_source` or `ct_gclid`, or click Connect for the form in Settings > Forms > Form field setup to add the standard set. Gravity Forms also gets a channel label, nine `{clicutcl_*}` merge tags, and a per-form Attribution Tracking switch.
 
 = How do I track UTM parameters in WPForms? =
 
-Add a Hidden field with the CSS class `ct_<key>`, for example `ct_gclid`. WPForms Lite has no Hidden field: use a Single Line Text field with that CSS class and hide it with CSS. A label of exactly `ct_<key>` also matches. ClickTrail does not add the field for you.
+Add a Hidden field with the CSS class `ct_<key>`, for example `ct_gclid`, or on WPForms Pro click Connect for the form in Settings > Forms > Form field setup to add the standard set. WPForms Lite has no Hidden field: use a Single Line Text field with that CSS class and hide it with CSS (Connect adds nothing on Lite). A label of exactly `ct_<key>` also matches.
 
 = How do I pass UTM parameters to Elementor forms? =
 

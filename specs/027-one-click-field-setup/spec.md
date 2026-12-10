@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started.
+**Status**: Implemented in the PR for branch `ccr-91ff6eaf-3k60n9-one-click-fields` (US1, US2, US3; defaults taken for both clarifications: standard set as recommended in FR-002, WPForms Lite inserts nothing and shows the manual steps). Unverified: the Gravity Forms path (`GFAPI::get_form()`, `GF_Fields::create()`, `GFAPI::update_form()`; GF source not read), WPForms Pro rendering of the inserted Hidden field, and every builder at runtime (unit tests with stubbed APIs only; SC-003 runtime evidence not produced).
 
 **Input**: GitHub issue [#247](https://github.com/vizuh/click-trail-handler/issues/247). Fluent Forms and Contact Form 7 get `ct_*` fields without setup; the four builders here need fields the operator adds by hand, and a missed field means a lead without attribution.
 

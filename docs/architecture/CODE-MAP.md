@@ -47,6 +47,7 @@ This map is organized around the active code paths first, then compatibility and
 
 - `includes/admin/class-admin.php`
 - `includes/admin/class-log-list-table.php`
+- `includes/admin/class-form-field-connector.php` (one-click `ct_*` field setup for Gravity Forms, WPForms Pro, Formidable, Forminator; #247)
 - `includes/admin/class-site-health.php`
 - `includes/admin/class-clicutcl-woocommerce-admin.php`
 - `includes/admin/traits/trait-admin-pages.php`
