@@ -669,6 +669,56 @@
       ]
     },
     {
+      "id": "source.form.jetformbuilder",
+      "label": "JetFormBuilder",
+      "role": "wordpress_source",
+      "status": "source_connector_runtime_unverified",
+      "provider_contract": "WordPress form hooks and/or hidden-field/submission metadata",
+      "what_exists": "Attribution capture and form-event paths are present. A field whose Form field name is exactly ct_<key> for a mapped key is set with jet_fb_context()->update_request() on jet-form-builder/form-handler/before-send (after JetFormBuilder parsed and validated the request, before the form actions run), so the email, the Save Form Record row and other actions get the submit-time value (cookie authoritative, absent keys blank, marker rule without a cookie, consent blocked blanks all). jet-form-builder/form-record/save-record-action logs one form_submission per record (exact dedupe on the record ID) when the handler reports success; jet-form-builder/form-handler/after-send logs a successful submission without Save Form Record (best-effort dedupe). ct_event_id / ct_lead_id are not written to the record. Hook names and signatures were read from the JetFormBuilder 3.6.8.4 source. No live run yet.",
+      "evidence": [
+        "includes/integrations/class-form-integration-manager.php",
+        "includes/integrations/forms/class-jetformbuilder-adapter.php",
+        "tests/fixtures/form-readiness/v1/jetform.json",
+        "tests/fixtures/form-runtime/v1/jetform.json",
+        "tests/unit/JetFormBuilderAdapterTest.php"
+      ],
+      "test_ids": [
+        "form-readiness-contract",
+        "jetformbuilder-submission-refresh"
+      ],
+      "runtime_tests": [],
+      "known_limits": [
+        "Posted attribution and form-owned submission metadata are separate privacy boundaries.",
+        "Not run against a live JetFormBuilder install: reload (non-AJAX) submits, payment gateways, whether its front-end posts the ct_fill_source marker, and a real page cache are unverified.",
+        "ClickTrail IDs are not stored on the JetFormBuilder record."
+      ]
+    },
+    {
+      "id": "source.form.kadence",
+      "label": "Kadence Blocks Forms",
+      "role": "wordpress_source",
+      "status": "source_connector_runtime_unverified",
+      "provider_contract": "WordPress form hooks and/or hidden-field/submission metadata",
+      "what_exists": "Attribution capture and form-event paths are present for the Kadence Blocks Advanced Form. kadence_blocks_advanced_form_processed_fields sets every field whose Field Name is exactly ct_<key> for a mapped key from the submit-time cookie (cookie authoritative, absent keys blank, marker rule without a cookie, consent blocked blanks all) and adds back the ct_* fields Kadence dropped because they were posted empty, before the email and other form actions; kadence_blocks_advanced_form_submission logs one form_submission (best-effort dedupe: Kadence Blocks free has no entry storage or entry ID). The older Form block is not supported. Hook names and signatures were read from the Kadence Blocks 3.9.3 source. No live run yet.",
+      "evidence": [
+        "includes/integrations/class-form-integration-manager.php",
+        "includes/integrations/forms/class-kadence-forms-adapter.php",
+        "tests/fixtures/form-readiness/v1/kadence.json",
+        "tests/fixtures/form-runtime/v1/kadence.json",
+        "tests/unit/KadenceFormsAdapterTest.php"
+      ],
+      "test_ids": [
+        "form-readiness-contract",
+        "kadence-forms-submission-refresh"
+      ],
+      "runtime_tests": [],
+      "known_limits": [
+        "Posted attribution and form-owned submission metadata are separate privacy boundaries.",
+        "Not run against a live Kadence Blocks install: whether its front-end posts the ct_fill_source marker, Kadence Pro entries and a real page cache are unverified.",
+        "The older Kadence Form block is not supported."
+      ]
+    },
+    {
       "id": "source.form.metform",
       "label": "MetForm",
       "role": "wordpress_source",

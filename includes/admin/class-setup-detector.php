@@ -121,6 +121,16 @@ class Setup_Detector {
 				'active' => defined( 'FORMINATOR_VERSION' ) || class_exists( 'Forminator' ),
 			),
 			array(
+				'key'    => 'jetformbuilder',
+				'label'  => 'JetFormBuilder',
+				'active' => defined( 'JET_FORM_BUILDER_VERSION' ) || function_exists( 'jet_form_builder' ),
+			),
+			array(
+				'key'    => 'kadence_forms',
+				'label'  => 'Kadence Blocks Forms',
+				'active' => defined( 'KADENCE_BLOCKS_VERSION' ) || class_exists( 'KB_Ajax_Advanced_Form' ),
+			),
+			array(
 				'key'    => 'metform',
 				'label'  => 'MetForm',
 				'active' => defined( 'METFORM_VERSION' ) || class_exists( '\MetForm\Plugin' ),

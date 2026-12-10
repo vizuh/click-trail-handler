@@ -81,7 +81,7 @@ Paid markers are captured as touch fields too, but they are never the selected c
 
 **Integrations**
 
-- **Forms**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
+- **Forms**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, JetFormBuilder, Kadence Blocks Forms (Advanced Form block), MetForm, Ninja Forms, SureForms, WPForms (JetFormBuilder and Kadence Blocks Forms: source-present, not yet tested on a live site)
 - **Commerce**: WooCommerce, Easy Digital Downloads (3.0+)
 - **Registration**: Ultimate Member
 - **Consent sources**: ClickTrail banner, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, GTM, custom

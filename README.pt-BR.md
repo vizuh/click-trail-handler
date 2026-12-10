@@ -73,7 +73,7 @@ Marcadores de mídia paga também são capturados como campos do toque, mas nunc
 
 **Integrações**
 
-- **Formulários**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
+- **Formulários**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, JetFormBuilder, Kadence Blocks Forms (bloco Advanced Form), MetForm, Ninja Forms, SureForms, WPForms (JetFormBuilder e Kadence Blocks Forms: código presente, ainda não testados em um site real)
 - **Comércio**: WooCommerce, Easy Digital Downloads (3.0+)
 - **Cadastro**: Ultimate Member
 - **Fontes de consentimento**: banner do ClickTrail, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, GTM, personalizada

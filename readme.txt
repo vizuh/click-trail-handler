@@ -19,7 +19,7 @@ Someone clicks your ad. Three pages later, they send a form or place an order. B
 
 ClickTrail keeps what the visitor arrived with: the UTMs, the ad click ID, the referrer. It carries that context to the form entry or the WooCommerce order, and to a Calendly booking. You open the record and see where it came from.
 
-Works with Contact Form 7, Gravity Forms, WPForms, Elementor Forms, Fluent Forms, Ninja Forms, Everest Forms, Formidable Forms, Forminator, MetForm, SureForms, WooCommerce, Easy Digital Downloads, Ultimate Member, Calendly, HubSpot and Typeform. Consent-aware: nothing is stored until the visitor agrees, when your settings require it.
+Works with Contact Form 7, Gravity Forms, WPForms, Elementor Forms, Fluent Forms, Ninja Forms, Everest Forms, Formidable Forms, Forminator, MetForm, SureForms, JetFormBuilder, Kadence Blocks Forms, WooCommerce, Easy Digital Downloads, Ultimate Member, Calendly, HubSpot and Typeform. Consent-aware: nothing is stored until the visitor agrees, when your settings require it.
 
 = Start here =
 
@@ -77,7 +77,7 @@ Paid markers are captured as touch fields too, but are never the selected click 
 
 = Integrations =
 
-* **Forms**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
+* **Forms**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, JetFormBuilder, Kadence Blocks Forms (Advanced Form block), MetForm, Ninja Forms, SureForms, WPForms (JetFormBuilder and Kadence Blocks Forms are not yet tested on a live site)
 * **Commerce**: WooCommerce, Easy Digital Downloads (3.0+)
 * **Registration**: Ultimate Member
 * **Consent sources**: ClickTrail banner, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, GTM, custom
