@@ -658,8 +658,45 @@ Arguments:
 
 When it fires:
 
-- on the first order receipt render that is allowed to emit a purchase (complete `sale` order, current marketing consent, no `_clicutcl_tracking_sent` marker, dispatch lock won)
+- on the first order receipt render that is allowed to emit a purchase (complete `sale` order, current marketing consent, request user agent not listed in `clicutcl_thank_you_bot_user_agents`, no `_clicutcl_tracking_sent` marker, dispatch lock won)
 - there is no `clicutcl_order_attribution_saved` equivalent for EDD
+
+## Thank-you and Receipt Purchase
+
+### `clicutcl_thank_you_bot_user_agents`
+
+Type:
+
+- filter
+
+Purpose:
+
+- list the user-agent substrings that mark a WooCommerce order-received or EDD receipt request as a non-buyer client
+  (crawler, link-preview fetcher, read-aloud agent)
+- a matching request emits no `dataLayer` purchase, dispatches no server copy, takes no lock and leaves the
+  `_clicutcl_tracking_sent` marker untouched, so the buyer's own later load still emits the purchase
+- matching is a case-insensitive substring test against the current request's `User-Agent` header, never the order's
+  stored checkout user agent; an empty or missing user agent is never treated as a bot
+- non-string and empty entries are dropped; a non-array return disables the gate
+
+Arguments:
+
+- `string[] $tokens` defaults: `googlebot`, `bingbot`, `applebot`, `facebookexternalhit`, `twitterbot`,
+  `linkedinbot`, `slackbot`, `telegrambot`, `discordbot`, `skypeuripreview`
+
+When it fires:
+
+- on each `woocommerce_thankyou` and `edd_order_receipt_before_table` render that passed the consent checks, before the
+  marker read, retention check, lock, dispatch and print
+- when the Diagnostics debug window is on, a gated request writes one `error_log` line (`thank_you_bot_gate`, surface,
+  order ID, matched token) and nothing else from the request
+
+Notes:
+
+- do not add a token that also appears in a real buyer's in-app browser (for example `fban`, `fbav`, `instagram`,
+  `line/`): that buyer's purchase would never be counted
+- no read-aloud agent token is listed by default because its user agent could not be confirmed from a public source;
+  add it here once seen in a request log
 
 ## WooCommerce
 

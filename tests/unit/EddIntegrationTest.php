@@ -15,6 +15,7 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-consent.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-claim-lock.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-bot-request.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-edd-order-privacy.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-edd.php';
@@ -384,6 +385,42 @@ namespace {
 			$output = $this->receipt();
 
 			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->meta()[ Edd::SENT_META_KEY ] );
+		}
+
+		/**
+		 * @return array<string,array{string,string}>
+		 */
+		public static function botUserAgentProvider(): array {
+			require_once dirname( __DIR__ ) . '/helpers/thank-you-user-agents.php';
+			return ClickTrail_Test_User_Agents::bots();
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_bot_receipt_load_emits_nothing_and_the_buyer_load_still_counts( string $token, string $user_agent ): void {
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$before = $this->meta();
+
+			$_SERVER['HTTP_USER_AGENT'] = $user_agent;
+			try {
+				$this->assertSame( '', $this->receipt(), $token . ': no dataLayer script.' );
+			} finally {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No server dispatch.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'No lock taken.' );
+			$this->assertSame( $before, $this->meta(), 'No sent marker written.' );
+
+			$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 307.0.0.34.111 (iPhone15,2; iOS 17_1; en_US; en; scale=3.00; 1179x2556; 532277011)';
+			try {
+				$output = $this->receipt();
+			} finally {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ), 'The buyer (in-app browser) still gets the purchase.' );
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertSame( 'yes', $this->meta()[ Edd::SENT_META_KEY ] );
 		}

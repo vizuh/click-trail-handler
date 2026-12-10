@@ -13,6 +13,7 @@ use CLICUTCL\Modules\GTM\GTM_Settings;
 use CLICUTCL\Privacy\Woo_Order_Privacy;
 use CLICUTCL\Server_Side\Dispatcher;
 use CLICUTCL\Server_Side\Consent;
+use CLICUTCL\Tracking\Bot_Request;
 use CLICUTCL\Tracking\Claim_Lock;
 use CLICUTCL\Tracking\Event_Translator_V1_To_V2;
 use CLICUTCL\Tracking\Identity_Resolver;
@@ -244,6 +245,14 @@ class WooCommerce {
 		// Thank-you output is a browser-side emission. It must use the live
 		// request state rather than a checkout snapshot so a withdrawal wins.
 		if ( Consent::is_required() && ! Consent::marketing_allowed() ) {
+			return;
+		}
+
+		// A crawler, link-preview fetcher or read-aloud agent opening the order-received URL is not
+		// the buyer: emit nothing and leave the marker untouched so the buyer's own load still counts.
+		$bot_token = Bot_Request::matched_token();
+		if ( '' !== $bot_token ) {
+			Bot_Request::log_gated( 'woocommerce_thankyou', (int) $order_id, $bot_token );
 			return;
 		}
 
