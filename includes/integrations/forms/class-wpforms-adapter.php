@@ -83,6 +83,16 @@ class WPForms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * Whether a WPForms field is a ClickTrail attribution field (the rule above, for Diagnostics).
+	 *
+	 * @param mixed $field WPForms field settings (`css`, `label`).
+	 * @return bool
+	 */
+	public function is_marked_field( $field ): bool {
+		return '' !== $this->field_name( $field );
+	}
+
+	/**
 	 * Fill a marked hidden field from the attribution cookie at render, only when
 	 * `clicutcl_render_server_attribution_values` opts in (cached HTML, #152).
 	 *

@@ -163,6 +163,52 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * ClickTrail inputs of a field: input ID => attribution key.
+	 *
+	 * A field counts when it allows dynamic population and its parameter name (`inputName`, or
+	 * `inputs[].name` on multi-input fields) is `ct_<key>` for a mapped key.
+	 *
+	 * @param mixed $field Gravity Forms field object.
+	 * @return array<string,string>
+	 */
+	private function marked_inputs( $field ): array {
+		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
+		if ( ! is_object( $field ) || empty( $field->allowsPrepopulate ) ) {
+			return array();
+		}
+
+		$inputs = array();
+		if ( ! empty( $field->inputs ) && is_array( $field->inputs ) ) {
+			foreach ( $field->inputs as $input ) {
+				if ( is_array( $input ) && isset( $input['id'], $input['name'] ) ) {
+					$inputs[ (string) $input['id'] ] = (string) $input['name'];
+				}
+			}
+		} elseif ( isset( $field->id ) && isset( $field->inputName ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
+			$inputs[ (string) $field->id ] = (string) $field->inputName; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
+		}
+
+		$marked = array();
+		foreach ( $inputs as $input_id => $name ) {
+			$key = $this->mapped_key( $name );
+			if ( null !== $key ) {
+				$marked[ $input_id ] = $key;
+			}
+		}
+		return $marked;
+	}
+
+	/**
+	 * Whether a Gravity Forms field is a ClickTrail attribution field (the fill rule, for Diagnostics).
+	 *
+	 * @param mixed $field Gravity Forms field object.
+	 * @return bool
+	 */
+	public function is_marked_field( $field ): bool {
+		return array() !== $this->marked_inputs( $field );
+	}
+
+	/**
 	 * Resolve ct_* dynamic-population inputs at submit time (#152).
 	 *
 	 * The hidden values come from whatever request rendered the page, which a page cache can make
@@ -188,27 +234,8 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		// Collect every ct_* input of the form: POST key => attribution key.
 		$targets = array();
 		foreach ( $form['fields'] as $field ) {
-			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
-			if ( ! is_object( $field ) || empty( $field->allowsPrepopulate ) ) {
-				continue;
-			}
-
-			$inputs = array();
-			if ( ! empty( $field->inputs ) && is_array( $field->inputs ) ) {
-				foreach ( $field->inputs as $input ) {
-					if ( is_array( $input ) && isset( $input['id'], $input['name'] ) ) {
-						$inputs[ (string) $input['id'] ] = (string) $input['name'];
-					}
-				}
-			} elseif ( isset( $field->id ) && isset( $field->inputName ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
-				$inputs[ (string) $field->id ] = (string) $field->inputName; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
-			}
-
-			foreach ( $inputs as $input_id => $name ) {
-				$key = $this->mapped_key( $name );
-				if ( null !== $key ) {
-					$targets[ 'input_' . str_replace( '.', '_', $input_id ) ] = $key;
-				}
+			foreach ( $this->marked_inputs( $field ) as $input_id => $key ) {
+				$targets[ 'input_' . str_replace( '.', '_', $input_id ) ] = $key;
 			}
 		}
 		if ( empty( $targets ) ) {

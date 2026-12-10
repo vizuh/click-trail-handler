@@ -591,7 +591,7 @@ class Setup_Wizard {
 					<?php esc_html_e( 'Open your site with', 'click-trail-handler' ); ?>
 					<code>?utm_source=test</code>
 					<?php esc_html_e( 'in the URL, submit a form, and look for', 'click-trail-handler' ); ?>
-					<code>ct_utm_source=test</code>
+					<code>ct_lt_source=test</code>
 					<?php esc_html_e( 'in the entry.', 'click-trail-handler' ); ?>
 				</p>
 

@@ -1032,8 +1032,10 @@ trait Admin_Diagnostics_Ajax_Trait {
 		$findings = array();
 
 		// --- Gravity Forms ---
-		if ( class_exists( 'GFForms' ) && class_exists( 'GFAPI' ) ) {
-			$gf_forms = GFAPI::get_forms( true ); // active forms only.
+		if ( class_exists( 'GFForms' ) && class_exists( 'GFAPI' ) && class_exists( 'CLICUTCL\\Integrations\\Forms\\Gravity_Forms_Adapter' ) ) {
+			// Same rule as Gravity_Forms_Adapter: dynamic population on and a `ct_<key>` parameter name for a mapped key.
+			$gf_adapter = new \CLICUTCL\Integrations\Forms\Gravity_Forms_Adapter();
+			$gf_forms   = \GFAPI::get_forms( true ); // active forms only.
 			if ( is_array( $gf_forms ) ) {
 				foreach ( $gf_forms as $form ) {
 					$form_id    = isset( $form['id'] ) ? (int) $form['id'] : 0;
@@ -1042,14 +1044,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 
 					$has_ct = false;
 					foreach ( $fields as $field ) {
-						$admin_label = isset( $field->adminLabel ) ? strtolower( (string) $field->adminLabel ) : ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Gravity Forms external API property name.
-						$field_label = isset( $field->label ) ? strtolower( (string) $field->label ) : '';
-						$css_class   = isset( $field->cssClass ) ? strtolower( (string) $field->cssClass ) : ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Gravity Forms external API property name.
-						if (
-							str_starts_with( $admin_label, 'ct_' ) ||
-							str_starts_with( $field_label, 'ct_' ) ||
-							str_contains( $css_class, 'ct_' )
-						) {
+						if ( $gf_adapter->is_marked_field( $field ) ) {
 							$has_ct = true;
 							break;
 						}
@@ -1066,7 +1061,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 							),
 							'detail'   => sprintf(
 								/* translators: %s: edit form URL. */
-								__( 'Add hidden fields named ct_utm_source, ct_utm_medium, etc. to capture attribution in this entry. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
+								__( 'Add Hidden fields with "Allow field to be populated dynamically" on and the Parameter Name set to a ClickTrail key such as ct_lt_source, ct_ft_source or ct_gclid to capture attribution in this entry. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
 								esc_url( $edit_url )
 							),
 						);
@@ -1076,12 +1071,12 @@ trait Admin_Diagnostics_Ajax_Trait {
 		}
 
 		// --- WPForms ---
-		if ( function_exists( 'wpforms' ) ) {
+		if ( function_exists( 'wpforms' ) && class_exists( 'CLICUTCL\\Integrations\\Forms\\WPForms_Adapter' ) ) {
 			$wpforms_obj = wpforms();
 			if ( $wpforms_obj && isset( $wpforms_obj->form ) && method_exists( $wpforms_obj->form, 'get' ) ) {
 				$wpf_forms = $wpforms_obj->form->get( '', array( 'status' => 'publish' ) );
-				// Same rule as WPForms_Adapter::field_name(): a `ct_<key>` CSS class token, or a label that is exactly `ct_<key>` for a mapped key.
-				$ct_labels = array_flip( array_map( static fn( $key ) => 'ct_' . $key, \CLICUTCL\Core\Attribution_Provider::get_field_mapping() ) );
+				// Same rule as WPForms_Adapter: a CSS class token or a label that is exactly `ct_<key>` for a mapped key.
+				$wpf_adapter = new \CLICUTCL\Integrations\Forms\WPForms_Adapter();
 				if ( is_array( $wpf_forms ) ) {
 					foreach ( $wpf_forms as $form ) {
 						$form_id    = isset( $form->ID ) ? (int) $form->ID : 0;
@@ -1092,9 +1087,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 
 						$has_ct = false;
 						foreach ( $fields as $field ) {
-							$label = isset( $field['label'] ) ? trim( (string) $field['label'] ) : '';
-							$css   = isset( $field['css'] ) ? (string) $field['css'] : '';
-							if ( isset( $ct_labels[ $label ] ) || preg_match( '/(^|\s)ct_/', $css ) ) {
+							if ( $wpf_adapter->is_marked_field( $field ) ) {
 								$has_ct = true;
 								break;
 							}
@@ -1111,7 +1104,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 								),
 								'detail'   => sprintf(
 									/* translators: %s: edit form URL. */
-									__( 'Add fields with the CSS class ct_utm_source, ct_utm_medium, etc. to capture attribution in this entry. Use a Hidden field (WPForms Pro) or, on WPForms Lite, a Single Line Text field hidden with CSS. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
+									__( 'Add fields with a ClickTrail key as their CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. Use a Hidden field (WPForms Pro) or, on WPForms Lite, a Single Line Text field hidden with CSS. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
 									esc_url( $edit_url )
 								),
 							);
@@ -1125,12 +1118,12 @@ trait Admin_Diagnostics_Ajax_Trait {
 		if ( class_exists( 'FrmForm' ) && class_exists( 'FrmField' ) && class_exists( 'CLICUTCL\\Integrations\\Forms\\Formidable_Adapter' ) && method_exists( 'FrmForm', 'get_published_forms' ) ) {
 			// Same rule as Formidable_Adapter: a hidden field whose field key (or exact label) is `ct_<key>` for a mapped key.
 			$formidable_adapter = new \CLICUTCL\Integrations\Forms\Formidable_Adapter();
-			$formidable_forms   = FrmForm::get_published_forms();
+			$formidable_forms   = \FrmForm::get_published_forms();
 			if ( is_array( $formidable_forms ) ) {
 				foreach ( $formidable_forms as $form ) {
 					$form_id    = isset( $form->id ) ? (int) $form->id : 0;
 					$form_title = isset( $form->name ) && '' !== (string) $form->name ? (string) $form->name : "Form #{$form_id}";
-					$fields     = FrmField::get_all_for_form( $form_id );
+					$fields     = \FrmField::get_all_for_form( $form_id );
 
 					$has_ct = false;
 					foreach ( is_array( $fields ) ? $fields : array() as $field ) {
@@ -1162,7 +1155,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 
 		// --- Forminator ---
 		if ( class_exists( 'Forminator_API' ) ) {
-			$forminator_forms = Forminator_API::get_forms( null, 1, 100, 'publish' );
+			$forminator_forms = \Forminator_API::get_forms( null, 1, 100, 'publish' );
 			// Same rule as Forminator_Adapter::field_key(): a Hidden field with a `ct_<key>` custom CSS class token, a label that is exactly `ct_<key>`, or the Default value "Custom value" set to exactly `ct_<key>`, for a mapped key.
 			$ct_names = array_flip( array_map( static fn( $key ) => 'ct_' . $key, \CLICUTCL\Core\Attribution_Provider::get_field_mapping() ) );
 			if ( is_array( $forminator_forms ) ) {
@@ -1199,7 +1192,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 							),
 							'detail'   => sprintf(
 								/* translators: %s: edit form URL. */
-								__( 'Add Hidden fields with the custom CSS class ct_utm_source, ct_utm_medium, etc. to capture attribution in this entry. ClickTrail fills them when the form is submitted. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
+								__( 'Add Hidden fields with a ClickTrail key as their custom CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. ClickTrail fills them when the form is submitted. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
 								esc_url( $edit_url )
 							),
 						);
