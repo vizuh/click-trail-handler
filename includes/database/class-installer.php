@@ -135,8 +135,9 @@ class Installer {
 	}
 
 	/**
-	 * Seed `cookie_scope` and `attribution_cookie_reissue` on a genuinely fresh install only: no attribution option
-	 * and no sign of earlier use. Anything else keeps the schema defaults (`host`, re-issue off).
+	 * Seed `cookie_scope`, `attribution_cookie_reissue`, `purchase_trigger` and `thank_you_lead` on a genuinely
+	 * fresh install only: no attribution option and no sign of earlier use. Anything else keeps the schema
+	 * defaults (`host`, re-issue off, `thankyou`, `always`), so an upgrade never changes what counts as a purchase.
 	 *
 	 * Called from the activation hook, never from maybe_upgrade().
 	 *
@@ -155,6 +156,8 @@ class Installer {
 			array(
 				'cookie_scope'               => self::default_cookie_scope(),
 				'attribution_cookie_reissue' => 1,
+				'purchase_trigger'           => 'paid',
+				'thank_you_lead'             => 'never',
 			),
 			'',
 			false

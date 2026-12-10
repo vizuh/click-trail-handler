@@ -9,6 +9,11 @@ order.
 2. Keep `Capture` enabled.
 3. Confirm the WooCommerce integration is active.
 4. Enable `Events` only when browser purchase signals are part of the test.
+   Check **Events > Conversion semantics > Purchase counts when**: with "The order is paid", a
+   bank-transfer (`on-hold`) order pushes only `ct_thank_you_view` on the thank-you page and counts
+   as a `purchase` when you mark it Processing; with the legacy setting the thank-you page counts it.
+   Before switching an existing store, read the migration notes in
+   [04-gtm-starter-kit.md](04-gtm-starter-kit.md#switching-purchase-counts-when-to-the-order-is-paid).
 5. Leave `Delivery` off unless its endpoint is ready and separately verified.
 
 ## 2. Run a synthetic order

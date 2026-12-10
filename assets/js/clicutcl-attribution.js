@@ -2114,6 +2114,7 @@
     const Identity = {
         clear: function () {
             try { sessionStorage.removeItem('ct_session_id'); } catch (e) {}
+            try { sessionStorage.removeItem('ct_lead_seen'); } catch (e) {}
             try { localStorage.removeItem('ct_visitor_id'); } catch (e) {}
             Store.removeCookie('ct_session_id');
             Store.removeCookie('ct_visitor_id');
@@ -2844,6 +2845,9 @@
                 form_id: id,
                 attribution: data
             }));
+            // Session evidence for `thank_you_lead = fallback`: a lead was already counted in this tab.
+            // Holds no form content and is cleared on consent withdrawal.
+            try { sessionStorage.setItem('ct_lead_seen', '1'); } catch (e) {}
         }
 
         initWhatsAppListener(data) {

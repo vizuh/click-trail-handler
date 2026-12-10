@@ -37,6 +37,7 @@ Type:
 Purpose:
 
 - add extra thank-you page matchers for browser lead detection
+- a matched page always pushes the `ct_thank_you_view` funnel step (`thank_you.context = lead_thank_you`, dataLayer only, once per path per tab); whether it also pushes the legacy `lead` follows the `thank_you_lead` setting (`always`, the default for existing installs; `fallback`, only when no form lead or form submit was seen in the tab; `never`, the default for fresh installs). On the WooCommerce order-received page the script pushes no step of its own (PHP prints the `order_confirmation` step there)
 
 Arguments:
 
@@ -710,6 +711,30 @@ Purpose:
 Arguments:
 
 - `$payload` (`array`)
+- `$order` (`WC_Order`)
+
+### `clicutcl_woocommerce_paid_statuses`
+
+Purpose:
+
+- with `purchase_trigger = paid`, the order statuses at which a WooCommerce `purchase` counts (browser copy on the thank-you page, server copy from the paid hooks)
+- default `wc_get_is_paid_statuses()` (`processing`, `completed`, itself filterable with WooCommerce's `woocommerce_order_is_paid_statuses`); return `array( 'completed' )` to stop counting cash on delivery at `processing`
+- does not change `order_paid`, which keeps WooCommerce's own list
+
+Arguments:
+
+- `$statuses` (`string[]`, slugs without the `wc-` prefix)
+
+### `clicutcl_woocommerce_purchase_created_via`
+
+Purpose:
+
+- with `purchase_trigger = paid`, the `$order->get_created_via()` values whose orders count as a `purchase`
+- default `checkout` (classic checkout) and `store-api` (block checkout); add a gateway's own value if it creates orders itself. Renewals (`subscription`), `admin`, `rest-api` and empty values emit `order_paid` only
+
+Arguments:
+
+- `$values` (`string[]`)
 - `$order` (`WC_Order`)
 
 ### `clicutcl_woocommerce_order_milestone_payload`
