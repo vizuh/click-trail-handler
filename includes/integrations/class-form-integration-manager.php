@@ -14,6 +14,8 @@ use CLICUTCL\Integrations\Forms\Fluent_Forms_Adapter;
 use CLICUTCL\Integrations\Forms\Formidable_Adapter;
 use CLICUTCL\Integrations\Forms\Forminator_Adapter;
 use CLICUTCL\Integrations\Forms\Gravity_Forms_Adapter;
+use CLICUTCL\Integrations\Forms\JetFormBuilder_Adapter;
+use CLICUTCL\Integrations\Forms\Kadence_Forms_Adapter;
 use CLICUTCL\Integrations\Forms\MetForm_Adapter;
 use CLICUTCL\Integrations\Forms\Ninja_Forms_Adapter;
 use CLICUTCL\Integrations\Forms\SureForms_Adapter;
@@ -42,6 +44,8 @@ class Form_Integration_Manager {
 		'CLICUTCL\Integrations\Forms\Formidable_Adapter'   => 'formidable',
 		'CLICUTCL\Integrations\Forms\Forminator_Adapter'   => 'forminator',
 		'CLICUTCL\Integrations\Forms\Gravity_Forms_Adapter' => 'gravityforms',
+		'CLICUTCL\Integrations\Forms\JetFormBuilder_Adapter' => 'jetformbuilder',
+		'CLICUTCL\Integrations\Forms\Kadence_Forms_Adapter' => 'kadence_forms',
 		'CLICUTCL\Integrations\Forms\MetForm_Adapter'      => 'metform',
 		'CLICUTCL\Integrations\Forms\Ninja_Forms_Adapter'  => 'ninjaforms',
 		'CLICUTCL\Integrations\Forms\SureForms_Adapter'    => 'sureforms',
@@ -89,6 +93,8 @@ class Form_Integration_Manager {
 			'CLICUTCL\Integrations\Forms\Formidable_Adapter' => 'forms/class-formidable-adapter.php',
 			'CLICUTCL\Integrations\Forms\Forminator_Adapter' => 'forms/class-forminator-adapter.php',
 			'CLICUTCL\Integrations\Forms\Gravity_Forms_Adapter' => 'forms/class-gravity-forms-adapter.php',
+			'CLICUTCL\Integrations\Forms\JetFormBuilder_Adapter' => 'forms/class-jetformbuilder-adapter.php',
+			'CLICUTCL\Integrations\Forms\Kadence_Forms_Adapter' => 'forms/class-kadence-forms-adapter.php',
 			'CLICUTCL\Integrations\Forms\MetForm_Adapter' => 'forms/class-metform-adapter.php',
 			'CLICUTCL\Integrations\Forms\Ninja_Forms_Adapter' => 'forms/class-ninja-forms-adapter.php',
 			'CLICUTCL\Integrations\Forms\SureForms_Adapter' => 'forms/class-sureforms-adapter.php',

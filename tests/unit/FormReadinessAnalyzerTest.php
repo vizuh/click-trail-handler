@@ -54,6 +54,8 @@ final class FormReadinessAnalyzerTest extends TestCase {
 			'formidable matching fields'         => array( $base . 'formidable.json' ),
 			'forminator matching fields'         => array( $base . 'forminator.json' ),
 			'gravity matching fields'            => array( $base . 'gravity.json' ),
+			'jetform matching fields'            => array( $base . 'jetform.json' ),
+			'kadence matching fields'            => array( $base . 'kadence.json' ),
 			'metform matching fields'            => array( $base . 'metform.json' ),
 			'wpforms matching fields'            => array( $base . 'wpforms.json' ),
 			'elementor hook storage'              => array( $base . 'elementor.json' ),

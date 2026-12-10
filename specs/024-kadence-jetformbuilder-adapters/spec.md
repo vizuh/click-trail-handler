@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started
+**Status**: Implemented in the PR from branch `ccr-91ff6eaf-3k60n9-jfb-kadence-adapters` (US1-US3, FR-001 to FR-007, FR-009; hooks re-read against JetFormBuilder 3.6.8.4 and Kadence Blocks 3.9.3; FR-005 default taken: IDs only in `clicutcl_events`; US3.5 default taken: old Kadence Form block not supported; FR-008 not applicable, #247 not merged); unverified: SC-002 cached-page E2E and SC-003 live-install evidence for both plugins, whether either front-end posts `ct_fill_source`, JetFormBuilder reload (non-AJAX) and payment-gateway submits, Kadence Pro entries
 
 **Input**: GitHub issue [#258](https://github.com/vizuh/click-trail-handler/issues/258) and its scoping comment (hooks read from Kadence Blocks 3.9.2 and JetFormBuilder 3.6.8.3, WordPress.org releases, against `main` @ `3b2f3ca`). The vendor hook names, file:line references and behaviour below come from that comment and were not re-read for this spec: unverified here. JetFormBuilder ships first (entry storage, clean hooks), Kadence second, as the comment recommends. Amelia, Bookly and Everest Forms (#249) are out of scope.
 

@@ -79,6 +79,8 @@ class Settings {
 				'formidable'      => 1,
 				'forminator'      => 1,
 				'gravityforms'    => 1,
+				'jetformbuilder'  => 1,
+				'kadence_forms'   => 1,
 				'metform'         => 1,
 				'ninjaforms'      => 1,
 				'sureforms'       => 1,

@@ -177,6 +177,8 @@ Written by the form adapters at submission time, after `log_submission()`, when 
 | Ninja Forms | none | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
 | Elementor Forms (Pro) | none | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
 | Contact Form 7 | none | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
+| JetFormBuilder | none from ClickTrail (the `ct_*` field values are in the Save Form Record row as ordinary fields) | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
+| Kadence Blocks Forms | none (free has no entry storage) | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
 
 No ID is written when `log_submission()` returned early (consent denied or empty attribution), and a deduplicated repeat never rewrites an ID the entry already has.
 

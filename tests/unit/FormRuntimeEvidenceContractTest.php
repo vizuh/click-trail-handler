@@ -73,6 +73,8 @@ final class FormRuntimeEvidenceContractTest extends TestCase {
 			'Formidable Forms' => array( 'formidable' ),
 			'Forminator'    => array( 'forminator' ),
 			'Gravity Forms' => array( 'gravity' ),
+			'JetFormBuilder' => array( 'jetform' ),
+			'Kadence Blocks Forms' => array( 'kadence' ),
 			'MetForm'       => array( 'metform' ),
 			'WPForms'       => array( 'wpforms' ),
 			'Ninja Forms'   => array( 'ninja' ),

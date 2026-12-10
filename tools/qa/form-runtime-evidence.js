@@ -16,6 +16,8 @@ const REQUIRED_ADAPTERS = {
   formidable: 'source.form.formidable',
   forminator: 'source.form.forminator',
   gravity: 'source.form.gravity',
+  jetform: 'source.form.jetformbuilder',
+  kadence: 'source.form.kadence',
   metform: 'source.form.metform',
   wpforms: 'source.form.wpforms',
   ninja: 'source.form.ninja',
