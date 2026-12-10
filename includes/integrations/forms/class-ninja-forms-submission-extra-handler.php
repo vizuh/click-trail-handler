@@ -47,6 +47,8 @@ class Ninja_Forms_Submission_Extra_Handler {
 		'lt_landing_page'    => 'Last landing page',
 		'lt_referrer'        => 'Last referrer',
 		'lt_touch_timestamp' => 'Last touch timestamp',
+		'channel'            => 'Channel',
+		'source_summary'     => 'Source summary',
 		'gclid'              => 'GCLID',
 		'fbclid'             => 'FBCLID',
 		'ttclid'             => 'TTCLID',
@@ -146,7 +148,7 @@ class Ninja_Forms_Submission_Extra_Handler {
 		}
 
 		$payload        = Attribution_Provider::sanitize( $payload );
-		$allowed_keys   = array_fill_keys( Attribution_Provider::get_field_mapping(), true );
+		$allowed_keys   = array_fill_keys( array_merge( Attribution_Provider::get_field_mapping(), Attribution_Provider::get_derived_form_keys() ), true );
 		$legacy_aliases = Attribution_Provider::get_field_alias_mapping();
 		$normalized     = array();
 

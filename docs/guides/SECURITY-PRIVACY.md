@@ -392,7 +392,8 @@ Controls:
 
 - server render is empty by default (CF7, Gravity Forms, Fluent Forms, Elementor, WPForms, Everest Forms, Formidable Forms, Forminator; MetForm renders nothing from ClickTrail; SureForms renders nothing at all, its field names are not `ct_*`; JetFormBuilder and Kadence Blocks Forms are filled at submit only, but their own Hidden-field value sources can still render a value, see INTEGRATIONS.md); the filter
   `clicutcl_render_server_attribution_values` (default `false`) restores the old render for sites without a
-  page cache
+  page cache; the derived `ct_channel` and `ct_source_summary` fields (#259) render empty even then and exist
+  only at submit time, computed from the consented cookie (blank without a cookie or consent, posted values ignored)
 - the browser Injector fills the visitor's own values after load and writes a hidden `ct_fill_source=js` into
   each form it fills; `Injector.clear()` removes it on consent denial
 - submit rule per adapter: a readable cookie is authoritative and keys it lacks are blanked; with no cookie,

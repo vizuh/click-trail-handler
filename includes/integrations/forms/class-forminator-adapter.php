@@ -231,7 +231,8 @@ class Forminator_Adapter extends Abstract_Form_Adapter {
 			return $prepared_data;
 		}
 
-		$resolved = $this->resolve_submitted_attribution( array(), false );
+		// The post is never used (no marker); the keys tell the resolver which derived values to compute.
+		$resolved = $this->resolve_submitted_attribution( array_fill_keys( array_values( $marked ), '' ), false );
 		foreach ( $marked as $element_id => $key ) {
 			// A value Forminator would rewrite when it stores the entry is left out of the field; the entry meta
 			// and ClickTrail's own log still carry it.

@@ -268,6 +268,7 @@ What ClickTrail does:
 - for Kadence Blocks Forms (#258), an Advanced Form field whose Field Name is exactly `ct_<key>` for a mapped key is a ClickTrail field. Kadence leaves a field posted empty out of `$processed_fields`, so the adapter reads the form's own blocks (the `kadence_form` post Kadence is handling) and adds every missing `ct_*` field back with the cookie value or blank; the same submit-time rule applies. Kadence Blocks (free) stores no entries, so the values reach the email and ClickTrail's own log only; Kadence Pro entries were not checked
 - for Ninja Forms, store attribution in the submission extra data (`extra.clicktrail_attribution`), show it in the submission detail UI, and use the submission hooks rather than automatic hidden-field injection; `ninja_forms_submit_data` already injects the cookie payload at submit time, so Ninja Forms needed no change for #142
 - gate form field injection and submission-time ClickTrail/provider metadata writes through the centralized consent policy; denied consent also removes a stale Ninja Forms `extra.clicktrail_attribution` value while preserving unrelated extras
+- fill two derived fields, `ct_channel` and `ct_source_summary`, at submit time on every adapter (#259; see "Channel and source summary fields" below)
 
 Where teams see value:
 
@@ -289,13 +290,63 @@ Settings > Forms > Form field setup adds the standard `ct_*` set (`ct_ft_source`
 
 The result tells the operator to reload a form editor open in another tab, since a save from that stale editor can drop the new fields. Unit coverage with stubbed builder APIs: `tests/unit/FormFieldConnectorTest.php`. No live builder run yet (runtime-unverified for all four).
 
+### Channel and source summary fields (`ct_channel`, `ct_source_summary`)
+
+Two form-only fields (#259) give a person reading a lead notification the source in one line. Add a hidden field
+named `ct_source_summary` (and, optionally, `ct_channel`) the same way as any other `ct_<key>` field for the
+builder, and put it in the notification email:
+
+| Builder | How to mark the field |
+|---|---|
+| Contact Form 7 | `[hidden ct_source_summary]` in the form, or just `[ct_source_summary]` in the mail template |
+| Elementor Forms (Pro) | Hidden field with Advanced > ID `ct_source_summary` |
+| Everest Forms | Hidden field with label or CSS class `ct_source_summary` |
+| Fluent Forms | Hidden field named `ct_source_summary` (not auto-added like the other keys) |
+| Formidable Forms | Hidden field with Field Key or label `ct_source_summary` |
+| Forminator | Hidden field with custom CSS class `ct_source_summary` (or label / Custom value) |
+| Gravity Forms | Hidden field, "Allow field to be populated dynamically", parameter name `ct_source_summary` |
+| JetFormBuilder | Field (usually Hidden) with Form field name `ct_source_summary` |
+| Kadence Blocks Forms | Advanced Form field (usually Hidden) with Field Name `ct_source_summary` |
+| MetForm | Hidden input named `ct_source_summary` |
+| SureForms | Field labelled `ct_source_summary` (or slug `ct-source-summary`) |
+| WPForms | Hidden field with CSS class `ct_source_summary` (or label `ct_source_summary`) |
+| Ninja Forms | No field: both values are stored in the submission extra (`extra.clicktrail_attribution`) and shown in the submission detail as "Channel" and "Source summary"; a Ninja Forms email merge tag for them is not provided |
+
+Values, computed by `Abstract_Form_Adapter::resolve_submitted_attribution()` from the consented attribution
+cookie sent with the submit (`derived_values()`), only when the form carries one of the two fields:
+
+- `ct_channel`: the last-touch label. `lt_channel` from the cookie (set by the browser classifier), else
+  `Gf_Channel_Resolver::resolve()` on the cookie's `lt_*` keys (`lt_source` / `lt_medium` read as `utm_source` /
+  `utm_medium`) with `lt_referrer` and the current host, else `Unknown`. Labels are the existing resolver labels;
+  there is no `Direct` or `Referral` label.
+- `ct_source_summary`: `<channel> / <campaign> / <path>`, always three slots separated by ` / `. `<campaign>` is
+  `lt_campaign` or `(not set)`; `<path>` is the path of `lt_landing_page` without scheme, host, query or fragment
+  (`/` for a bare host, `(not set)` when empty or unparsable). Examples: `Google Ads / spring-sale / /landing`,
+  `Google Organic / (not set) / /blog/post/`, `Unknown / (not set) / /`. A campaign containing ` / ` is kept as is
+  (the summary is for people, not for parsing). Capped at 255 bytes without splitting a character.
+- Gravity Forms: `ct_channel` is computed like the `ct_lt_channel` entry meta: `lt_channel`, else the adapter's
+  resolver fallback, then the `clicutcl_gf_channel_label` filter (called with an empty `$entry`, because
+  `gform_pre_submission` runs before the entry exists).
+- Posted values for the two fields are always ignored. No cookie, no consent (`refresh_allowed()` false) or a
+  consent-blocked submit: both blank, even with `ct_fill_source=js`.
+- Rendered HTML for both is always empty, even when `clicutcl_render_server_attribution_values` opts in.
+- They are not attribution keys: `get_field_mapping()` does not list them (`Attribution_Provider::get_derived_form_keys()`
+  does), so WooCommerce / EDD order meta, `Woo_Order_Privacy`, the GTM starter kit, ClickTrail's `form_submission`
+  row, server-side dispatch and the `ct_<key>` entry meta ClickTrail writes do not carry them. The form plugin
+  stores the field value like any other field.
+
+Unit coverage: `tests/unit/SourceSummaryFieldTest.php` (format, fallback, cap, consent, render) and one test per
+adapter (`*SubmissionRefreshTest.php`, `ForminatorAdapterTest.php`, `WPFormsFieldRefreshTest.php`,
+`CF7PostedDataRefreshTest.php`, `NinjaFormsSourceSummaryTest.php`). Source-present / runtime-unverified: no E2E run
+has shown the summary in a stored entry or an email yet.
+
 ### Cache and visitor boundary
 
 Cache-key normalization may decide that `/?gclid=A` and `/` share one cached object. It must not make
 Visitor A's query data part of the object later served to Visitor B. Form actions, hidden fields, and
 other server-rendered markup in cached HTML are response data, not attribution input for the next visitor.
 
-Keep cached HTML visitor-neutral. ClickTrail's own form render obeys this since #152: CF7, Gravity Forms, Fluent Forms, Elementor, WPForms and Forminator emit the `ct_*` fields empty unless the site opts in with `clicutcl_render_server_attribution_values`, so a page cache needs no form-page exclusion and no `Vary` on the `attribution` cookie; the optimizer exclusions below still apply. ClickTrail browser capture reads the actual visitor's
+Keep cached HTML visitor-neutral. ClickTrail's own form render obeys this since #152: CF7, Gravity Forms, Fluent Forms, Elementor, WPForms and Forminator emit the `ct_*` fields empty unless the site opts in with `clicutcl_render_server_attribution_values`, and `ct_channel` / `ct_source_summary` stay empty even then (#259), so a page cache needs no form-page exclusion and no `Vary` on the `attribution` cookie; the optimizer exclusions below still apply. ClickTrail browser capture reads the actual visitor's
 `window.location.search` and first-party state after page load; it never imports campaign parameters from
 a form action. The executable smoke regression in `tools/qa/smoke.js` pins the case where Visitor B loads
 `/` while cached markup still contains `/?gclid=visitor-a`: Visitor B's ClickTrail payload remains clean.
@@ -645,7 +696,9 @@ Since #246 a visit is labelled from `utm_source` when it names one of these host
 `oppref` (`ChatGPT Ads`), email-platform signals and a paid `utm_medium` are checked first and still win. Which
 assistants actually append a `utm_source` is not verified here; the table only decides what a value means when one
 arrives. To add an assistant, add one row to both tables and a case to `tests/fixtures/ai-channel/cases.json`,
-which both `tools/qa/ai-channel.test.js` and `tests/unit/AiChannelParityTest.php` run.
+which both `tools/qa/ai-channel.test.js` and `tests/unit/AiChannelParityTest.php` run. The same fixture also holds click-ID, email,
+organic and `Unknown` cases (#259) on which both classifiers agree today; the JS paid-medium step (a paid
+`utm_medium` with no click ID) is not in the PHP resolver until #266, so those cases are not in the fixture yet.
 
 ## Browser Event and Analytics Helpers
 

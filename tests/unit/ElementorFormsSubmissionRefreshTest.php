@@ -247,5 +247,33 @@ namespace {
 			$_COOKIE['production_consent']                   = 'denied';
 			$check( 'consent blocked' );
 		}
+
+		public function test_derived_fields_are_filled_at_submit_and_a_derived_only_form_logs_the_cookie(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$record  = new ClickTrailElementorRecordDouble(
+				array(
+					'ct_channel'        => self::field( 'ct_channel', 'forged' ),
+					'ct_source_summary' => self::field( 'ct_source_summary', '' ),
+				)
+			);
+			$adapter = new ClickTrailElementorLogSpy();
+
+			$adapter->refresh_record( $record, null );
+			$this->assertSame( 'Google Ads', $record->fields['ct_channel']['value'] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $record->fields['ct_source_summary']['value'] );
+
+			$adapter->on_submission( $record, null );
+			$this->assertSame( 'g1', $adapter->logged[0][1]['gclid'] ?? null, 'Derived fields alone do not narrow the log to them.' );
+		}
 	}
 }

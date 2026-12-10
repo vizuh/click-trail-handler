@@ -21,6 +21,8 @@ Form behavior differs by adapter:
 
 Every adapter refreshes the `ct_*` fields from the attribution cookie sent with the submit, so a form submitted on the landing page stores the click ID of that visit rather than the empty or previous value the page rendered. This is unit-tested, not yet verified on a live install of each form plugin.
 
+**Lead source in the notification email.** To see where a lead came from without opening reports, add one hidden field named `ct_source_summary` (marked like any other `ct_<key>` field for your builder, see below) and put it in the admin notification email. At submit time ClickTrail fills it from the visitor's consented cookie with `<channel> / <campaign> / <landing page path>`, for example `Google Ads / spring-sale / /landing` or `Google Organic / (not set) / /blog/post/`; add `ct_channel` for the channel alone (`Google Ads`). Both are empty without a cookie or consent, and are never written into the page HTML. Ninja Forms needs no field: both values appear in the submission detail. Details: `docs/reference/INTEGRATIONS.md`, "Channel and source summary fields".
+
 ### WPForms: mark the hidden fields
 
 Add a **Hidden Field** per value you want (the Hidden field type needs WPForms Pro).

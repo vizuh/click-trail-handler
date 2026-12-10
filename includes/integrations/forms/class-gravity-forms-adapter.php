@@ -47,6 +47,13 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	private $settings_tab = null;
 
 	/**
+	 * Form whose `ct_*` inputs `refresh_submitted_fields()` is resolving, for the channel filter.
+	 *
+	 * @var array
+	 */
+	private $refreshing_form = array();
+
+	/**
 	 * Lazy getter for the shared Attribution_Settings instance.
 	 *
 	 * @return Attribution_Settings
@@ -259,11 +266,31 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		}
 
 		// GF inputs never carry the Injector marker: no cookie means blank.
-		$resolved = $this->resolve_submitted_attribution( $posted, false );
+		$this->refreshing_form = $form;
+		$resolved              = $this->resolve_submitted_attribution( $posted, false );
+		$this->refreshing_form = array();
 		foreach ( $targets as $post_key => $key ) {
 			// GF reads submitted values from $_POST, which WordPress keeps slashed.
 			$_POST[ $post_key ] = wp_slash( $resolved[ $key ] );
 		}
+	}
+
+	/**
+	 * Channel for the derived `ct_channel` / `ct_source_summary` inputs (#259): the value
+	 * `on_submission()` stores as `ct_lt_channel`, `clicutcl_gf_channel_label` included.
+	 *
+	 * This runs at `gform_pre_submission`, before Gravity Forms creates the entry, so the filter
+	 * receives an empty `$entry` array.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return string
+	 */
+	protected function submission_channel( array $payload ) {
+		$channel = isset( $payload['lt_channel'] ) && is_scalar( $payload['lt_channel'] ) && '' !== (string) $payload['lt_channel']
+			? (string) $payload['lt_channel']
+			: $this->resolve_channel_fallback( $payload );
+
+		return (string) apply_filters( 'clicutcl_gf_channel_label', $channel, $payload, array(), $this->refreshing_form );
 	}
 
 	/**
