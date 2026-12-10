@@ -68,6 +68,7 @@ final class FormRuntimeEvidenceContractTest extends TestCase {
 	public static function adapterProvider(): array {
 		return array(
 			'Contact Form 7' => array( 'cf7' ),
+			'Everest Forms' => array( 'everest' ),
 			'Fluent Forms'  => array( 'fluent' ),
 			'Formidable Forms' => array( 'formidable' ),
 			'Forminator'    => array( 'forminator' ),

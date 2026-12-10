@@ -9,6 +9,7 @@ namespace CLICUTCL\Integrations;
 
 use CLICUTCL\Integrations\Forms\CF7_Adapter;
 use CLICUTCL\Integrations\Forms\Elementor_Forms_Adapter;
+use CLICUTCL\Integrations\Forms\Everest_Forms_Adapter;
 use CLICUTCL\Integrations\Forms\Fluent_Forms_Adapter;
 use CLICUTCL\Integrations\Forms\Formidable_Adapter;
 use CLICUTCL\Integrations\Forms\Forminator_Adapter;
@@ -36,6 +37,7 @@ class Form_Integration_Manager {
 	const PLATFORM_KEYS = array(
 		'CLICUTCL\Integrations\Forms\CF7_Adapter'          => 'contact-form-7',
 		'CLICUTCL\Integrations\Forms\Elementor_Forms_Adapter' => 'elementor_forms',
+		'CLICUTCL\Integrations\Forms\Everest_Forms_Adapter' => 'everestforms',
 		'CLICUTCL\Integrations\Forms\Fluent_Forms_Adapter' => 'fluentform',
 		'CLICUTCL\Integrations\Forms\Formidable_Adapter'   => 'formidable',
 		'CLICUTCL\Integrations\Forms\Forminator_Adapter'   => 'forminator',
@@ -82,6 +84,7 @@ class Form_Integration_Manager {
 		$potential_adapters = array(
 			'CLICUTCL\Integrations\Forms\CF7_Adapter'     => 'forms/class-cf7-adapter.php',
 			'CLICUTCL\Integrations\Forms\Elementor_Forms_Adapter' => 'forms/class-elementor-forms-adapter.php',
+			'CLICUTCL\Integrations\Forms\Everest_Forms_Adapter' => 'forms/class-everest-forms-adapter.php',
 			'CLICUTCL\Integrations\Forms\Fluent_Forms_Adapter' => 'forms/class-fluent-forms-adapter.php',
 			'CLICUTCL\Integrations\Forms\Formidable_Adapter' => 'forms/class-formidable-adapter.php',
 			'CLICUTCL\Integrations\Forms\Forminator_Adapter' => 'forms/class-forminator-adapter.php',

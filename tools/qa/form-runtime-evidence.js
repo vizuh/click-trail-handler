@@ -11,6 +11,7 @@ const path = require('path');
 
 const REQUIRED_ADAPTERS = {
   cf7: 'source.form.cf7',
+  everest: 'source.form.everest',
   fluent: 'source.form.fluent',
   formidable: 'source.form.formidable',
   forminator: 'source.form.forminator',

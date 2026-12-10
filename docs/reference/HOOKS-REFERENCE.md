@@ -180,7 +180,7 @@ Purpose:
 
 Notes:
 
-- runs for each form adapter in `Form_Integration_Manager::activate_adapters()`; `$platform` is the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`), or an empty string when the adapter has none
+- runs for each form adapter in `Form_Integration_Manager::activate_adapters()`; `$platform` is the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`), or an empty string when the adapter has none
 - the default comes from `form_capture.<platform>` in `clicutcl_tracking_v2` (on when unset)
 - returning `false` registers no submission hooks for that platform, so nothing is logged, deduplicated or dispatched for it; the Elementor `ct_*` hidden-field fill is part of those hooks and stops too. The browser events script also skips that platform's form events (the same filter feeds `clicutclEventsConfig.disabledForms`)
 
@@ -275,7 +275,7 @@ Type:
 Purpose:
 
 - let form adapters write the requesting visitor's attribution cookie into rendered form HTML (CF7 hidden
-  fields, Gravity Forms `gform_field_value`, Fluent Forms hidden inputs, Elementor, WPForms, Formidable Forms and Forminator hidden fields; MetForm is not
+  fields, Gravity Forms `gform_field_value`, Fluent Forms hidden inputs, Elementor, WPForms, Everest Forms, Formidable Forms and Forminator hidden fields; MetForm is not
   filled at render, the filter has no effect on it);
   default `false` keeps every `ct_*` value empty so a page cache cannot serve one visitor's values to another
   (#152); return `true` only on sites without a full-page cache
@@ -625,7 +625,7 @@ Purpose:
 
 Arguments:
 
-- `$provider` (`string`): `gravityforms`, `wpforms`, `fluentform`, `formidable`, `forminator`, `ninjaforms`, `elementor_forms`, `contact-form-7`, `metform`, `sureforms`
+- `$provider` (`string`): `gravityforms`, `wpforms`, `fluentform`, `formidable`, `forminator`, `ninjaforms`, `elementor_forms`, `contact-form-7`, `everestforms`, `metform`, `sureforms`
 - `$form_id` (`int|string`): provider form ID
 - `$entry_id` (`int|string|null`): provider entry ID; `null` for Contact Form 7 and Elementor Forms (Pro), for a Ninja Forms form without a Save action, and for a SureForms form that does not store entries
 - `$event_id` (`string`): ClickTrail event ID (`form_<32 hex>`, an HMAC of the dedupe key, stable for an entry), also stored in `clicutcl_events.event_data.event_id` and sent as the server event's ID
@@ -634,7 +634,7 @@ Arguments:
 
 Notes:
 
-- Gravity Forms, WPForms, Fluent Forms, Formidable Forms and Forminator (entry meta), MetForm and SureForms (entry `extras`) already write `ct_event_id` and `ct_lead_id` into their entry; use this action for Ninja Forms, Elementor Forms (Pro), Contact Form 7 and any other store
+- Gravity Forms, WPForms, Fluent Forms, Everest Forms, Formidable Forms and Forminator (entry meta), MetForm and SureForms (entry `extras`) already write `ct_event_id` and `ct_lead_id` into their entry; use this action for Ninja Forms, Elementor Forms (Pro), Contact Form 7 and any other store
 - source-present / runtime-unverified
 
 

@@ -543,6 +543,30 @@
       ]
     },
     {
+      "id": "source.form.everest",
+      "label": "Everest Forms",
+      "role": "wordpress_source",
+      "status": "source_connector_runtime_unverified",
+      "provider_contract": "Everest Forms hooks everest_forms_field_properties_hidden, everest_forms_process_filter and everest_forms_process_complete, Hidden fields marked by label or CSS class, {prefix}evf_entrymeta rows",
+      "what_exists": "Attribution capture and form-event paths are present. A Hidden field whose label is exactly ct_<key> or whose CSS Classes carry a ct_<key> token, for a mapped key, is refreshed from the submit-time cookie at everest_forms_process_filter, after validation and before Everest saves the entry and sends the email (cookie authoritative, absent keys and the no-cookie and consent-blocked cases blank), rendered empty unless clicutcl_render_server_attribution_values opts in, and logged once per stored entry at everest_forms_process_complete with the entry ID (best-effort dedupe when the form stores no entries). Spam-marked submissions and ?edit-entry requests are skipped. ct_event_id, ct_lead_id and the attribution are inserted as {prefix}evf_entrymeta rows (entry_id, meta_key, meta_value), the columns Everest writes; Everest has no entry meta API. Hooks and storage were read from the Everest Forms 3.6.7 (free) source; no runtime was run.",
+      "evidence": [
+        "includes/integrations/class-form-integration-manager.php",
+        "includes/integrations/forms/class-everest-forms-adapter.php",
+        "tests/fixtures/form-readiness/v1/everest.json",
+        "tests/fixtures/form-runtime/v1/everest.json",
+        "tests/unit/EverestFormsAdapterTest.php"
+      ],
+      "test_ids": [
+        "form-readiness-contract",
+        "everest-forms-submission-refresh"
+      ],
+      "runtime_tests": [],
+      "known_limits": [
+        "Posted attribution and form-owned entry meta are separate privacy boundaries.",
+        "Source-read only: a real Everest submission, the builder UI, whether Everest's entry screen shows the ct_* meta rows, Everest Forms Pro, erasure and other Everest versions remain unverified; the six-case runtime manifest stays runtime_unverified."
+      ]
+    },
+    {
       "id": "source.form.fluent",
       "label": "Fluent Forms",
       "role": "wordpress_source",

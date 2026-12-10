@@ -32,6 +32,7 @@ class Form_Readiness_Analyzer {
 	 */
 	private const ADAPTER_PATTERNS = array(
 		'cf7'        => 'automatic_hidden',
+		'everest'    => 'matching_fields',
 		'fluent'     => 'automatic_hidden',
 		'formidable' => 'matching_fields',
 		'forminator' => 'matching_fields',
