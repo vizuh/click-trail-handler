@@ -216,6 +216,182 @@
         ]);
     }
 
+    // UTM link builder (#261). The server builds the link and runs the existing classifier
+    // (Gf_Channel_Resolver) through clicutcl_build_utm_link; nothing is stored or sent off the site.
+    var UTM_FIELDS = ['url', 'source', 'medium', 'campaign', 'term', 'content'];
+
+    function utmFieldLabel(field) {
+        return {
+            url: __('Landing page URL', 'click-trail-handler'),
+            source: __('Source (utm_source)', 'click-trail-handler'),
+            medium: __('Medium (utm_medium)', 'click-trail-handler'),
+            campaign: __('Campaign (utm_campaign)', 'click-trail-handler'),
+            term: __('Term (utm_term, optional)', 'click-trail-handler'),
+            content: __('Content (utm_content, optional)', 'click-trail-handler')
+        }[field] || field;
+    }
+
+    function utmErrorText(field, code) {
+        var label = utmFieldLabel(field);
+        if (code === 'required') {
+            return __('Required:', 'click-trail-handler') + ' ' + label;
+        }
+        if (code === 'scheme') {
+            return __('Use an http:// or https:// landing page URL.', 'click-trail-handler');
+        }
+        if (code === 'credentials') {
+            return __('Remove the user name and password from the landing page URL.', 'click-trail-handler');
+        }
+        return __('Not a valid value (control characters or a malformed URL):', 'click-trail-handler') + ' ' + label;
+    }
+
+    function UtmLinkBuilder() {
+        var valuesState = useState({});
+        var values = valuesState[0];
+        var setValues = valuesState[1];
+        var resultState = useState(null);
+        var result = resultState[0];
+        var setResult = resultState[1];
+        var errorsState = useState({});
+        var errors = errorsState[0];
+        var setErrors = errorsState[1];
+        var busyState = useState(false);
+        var busy = busyState[0];
+        var setBusy = busyState[1];
+        var copyState = useState('');
+        var copyStatus = copyState[0];
+        var setCopyStatus = copyState[1];
+
+        function change(field, value) {
+            setValues(function (prev) {
+                var next = Object.assign({}, prev);
+                next[field] = value;
+                return next;
+            });
+            setResult(null);
+            setCopyStatus('');
+        }
+
+        function build() {
+            var payload = {};
+            UTM_FIELDS.forEach(function (field) {
+                payload[field] = String(values[field] || '');
+            });
+            setBusy(true);
+            setErrors({});
+            setResult(null);
+            setCopyStatus('');
+            postAjax('clicutcl_build_utm_link', payload)
+                .then(function (json) {
+                    if (json && json.success && json.data) {
+                        setResult(json.data);
+                        return;
+                    }
+                    var data = json && json.data ? json.data : {};
+                    setErrors(data.errors && typeof data.errors === 'object' ? data.errors : { url: 'invalid' });
+                })
+                .catch(function () {
+                    setErrors({ _request: 'failed' });
+                })
+                .finally(function () {
+                    setBusy(false);
+                });
+        }
+
+        function copy() {
+            if (!result || !result.url || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+                setCopyStatus(__('Copy the link from the field above.', 'click-trail-handler'));
+                return;
+            }
+            navigator.clipboard.writeText(result.url).then(function () {
+                setCopyStatus(__('Link copied.', 'click-trail-handler'));
+            }, function () {
+                setCopyStatus(__('Copy the link from the field above.', 'click-trail-handler'));
+            });
+        }
+
+        var messages = [];
+        if (result) {
+            var warnings = Array.isArray(result.warnings) ? result.warnings : [];
+            var notes = Array.isArray(result.notes) ? result.notes : [];
+            if (warnings.indexOf('unknown') !== -1) {
+                messages.push({ warning: true, text: __('A click on this link that arrives without a referrer will be stored as Unknown. Check the source and medium.', 'click-trail-handler') });
+            }
+            if (warnings.indexOf('medium_not_paid') !== -1) {
+                messages.push({ warning: true, text: __('This medium looks paid but is not treated as paid, so the click is not labelled as an ad click. Channel instead:', 'click-trail-handler') + ' ' + String(result.channel || '') });
+            }
+            if (notes.indexOf('macro') !== -1) {
+                messages.push({ text: __('The link contains a {placeholder}. The ad platform must replace it; ClickTrail drops values that arrive still wrapped in {{ }}.', 'click-trail-handler') });
+            }
+            if (notes.indexOf('other_host') !== -1) {
+                messages.push({ text: __('The landing page is on another host. ClickTrail must run on that site to capture the click.', 'click-trail-handler') });
+            }
+        }
+
+        return el(AppCard, {
+            sectionId: 'capture-utm-builder',
+            icon: 'dashicons-admin-links',
+            title: __('UTM link builder', 'click-trail-handler'),
+            description: __('Build a tagged campaign link and see which channel ClickTrail will give it. Nothing is saved.', 'click-trail-handler')
+        }, [
+            el('div', { key: 'fields' }, UTM_FIELDS.map(function (field) {
+                return wrapControl('utm-' + field, el(TextControl, {
+                    label: utmFieldLabel(field),
+                    value: String(values[field] || ''),
+                    placeholder: field === 'url' ? 'https://example.com/offer' : '',
+                    onChange: function (value) {
+                        change(field, value);
+                    }
+                }));
+            })),
+            Object.keys(errors).length
+                ? el('div', { key: 'errors' }, Object.keys(errors).map(function (field) {
+                    return el(InlineNotice, {
+                        key: 'error-' + field,
+                        warning: true,
+                        icon: 'dashicons-warning',
+                        text: field === '_request'
+                            ? __('The link could not be built. Reload the page and try again.', 'click-trail-handler')
+                            : utmErrorText(field, errors[field])
+                    });
+                }))
+                : null,
+            el('div', { key: 'actions', className: 'clicktrail-setting-block' }, el(Button, {
+                variant: 'secondary',
+                isBusy: busy,
+                disabled: busy,
+                onClick: build
+            }, __('Build link', 'click-trail-handler'))),
+            result
+                ? el('div', { key: 'result' }, [
+                    wrapControl('utm-output', el(TextControl, {
+                        label: __('Tagged link', 'click-trail-handler'),
+                        value: String(result.url || ''),
+                        readOnly: true,
+                        onChange: function () {}
+                    })),
+                    el('div', { key: 'copy', className: 'clicktrail-setting-block' }, [
+                        el(Button, { key: 'copy-button', variant: 'secondary', onClick: copy }, __('Copy link', 'click-trail-handler')),
+                        copyStatus ? el('span', { key: 'copy-status', role: 'status' }, ' ' + copyStatus) : null
+                    ]),
+                    el(InlineNotice, {
+                        key: 'channel',
+                        icon: 'dashicons-chart-area',
+                        text: __('Channel ClickTrail gives this link:', 'click-trail-handler') + ' ' + String(result.channel || '')
+                    })
+                ].concat(messages.map(function (message, index) {
+                    return el(InlineNotice, {
+                        key: 'message-' + index,
+                        warning: !!message.warning,
+                        icon: message.warning ? 'dashicons-warning' : 'dashicons-info-outline',
+                        text: message.text
+                    });
+                })))
+                : null,
+            el('p', { key: 'referrer-note', className: 'description' }, __('The check assumes the click arrives without a referrer. A click with a referrer, for example a link clicked on facebook.com, can get a different channel.', 'click-trail-handler'))
+        ]);
+    }
+
     function SetupChecklist(props) {
         var items = Array.isArray(props.items) ? props.items : [];
         if (!items.length) {
@@ -811,7 +987,8 @@
                     renderTextarea('capture.embed_domains', __('Embedded widget hosts', 'click-trail-handler'), __('Exact hosts of booking or form iframes your own script loads. Your script calls window.ClickTrail.decorateEmbedUrl(url) to add UTMs and one click ID.', 'click-trail-handler'), {
                         placeholder: 'booking.example.com'
                     })
-                ])
+                ]),
+                el(UtmLinkBuilder, { key: 'capture-utm-builder' })
             ];
         }
 

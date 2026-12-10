@@ -700,6 +700,17 @@ which both `tools/qa/ai-channel.test.js` and `tests/unit/AiChannelParityTest.php
 organic and `Unknown` cases (#259) on which both classifiers agree today; the JS paid-medium step (a paid
 `utm_medium` with no click ID) is not in the PHP resolver until #266, so those cases are not in the fixture yet.
 
+Medium rule: `utm_medium` decides the channel only when it is a paid medium. The browser list is `PAID_MEDIUMS`
+(`cpc`, `ppc`, `paid`, `paidsearch`, `paid_social`): with `fbclid` it gives `Facebook Ads`, and without a click ID
+it gives an ads label from `utm_source` (`Paid Search` / `Paid Social` for an unknown source). Any other medium
+(`email`, `social`, `cpm`, `paid-social`) never decides the channel; source, AI-source and referrer rules do, so a
+link tagged only `utm_source=newsletter&utm_medium=email` with no referrer is stored as `Unknown`. On `main` the PHP
+resolver checks only `cpc`, `paid_social` and `paid` with `fbclid` and has no paid-medium step without a click ID;
+the shared constant and that step arrive with #266. Cases with `utm_medium` live in
+`tests/fixtures/channel-medium/cases.json`, run by the same two tests and by `tests/unit/UtmLinkBuilderTest.php`.
+The Settings Capture tab's UTM link builder shows this result for a link before it is used (see
+`docs/guides/SETTINGS-AND-ADMIN.md`).
+
 ## Browser Event and Analytics Helpers
 
 ## Google Tag Manager

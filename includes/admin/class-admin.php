@@ -76,6 +76,7 @@ class Admin {
 		add_action( 'wp_ajax_clicutcl_attribution_readiness', array( $this, 'ajax_attribution_readiness' ) );
 		add_action( 'wp_ajax_clicutcl_list_form_connections', array( $this, 'ajax_list_form_connections' ) );
 		add_action( 'wp_ajax_clicutcl_connect_form_fields', array( $this, 'ajax_connect_form_fields' ) );
+		add_action( 'wp_ajax_clicutcl_build_utm_link', array( $this, 'ajax_build_utm_link' ) );
 
 		if ( is_multisite() ) {
 			add_action( 'network_admin_menu', array( $this, 'network_admin_menu' ) );

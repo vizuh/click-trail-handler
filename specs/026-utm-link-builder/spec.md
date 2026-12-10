@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started. Lowest priority of the 2026-12-01 competitor scan items.
+**Status**: Implemented in the PR for branch `ccr-91ff6eaf-3k60n9-utm-link-builder` (Settings Capture tab card, defaults for both clarifications). FR-003/FR-004 (shared PHP medium constant and paid-medium step) are left to draft PR #266; until it lands the builder reports `Unknown` plus the paid-medium note for links such as `google`/`cpc`, and the fixture holds only cases both classifiers agree on, so SC-002's paid-medium cases are not yet covered. Unverified: the card in a real browser and WordPress.
 
 **Input**: GitHub issue [#261](https://github.com/vizuh/click-trail-handler/issues/261). A mislabelled campaign link produces an Unknown or wrong channel that no classifier fix can repair after the click. ClickTrail has no link tool today.
 
