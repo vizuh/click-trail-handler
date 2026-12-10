@@ -398,6 +398,48 @@ trait Admin_Diagnostics_Ajax_Trait {
 	}
 
 	/**
+	 * List Gravity Forms, WPForms, Formidable and Forminator forms with their ct_* field state (#247).
+	 *
+	 * @return void
+	 */
+	public function ajax_list_form_connections() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Forbidden', 'click-trail-handler' ) ), 403 );
+		}
+		check_ajax_referer( 'clicutcl_admin_settings', 'nonce' );
+
+		wp_send_json_success(
+			array(
+				'standard' => array_map( static fn( $key ) => 'ct_' . $key, Form_Field_Connector::STANDARD_KEYS ),
+				'groups'   => ( new Form_Field_Connector() )->list_forms(),
+			)
+		);
+	}
+
+	/**
+	 * Add the missing standard ct_* fields to one form (#247). One form per request; never site-wide.
+	 *
+	 * @return void
+	 */
+	public function ajax_connect_form_fields() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Forbidden', 'click-trail-handler' ) ), 403 );
+		}
+		check_ajax_referer( 'clicutcl_admin_settings', 'nonce' );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$builder = isset( $_POST['builder'] ) ? sanitize_key( wp_unslash( $_POST['builder'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$form_id = isset( $_POST['form_id'] ) ? absint( wp_unslash( $_POST['form_id'] ) ) : 0;
+
+		$result = ( new Form_Field_Connector() )->connect( $builder, $form_id );
+		if ( 'error' === $result['status'] ) {
+			wp_send_json_error( $result, 400 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	/**
 	 * Export a privileged settings backup.
 	 *
 	 * @return void
@@ -1019,14 +1061,34 @@ trait Admin_Diagnostics_Ajax_Trait {
 	 */
 
 	/**
+	 * Links offered with a "has no ct_* attribution fields" finding: the builder's form editor and the
+	 * one-click field setup in Settings > Forms (#247).
+	 *
+	 * @param string $edit_url Form editor URL.
+	 * @return array<int,array{label:string,url:string}>
+	 */
+	private function form_finding_actions( string $edit_url ): array {
+		return array(
+			array(
+				'label' => __( 'Edit form', 'click-trail-handler' ),
+				'url'   => $edit_url,
+			),
+			array(
+				'label' => __( 'Connect ClickTrail fields', 'click-trail-handler' ),
+				'url'   => admin_url( 'admin.php?page=clicutcl-settings&tab=forms#forms-field-setup' ),
+			),
+		);
+	}
+
+	/**
 	 * Check whether Gravity Forms, WPForms, Everest Forms, Formidable Forms and Forminator have ct_* hidden fields in active forms.
 	 *
 	 * Gravity Forms, WPForms and Forminator require manually placed ct_* hidden fields for
 	 * attribution data to be captured in form entries. When those fields are absent,
 	 * attribution silently fails. This check surfaces a warning per affected form
-	 * with a direct edit link so the user can act without leaving Diagnostics.
+	 * with links to the form editor and to the one-click field setup (`actions`).
 	 *
-	 * @return array<int,array<string,string>>
+	 * @return array<int,array<string,mixed>>
 	 */
 	private function check_form_attribution_fields(): array {
 		$findings = array();
@@ -1059,11 +1121,8 @@ trait Admin_Diagnostics_Ajax_Trait {
 								__( 'Gravity Forms: "%s" has no ct_* attribution fields', 'click-trail-handler' ),
 								$form_title
 							),
-							'detail'   => sprintf(
-								/* translators: %s: edit form URL. */
-								__( 'Add Hidden fields with "Allow field to be populated dynamically" on and the Parameter Name set to a ClickTrail key such as ct_lt_source, ct_ft_source or ct_gclid to capture attribution in this entry. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
-								esc_url( $edit_url )
-							),
+							'detail'   => __( 'Add Hidden fields with "Allow field to be populated dynamically" on and the Parameter Name set to a ClickTrail key such as ct_lt_source, ct_ft_source or ct_gclid to capture attribution in this entry.', 'click-trail-handler' ),
+							'actions'  => $this->form_finding_actions( $edit_url ),
 						);
 					}
 				}
@@ -1102,11 +1161,8 @@ trait Admin_Diagnostics_Ajax_Trait {
 									__( 'WPForms: "%s" has no ct_* attribution fields', 'click-trail-handler' ),
 									$form_title
 								),
-								'detail'   => sprintf(
-									/* translators: %s: edit form URL. */
-									__( 'Add fields with a ClickTrail key as their CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. Use a Hidden field (WPForms Pro) or, on WPForms Lite, a Single Line Text field hidden with CSS. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
-									esc_url( $edit_url )
-								),
+								'detail'   => __( 'Add fields with a ClickTrail key as their CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. Use a Hidden field (WPForms Pro) or, on WPForms Lite, a Single Line Text field hidden with CSS.', 'click-trail-handler' ),
+								'actions'  => $this->form_finding_actions( $edit_url ),
 							);
 						}
 					}
@@ -1185,11 +1241,8 @@ trait Admin_Diagnostics_Ajax_Trait {
 								__( 'Formidable Forms: "%s" has no ct_* attribution fields', 'click-trail-handler' ),
 								$form_title
 							),
-							'detail'   => sprintf(
-								/* translators: %s: edit form URL. */
-								__( 'Add Hidden fields whose Field Key is ct_lt_source, ct_gclid, etc. (Formidable adds a number when a key is already used, e.g. ct_gclid2) to capture attribution in this entry. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
-								esc_url( $edit_url )
-							),
+							'detail'   => __( 'Add Hidden fields whose Field Key is ct_lt_source, ct_gclid, etc. (Formidable adds a number when a key is already used, e.g. ct_gclid2) to capture attribution in this entry.', 'click-trail-handler' ),
+							'actions'  => $this->form_finding_actions( $edit_url ),
 						);
 					}
 				}
@@ -1197,10 +1250,10 @@ trait Admin_Diagnostics_Ajax_Trait {
 		}
 
 		// --- Forminator ---
-		if ( class_exists( 'Forminator_API' ) ) {
+		if ( class_exists( 'Forminator_API' ) && class_exists( 'CLICUTCL\\Integrations\\Forms\\Forminator_Adapter' ) ) {
 			$forminator_forms = \Forminator_API::get_forms( null, 1, 100, 'publish' );
-			// Same rule as Forminator_Adapter::field_key(): a Hidden field with a `ct_<key>` custom CSS class token, a label that is exactly `ct_<key>`, or the Default value "Custom value" set to exactly `ct_<key>`, for a mapped key.
-			$ct_names = array_flip( array_map( static fn( $key ) => 'ct_' . $key, \CLICUTCL\Core\Attribution_Provider::get_field_mapping() ) );
+			// Same rule as Forminator_Adapter: a Hidden field with a `ct_<key>` custom CSS class token, a label that is exactly `ct_<key>`, or the Default value "Custom value" set to exactly `ct_<key>`, for a mapped key.
+			$forminator_adapter = new \CLICUTCL\Integrations\Forms\Forminator_Adapter();
 			if ( is_array( $forminator_forms ) ) {
 				foreach ( $forminator_forms as $form ) {
 					if ( ! is_object( $form ) || ! method_exists( $form, 'get_fields' ) ) {
@@ -1212,13 +1265,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 					$has_ct = false;
 					foreach ( (array) $form->get_fields() as $field ) {
 						$settings = is_object( $field ) && method_exists( $field, 'to_formatted_array' ) ? $field->to_formatted_array() : array();
-						if ( ! is_array( $settings ) || 'hidden' !== ( $settings['type'] ?? '' ) ) {
-							continue;
-						}
-						$classes = isset( $settings['custom-class'] ) && is_string( $settings['custom-class'] ) ? preg_split( '/\s+/', trim( $settings['custom-class'] ) ) : array();
-						$label   = isset( $settings['field_label'] ) && is_string( $settings['field_label'] ) ? trim( $settings['field_label'] ) : '';
-						$custom  = 'custom_value' === ( $settings['default_value'] ?? '' ) && isset( $settings['custom_value'] ) && is_string( $settings['custom_value'] ) ? trim( $settings['custom_value'] ) : '';
-						if ( array_intersect_key( array_flip( $classes ), $ct_names ) || isset( $ct_names[ $label ] ) || isset( $ct_names[ $custom ] ) ) {
+						if ( $forminator_adapter->is_marked_field( $settings ) ) {
 							$has_ct = true;
 							break;
 						}
@@ -1233,11 +1280,8 @@ trait Admin_Diagnostics_Ajax_Trait {
 								__( 'Forminator: "%s" has no ct_* attribution fields', 'click-trail-handler' ),
 								$form_title
 							),
-							'detail'   => sprintf(
-								/* translators: %s: edit form URL. */
-								__( 'Add Hidden fields with a ClickTrail key as their custom CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. ClickTrail fills them when the form is submitted. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
-								esc_url( $edit_url )
-							),
+							'detail'   => __( 'Add Hidden fields with a ClickTrail key as their custom CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. ClickTrail fills them when the form is submitted.', 'click-trail-handler' ),
+							'actions'  => $this->form_finding_actions( $edit_url ),
 						);
 					}
 				}

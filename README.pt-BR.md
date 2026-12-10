@@ -92,7 +92,7 @@ O ClickTrail pode ser adotado por partes. Uma configuracao basica para formulari
 
 - Se voce so precisa da atribuicao dentro de formularios ou do WooCommerce, deixe a entrega server-side desligada por enquanto.
 - Se o seu site ja injeta Google Tag Manager, nao preencha o container ID novamente dentro do ClickTrail.
-- Se voce usa Gravity Forms, WPForms, Everest Forms ou Formidable Forms, adicione antes os campos hidden `ct_*` que deseja armazenar ou exportar.
+- Se voce usa Gravity Forms, WPForms, Everest Forms, Formidable Forms ou Forminator, adicione antes os campos hidden `ct_*` que deseja armazenar ou exportar (Settings > Forms > Form field setup adiciona um conjunto padrao a um formulario por vez; nao no WPForms Lite nem no Everest Forms).
 - Se o site exige consentimento, defina antes se a fonte principal sera o ClickTrail ou o CMP que voce ja usa.
 
 ### Configuracao inicial recomendada

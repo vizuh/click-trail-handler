@@ -97,9 +97,12 @@ Primary controls:
 - client-side capture fallback
 - dynamic-content watching
 - overwrite behavior
+- form field setup (one-click `ct_*` fields, #247)
 - WhatsApp tracking
 - external form source webhooks
 - advanced observer selector
+
+Form field setup (card `forms-field-setup`) lists the published forms of Gravity Forms, WPForms, Formidable Forms and Forminator, grouped by builder, as Connected, Partly connected (with the missing names) or Not connected. The state is read from each form's fields on every load; ClickTrail stores no list of connected forms. **Connect** acts on one form only (there is no "connect all" and nothing connects on activation or form creation): it re-reads the form and adds a hidden field for each key of the standard set (`Form_Field_Connector::STANDARD_KEYS`: `ct_ft_source`, `ct_ft_medium`, `ct_ft_campaign`, `ct_ft_channel`, `ct_lt_source`, `ct_lt_medium`, `ct_lt_campaign`, `ct_lt_channel`, `ct_gclid`, `ct_fbclid`, `ct_msclkid`) the form does not already carry. "Already carries" is the adapter's own marker rule (`marked_keys()` on each adapter), so a field added by hand under any accepted marker counts and a label such as `ct_gclid note` does not. A second Connect adds nothing ("Already connected"). The new fields carry no value; the adapters fill them at submit. The result tells the operator to reload an open form editor (a save from a stale editor can drop the new fields), lists keys not added when the builder refused one, and, for Gravity Forms, says when the form's Attribution Tracking switch is off. On WPForms Lite Connect adds nothing and shows the manual steps, because the Hidden field is Pro-only and never renders in Lite. Diagnostics' Conflict Scan links each "has no ct_* attribution fields" finding to the form editor and to this card (`tab=forms#forms-field-setup`). Builder details: `docs/reference/INTEGRATIONS.md`.
 
 ## Events
 
@@ -311,6 +314,10 @@ The active settings screen uses these admin AJAX actions:
 - `wp_ajax_clicutcl_get_admin_settings`
 - `wp_ajax_clicutcl_save_admin_settings`
 - `wp_ajax_clicutcl_sgtm_preview_check`
+- `wp_ajax_clicutcl_list_form_connections` (Forms > Form field setup: forms and their `ct_*` state; read-only)
+- `wp_ajax_clicutcl_connect_form_fields` (`builder` = `gravity`, `wpforms`, `formidable` or `forminator`, `form_id`; adds the missing standard fields to that one form; HTTP 400 with the same result shape when nothing was added)
+
+All require `manage_options` and the `clicutcl_admin_settings` nonce.
 
 Implemented in:
 

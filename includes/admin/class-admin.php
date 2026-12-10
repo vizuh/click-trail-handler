@@ -74,6 +74,8 @@ class Admin {
 		add_action( 'wp_ajax_clicutcl_lookup_woo_order_trace', array( $this, 'ajax_lookup_woo_order_trace' ) );
 		add_action( 'wp_ajax_clicutcl_lookup_whatsapp_ref', array( $this, 'ajax_lookup_whatsapp_ref' ) );
 		add_action( 'wp_ajax_clicutcl_attribution_readiness', array( $this, 'ajax_attribution_readiness' ) );
+		add_action( 'wp_ajax_clicutcl_list_form_connections', array( $this, 'ajax_list_form_connections' ) );
+		add_action( 'wp_ajax_clicutcl_connect_form_fields', array( $this, 'ajax_connect_form_fields' ) );
 
 		if ( is_multisite() ) {
 			add_action( 'network_admin_menu', array( $this, 'network_admin_menu' ) );

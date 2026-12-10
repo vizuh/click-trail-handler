@@ -100,7 +100,7 @@ ClickTrail does not need to be fully enabled on day one. A basic forms or WooCom
 
 - If you only need attribution inside forms or WooCommerce, leave server-side delivery off for now.
 - If your site already injects Google Tag Manager, do not enter the GTM container ID again in ClickTrail.
-- If you use Gravity Forms, WPForms, Everest Forms or Formidable Forms, add the `ct_*` hidden fields you want stored or exported before testing.
+- If you use Gravity Forms, WPForms, Everest Forms, Formidable Forms or Forminator, add the `ct_*` hidden fields you want stored or exported before testing (Settings > Forms > Form field setup adds a standard set to one form at a time; not on WPForms Lite or Everest Forms).
 - If your site has consent requirements, decide whether ClickTrail or your existing CMP should be the source of truth.
 
 ### Recommended first setup

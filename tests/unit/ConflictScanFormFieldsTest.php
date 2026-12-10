@@ -137,6 +137,29 @@ namespace {
 			$this->assertSame( array(), $this->scan() );
 		}
 
+		public function test_forminator_uses_the_adapter_rule(): void {
+			eval( 'class CtScanFmnField { public $s; public function __construct( $s ) { $this->s = $s; } public function to_formatted_array() { return $this->s; } } class CtScanFmnForm { public $id; public $settings; public $fields; public function __construct( $id, $fields ) { $this->id = $id; $this->settings = array( "formName" => "Fmn {$id}" ); $this->fields = $fields; } public function get_fields() { return array_map( fn( $s ) => new CtScanFmnField( $s ), $this->fields ); } } class Forminator_API { public static function get_forms( $ids = null, $page = 1, $per = 10, $status = "" ) { return array( new CtScanFmnForm( 1, array( array( "type" => "hidden", "element_id" => "hidden-1", "custom-class" => "ct_gclid", "default_value" => "custom_value", "custom_value" => "" ) ) ), new CtScanFmnForm( 2, array( array( "type" => "text", "element_id" => "text-1", "custom-class" => "ct_gclid" ) ) ) ); } }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Test-only stubs.
+
+			$this->assertSame( array( 'Forminator: "Fmn 2" has no ct_* attribution fields' ), $this->titles( $this->scan() ), 'only Hidden fields count, as in Forminator_Adapter' );
+		}
+
+		public function test_findings_render_edit_and_connect_links(): void {
+			$this->gravity_forms( array( array( 'id' => 1, 'title' => 'G', 'fields' => array() ) ) );
+			if ( ! function_exists( 'esc_html' ) ) {
+				function esc_html( $text ) {
+					return (string) $text;
+				}
+			}
+
+			$admin  = ( new \ReflectionClass( \CLICUTCL\Admin\Admin::class ) )->newInstanceWithoutConstructor();
+			$render = new \ReflectionMethod( $admin, 'render_conflict_scan_results' );
+			$render->setAccessible( true );
+			$html = $render->invoke( $admin, array( 'summary' => 'x', 'findings' => $this->scan() ) );
+
+			$this->assertStringContainsString( '<a href="https://www.example.com/wp-admin/admin.php?page=gf_edit_forms&id=1">Edit form &rarr;</a>', $html );
+			$this->assertStringContainsString( '<a href="https://www.example.com/wp-admin/admin.php?page=clicutcl-settings&tab=forms#forms-field-setup">Connect ClickTrail fields &rarr;</a>', $html );
+		}
+
 		public function test_hints_never_suggest_ct_utm_keys(): void {
 			$this->gravity_forms( array( array( 'id' => 1, 'title' => 'G', 'fields' => array() ) ) );
 			$this->wpforms( array( $this->wpf_form( 2, array() ) ) );

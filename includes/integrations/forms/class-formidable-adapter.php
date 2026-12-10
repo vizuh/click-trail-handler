@@ -96,6 +96,17 @@ class Formidable_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * Attribution keys a Formidable field is marked with (the rule above, for field setup).
+	 *
+	 * @param object|array $field Formidable field (`type`, `field_key`, `name`).
+	 * @return string[] Unprefixed attribution keys.
+	 */
+	public function marked_keys( $field ): array {
+		$key = $this->field_key_for( $field );
+		return null === $key ? array() : array( $key );
+	}
+
+	/**
 	 * Fields of a form.
 	 *
 	 * @param int $form_id Form ID.

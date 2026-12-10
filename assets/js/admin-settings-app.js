@@ -291,7 +291,7 @@
         var tabState = useState(String(config.activeTab || 'capture'));
         var activeTab = tabState[0];
         var setActiveTab = tabState[1];
-        var pendingSectionState = useState('');
+        var pendingSectionState = useState(String(window.location.hash || '').replace(/^#/, ''));
         var pendingSection = pendingSectionState[0];
         var setPendingSection = pendingSectionState[1];
 
@@ -302,6 +302,22 @@
         var sgtmPreviewLoadingState = useState(false);
         var sgtmPreviewLoading = sgtmPreviewLoadingState[0];
         var setSgtmPreviewLoading = sgtmPreviewLoadingState[1];
+
+        var formConnectionsState = useState(null);
+        var formConnections = formConnectionsState[0];
+        var setFormConnections = formConnectionsState[1];
+
+        var formConnectionsLoadingState = useState(false);
+        var formConnectionsLoading = formConnectionsLoadingState[0];
+        var setFormConnectionsLoading = formConnectionsLoadingState[1];
+
+        var connectingState = useState('');
+        var connecting = connectingState[0];
+        var setConnecting = connectingState[1];
+
+        var connectResultsState = useState({});
+        var connectResults = connectResultsState[0];
+        var setConnectResults = connectResultsState[1];
 
         var tabs = config.tabs || {};
         var tabOrder = ['capture', 'forms', 'events', 'delivery'];
@@ -499,6 +515,127 @@
                 .finally(function () {
                     setSgtmPreviewLoading(false);
                 });
+        }
+
+        function loadFormConnections() {
+            setFormConnectionsLoading(true);
+            return postAjax('clicutcl_list_form_connections', {})
+                .then(function (json) {
+                    if (!json || !json.success) {
+                        throw new Error('list_failed');
+                    }
+                    setFormConnections(json.data || { groups: [] });
+                })
+                .catch(function () {
+                    setFormConnections({ groups: [], error: true });
+                })
+                .finally(function () {
+                    setFormConnectionsLoading(false);
+                });
+        }
+
+        useEffect(function () {
+            if (activeTab === 'forms' && formConnections === null && !formConnectionsLoading) {
+                loadFormConnections();
+            }
+        }, [activeTab]);
+
+        // Connect one form: the server re-reads it and adds only the standard ct_* fields it lacks.
+        function connectForm(builder, formId) {
+            var rowKey = builder + ':' + formId;
+            setConnecting(rowKey);
+            postAjax('clicutcl_connect_form_fields', { builder: builder, form_id: String(formId) })
+                .then(function (json) {
+                    var data = (json && json.data) || {};
+                    setConnectResults(function (prev) {
+                        var next = Object.assign({}, prev);
+                        next[rowKey] = {
+                            ok: !!(json && json.success),
+                            message: String(data.message || __('Connect failed.', 'click-trail-handler')),
+                            notes: Array.isArray(data.notes) ? data.notes : []
+                        };
+                        return next;
+                    });
+                    return loadFormConnections();
+                })
+                .catch(function () {
+                    setConnectResults(function (prev) {
+                        var next = Object.assign({}, prev);
+                        next[rowKey] = { ok: false, message: __('Connect failed.', 'click-trail-handler'), notes: [] };
+                        return next;
+                    });
+                })
+                .finally(function () {
+                    setConnecting('');
+                });
+        }
+
+        function renderFormFieldSetup() {
+            var groups = formConnections && Array.isArray(formConnections.groups) ? formConnections.groups : [];
+            var standard = formConnections && Array.isArray(formConnections.standard) ? formConnections.standard : [];
+            var stateLabels = {
+                connected: __('Connected', 'click-trail-handler'),
+                partial: __('Partly connected', 'click-trail-handler'),
+                none: __('Not connected', 'click-trail-handler')
+            };
+            var children = [];
+
+            if (formConnectionsLoading && formConnections === null) {
+                return [el(Spinner, { key: 'spinner' })];
+            }
+            if (formConnections && formConnections.error) {
+                return [el(InlineNotice, { key: 'error', warning: true, text: __('The form list could not be loaded.', 'click-trail-handler') })];
+            }
+            if (!groups.length) {
+                return [el(InlineNotice, { key: 'empty', text: __('No Gravity Forms, WPForms, Formidable Forms or Forminator forms found.', 'click-trail-handler') })];
+            }
+
+            if (standard.length) {
+                children.push(el('p', { key: 'standard', className: 'description' },
+                    __('Connect adds the missing hidden fields of this set to one form: ', 'click-trail-handler') + standard.join(', ') + '. ' +
+                    __('Fields you added by hand are kept. The fields render empty and are filled when the form is submitted.', 'click-trail-handler')));
+            }
+
+            groups.forEach(function (group) {
+                var forms = Array.isArray(group.forms) ? group.forms : [];
+                children.push(el('h4', { key: 'h-' + group.builder }, String(group.label || group.builder)));
+                if (group.note) {
+                    children.push(el(InlineNotice, { key: 'note-' + group.builder, text: String(group.note) }));
+                }
+                if (!forms.length) {
+                    children.push(el('p', { key: 'none-' + group.builder, className: 'description' }, __('No published forms.', 'click-trail-handler')));
+                    return;
+                }
+                children.push(el('ul', { key: 'list-' + group.builder, className: 'clicktrail-plain-list' }, forms.map(function (form) {
+                    var rowKey = group.builder + ':' + form.id;
+                    var result = connectResults[rowKey];
+                    var missing = Array.isArray(form.missing) ? form.missing : [];
+                    return el('li', { key: rowKey, className: 'clicktrail-setting-block' }, [
+                        el('strong', { key: 'title' }, String(form.title || ('#' + form.id))),
+                        el('span', { key: 'state' }, ' ' + (stateLabels[form.state] || '') + (form.state === 'partial' && missing.length ? ' (' + __('missing', 'click-trail-handler') + ': ' + missing.join(', ') + ')' : '') + ' '),
+                        group.can_connect && form.state !== 'connected'
+                            ? el(Button, {
+                                key: 'connect',
+                                variant: 'secondary',
+                                isBusy: connecting === rowKey,
+                                disabled: !!connecting,
+                                onClick: function () {
+                                    connectForm(group.builder, form.id);
+                                }
+                            }, __('Connect', 'click-trail-handler'))
+                            : null,
+                        result
+                            ? el(InlineNotice, {
+                                key: 'result',
+                                warning: !result.ok,
+                                text: [result.message].concat(result.notes).join(' ')
+                            })
+                            : null
+                    ]);
+                })));
+            });
+
+            return children;
         }
 
         function computeStatusItems() {
@@ -728,6 +865,13 @@
                         disabled: !formFallbackEnabled
                     })
                 ]),
+                el(AppCard, {
+                    key: 'forms-field-setup',
+                    sectionId: 'forms-field-setup',
+                    icon: 'dashicons-forms',
+                    title: __('Form field setup', 'click-trail-handler'),
+                    description: __('Gravity Forms, WPForms, Formidable Forms and Forminator need ct_* fields in each form. Connect adds them to one form at a time.', 'click-trail-handler')
+                }, renderFormFieldSetup()),
                 el(AppCard, {
                     key: 'forms-whatsapp',
                     sectionId: 'forms-whatsapp',

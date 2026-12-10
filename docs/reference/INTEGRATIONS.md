@@ -240,6 +240,7 @@ What ClickTrail does:
 - persist Fluent Forms attribution in `fluentform_submission_meta`, linked through Fluent Forms' `response_id` column
 - populate matching hidden fields already present in Gravity Forms, WPForms, Everest Forms, Formidable Forms, Forminator, Elementor Forms (Pro) and MetForm
 - recommend that Gravity Forms, WPForms, Everest Forms, Formidable Forms, Forminator, Elementor Forms and MetForm users add the hidden fields they want stored or exported
+- add those fields on request, one form at a time, for Gravity Forms, WPForms Pro, Formidable Forms and Forminator (Settings > Forms > Form field setup, `CLICUTCL\Admin\Form_Field_Connector`, #247; see "One-click field setup" below)
 - keep attribution attached to submissions
 - dispatch form-related events when applicable
 - every adapter logs through `Abstract_Form_Adapter::log_submission()`, which writes one `form_submission` row and dispatches one event per `(provider, form_id, entry_id)`; a repeat, including a truly simultaneous one (atomic claim, #189), returns the first `event_id`; a failed log or dispatch leaves no marker, so a retry proceeds (#140). Fluent Forms' per-process static guard is replaced by this shared path, and its submission meta is written once per entry. Contact Form 7 and Elementor Forms (Pro) have no entry ID at hook time, so they dedupe best-effort on the posted `ct_*` values plus a 10 s time bucket (a repeat within 10 to 20 s is caught, including a simultaneous one across a bucket boundary; best-effort only) (see [EVENT-PIPELINE.md](../architecture/EVENT-PIPELINE.md#4-form-submission-flow)). Browser side, a repeated CF7 `wpcf7mailsent` for the same form and `unitTag` inside 10 s is one `lead`. Source-present / runtime-unverified
@@ -263,6 +264,20 @@ Where teams see value:
 - campaign context becomes visible in form entries or submission records
 - cached or dynamic form rendering stops breaking attribution as easily
 - the same attribution context can feed browser events and optional delivery flows
+
+### One-click field setup (#247)
+
+Settings > Forms > Form field setup adds the standard `ct_*` set (`ct_ft_source`, `ct_ft_medium`, `ct_ft_campaign`, `ct_ft_channel`, the `ct_lt_*` twins, `ct_gclid`, `ct_fbclid`, `ct_msclkid`) to one form the operator picks, through the builder's own API (`CLICUTCL\Admin\Form_Field_Connector`, AJAX `clicutcl_connect_form_fields`, `manage_options` plus nonce). It re-reads the form right before writing and adds only the keys the form lacks by the adapter's own marker rule (`marked_keys()` on `Gravity_Forms_Adapter`, `WPForms_Adapter`, `Formidable_Adapter`, `Forminator_Adapter`; the Conflict Scan calls the same adapters through `is_marked_field()`). New fields carry no value, so the page HTML holds empty `ct_*` inputs and the adapters' existing submit path fills them; Connect never enables `clicutcl_render_server_attribution_values`. Nothing about the connection is stored. No other form is touched.
+
+| Builder | API used | Inserted field | Verified against |
+|---|---|---|---|
+| Gravity Forms | `GFAPI::get_form()`, `GF_Fields::create()`, `GFAPI::update_form()` | `hidden`, `allowsPrepopulate` on, `inputName` and label `ct_<key>`, empty `defaultValue`, ID = highest field ID + 1 | **Source-unverified**: Gravity Forms is licensed and was not read; these are its public API. If the form's Attribution Tracking switch is off, Connect says so. |
+| WPForms Pro | `wpforms()->form->get( $id, [ 'content_only' => true ] )`, `->update( $id, $data )` (checks `edit_form_single` itself) | `hidden`, label and CSS class `ct_<key>`, empty `default_value`, IDs above every existing ID and the stored `field_id` counter (the rule of `next_field_id()`, without its extra write per field) | WPForms Lite 2.0.5.3 source (`includes/class-form.php`); WPForms Pro was not read |
+| WPForms Lite | none | nothing: the Hidden field is a Pro field that Lite never renders (`ProField::filter_frontend_field_data()`); Connect shows the manual steps (Single Line Text with the `ct_<key>` CSS class, hidden by CSS) | WPForms Lite 2.0.5.3 |
+| Formidable Forms | `FrmFieldsHelper::setup_new_vars( 'hidden', $form_id )`, `FrmField::create()` | `hidden`, Field Key and name `ct_<key>` (Formidable appends a number when the key is used by another form, e.g. `ct_gclid2`, which the adapter accepts), empty default | Formidable 7.1.1. `create()` returning `false` (placement refused) stops Connect and the result lists the keys not added |
+| Forminator | `Forminator_API::get_form()`, `add_form_field( $form_id, 'hidden', $data, $wrapper )`, `get_form_field()` | `hidden`, label and custom CSS class `ct_<key>`, Default value "Custom value" left empty (not Forminator's default `user_ip`), all in one new row | Forminator 1.58.6. `add_form_field()` names the field `hidden-<count + 1>`; when that ID already exists (a lower-numbered Hidden field was deleted) Connect stops before adding it |
+
+The result tells the operator to reload a form editor open in another tab, since a save from that stale editor can drop the new fields. Unit coverage with stubbed builder APIs: `tests/unit/FormFieldConnectorTest.php`. No live builder run yet (runtime-unverified for all four).
 
 ### Cache and visitor boundary
 
