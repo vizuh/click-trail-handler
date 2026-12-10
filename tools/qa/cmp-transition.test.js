@@ -235,6 +235,13 @@ function wpConsentPage() {
     page.jar.wp_consent_statistics = value;
     page.document.dispatchEvent(new page.window.CustomEvent('wp_listen_for_consent_change', { detail: { marketing: value } }));
   };
+  // wp_set_service_consent(): writes `<prefix>_consented_services` (unencoded JSON), then fires the service event (#245, spec 030).
+  page.wpSetServiceConsent = (service, value) => {
+    const current = page.jar.wp_consent_consented_services ? JSON.parse(page.jar.wp_consent_consented_services) : {};
+    current[service] = value;
+    page.jar.wp_consent_consented_services = JSON.stringify(current);
+    page.document.dispatchEvent(new page.window.CustomEvent('wp_consent_api_status_change_service', { detail: { service, value } }));
+  };
   return page;
 }
 
@@ -269,6 +276,19 @@ const tests = {
     assert.ok(page.data().includes('G1'), 'gclid must be stored after allow');
     page.wpSetConsent('deny');
     assert.deepStrictEqual(page.present().filter((key) => !CONSENT_KEYS.includes(key) && !isWpConsentCookie(key)), []);
+  },
+
+  'WP Consent API service: grant stores the gclid with no category cookie, service withdrawal clears it over an allowed category'() {
+    const page = wpConsentPage();
+    page.wpSetServiceConsent('Google Maps', true);
+    assert.deepStrictEqual(page.present().filter((key) => !isWpConsentCookie(key)), [], 'another service is not a ClickTrail decision');
+    page.wpSetServiceConsent('ClickTrail', true);
+    assert.ok(page.data().includes('G1'), 'gclid must be stored after a ClickTrail service grant');
+    assert.ok(page.present().includes('cookie:attribution'));
+    page.wpSetConsent('allow');
+    page.wpSetServiceConsent('ClickTrail', false);
+    assert.deepStrictEqual(page.present().filter((key) => !CONSENT_KEYS.includes(key) && !isWpConsentCookie(key)), [], 'service denial wins over the allowed category');
+    assert.ok(!page.data().includes('G1'));
   },
 
   'pending decision writes nothing'() {

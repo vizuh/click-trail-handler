@@ -127,6 +127,7 @@ when they write a key that is missing from this table. The built-in banner's `ct
 | `ct_consent` | cookie | `clicutcl-consent.js` | Built-in banner decision (plugin source only) | 365 days | decision only | Necessary | per `cookie_scope` (host-only or `domain=<cookieDomain>`) |
 | `ct_cookie_reissue` | local | `clicutcl-attribution.js` | Marker that the script wrote the attribution cookie and the server has not yet re-issued it (`{w, t, x?}`: write time, last attempt time, mirror expiry of a restored cookie; no attribution data). Written only with the re-issue setting on and marketing consent live; removed when the server answers, on consent withdrawal and with the cookie | until the server answers or consent is withdrawn | no | Marketing | origin (browser storage) |
 | `ct_cookie_scope` | local | `clicutcl-attribution.js`, `clicutcl-consent-bridge.js`, `clicutcl-consent.js` | Last cookie domain the plugin applied (empty means host-only), so a scope change can expire the previous cookies. Written only next to a domain-scoped cookie or a migration. | until changed | no (written with the first domain-scoped cookie) | Necessary | origin (browser storage) |
+| `ct_scope_probe` | cookie | `clicutcl-attribution.js`, `clicutcl-consent-bridge.js`, `clicutcl-consent.js` | Test cookie (value `1`) written with the intended `domain` and removed in the same synchronous call, to learn whether the browser accepts that domain (see below) | removed in the same call | no | Necessary | the `domain` being tested |
 <!-- storage-inventory:end -->
 
 Server re-issue (#141): Safari ITP caps cookies created with `document.cookie` (24 hours after a link-decorated landing, deletion after 7 days without interaction; quotes in `specs/009-itp-cookie-reissue/research.md`). With `attribution_cookie_reissue` on, the browser asks the server once after it writes the attribution cookie and the response sets the same cookie as an HTTP-set cookie with the configured retention. It is a REST `POST`, never a page response (a page that sets a cookie is not cached by CDNs), only when marketing consent is granted in the request's own consent cookie, with the same value and no added field. Retention is `cookie_days` from each re-issue, and a re-issue only follows a script write of the cookie, so it does not extend retention beyond what the script itself would have given. Consent withdrawal expires the cookie from the script as before (the cookie is deliberately not `HttpOnly`). Site owners should list this behaviour with the `attribution` cookie in their cookie policy: it is the same cookie, now set by the server as well as the script.
@@ -145,7 +146,12 @@ CMP notes:
   marketing consent, and only after the visitor has answered the banner.
 - **WP Consent API**: the banner plugin that writes the API decides the categories; ClickTrail reads `marketing` and
   `statistics`. A site with the API but no banner writing it never resolves consent through it (ClickTrail falls back
-  to its timeout setting).
+  to its timeout setting). With the API active, ClickTrail registers the keys above that its current settings can
+  write through `wp_add_cookie_info()` under the service `ClickTrail` (Marketing → `marketing`, Statistics →
+  `statistics`, Necessary → `functional`), so a banner that lists the API's cookies shows them. An explicit
+  `ClickTrail` service decision (`<prefix>_consented_services`) sets both marketing and analytics and wins over the
+  categories; without one the categories apply. `WpConsentApiCookiesTest` fails when this table and the registered
+  list disagree on a key or its category, so a new key must be added in both places.
 
 ## Geo Consent Resolution
 

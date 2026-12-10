@@ -555,16 +555,30 @@ CookieYes and WP Consent API (#245):
 - **WP Consent API** (wp-consent-api 2.x, read 2.1.0): the bridge reads the `<cookie_prefix>_marketing` and
   `<cookie_prefix>_statistics` cookies (prefix from `consent_api.cookie_prefix`, default `wp_consent`) on load and on
   `wp_listen_for_consent_change`. Only `allow` or `deny` counts as a decision. `wp_has_consent()` is not used, because
-  it returns true when no consent type is set or in opt-out mode before any choice. Service-level consent
-  (`wp_has_service_consent`, `wp_consent_api_status_change_service`) is not read: ClickTrail does not register itself
-  as a service through `wp_add_cookie_info()`. The `wp_consent_api_registered_{plugin}` compatibility filter is a
-  registration only, not a consent source.
+  it returns true when no consent type is set or in opt-out mode before any choice. The
+  `wp_consent_api_registered_{plugin}` compatibility filter is a registration only, not a consent source.
+- **WP Consent API service consent** (spec 030): when `wp_add_cookie_info()` exists, `Consent_Mode::register()` (on
+  `init`) registers each storage-inventory key the current settings can write under one service, `ClickTrail`
+  (`Wp_Consent_Api_Cookies`; category Marketing → `marketing`, Statistics → `statistics`, Necessary → `functional`;
+  `HTTP` for keys with a cookie, else `LOCALSTORAGE`; the banner cookie under its configured name and only when the
+  built-in banner can load, `auto` or `plugin`; `ct_wa_ref` and `ct_cookie_reissue` only with their settings on). The
+  API then lists `{ name: 'ClickTrail', category: 'marketing' }` in `consent_api.services`. The bridge reads the
+  explicit service value from `<cookie_prefix>_consented_services` (JSON `{ service: bool }`, URL-encoded when PHP set
+  it) on load, on `wp_listen_for_consent_change` and on `wp_consent_api_status_change_service` for `ClickTrail`
+  (`detail.value`). An explicit value sets both marketing and analytics and wins over the category cookies in both
+  directions, as `wp_has_service_consent()` does; without one, the category read above applies unchanged. A non-boolean
+  value or malformed JSON is no decision. `wp_has_service_consent()` itself is not called, because without an explicit
+  value it falls back to `wp_has_consent()`. Server-side consent is unchanged: PHP keeps reading `ct_consent_state`.
+  Whether a shipped banner plugin calls `wp_set_service_consent()` is unverified; without one, only the category read
+  applies.
 - In `auto` mode, after Cookiebot, OneTrust and Complianz, the bridge listens to CookieYes, and to WP Consent API when
   CookieYes is not on the page yet (CookieYes also writes WP Consent API, which would repeat the same decision).
   Setup detection lists WP Consent API last, so a specific CMP wins the suggestion.
 - Choosing `plugin` still uses only the native banner and never follows a detected CookieYes install.
-- Evidence: Node contract tests in `tools/qa/consent-bridge.test.js` against the two vendors' documented globals and
-  events, read from their WordPress.org source. Not run against a real CookieYes or WP Consent API install.
+- Evidence: Node contract tests in `tools/qa/consent-bridge.test.js` and `tools/qa/cmp-transition.test.js` against the
+  two vendors' documented globals and events, read from their WordPress.org source; PHPUnit
+  `WpConsentApiCookiesTest` (registration against the storage inventory). Not run against a real CookieYes or WP
+  Consent API install.
 
 Implementation note:
 

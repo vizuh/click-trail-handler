@@ -66,6 +66,7 @@ namespace {
 			require_once dirname( __DIR__ ) . '/helpers/gtm-settings-stub.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/Core/class-context.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/Modules/consent-mode/class-consent-mode.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/Modules/consent-mode/class-wp-consent-api-cookies.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/Modules/GTM/class-web-tag.php';
 
 			$GLOBALS['clicktrail_test_head_hooks']           = array();

@@ -510,15 +510,48 @@
     // cookies set to `allow` or `deny`; wp_set_consent() writes the cookie, then fires
     // wp_listen_for_consent_change. wp_has_consent() is not used: it returns true when no
     // consent type is set or in opt-out mode before any choice, which is not a decision.
-    // Service-level consent (wp_has_service_consent) needs ClickTrail registered as a service
-    // through wp_add_cookie_info(), which it is not, so only categories are read.
+    // ClickTrail registers its storage as the `ClickTrail` service (Wp_Consent_Api_Cookies::SERVICE).
+    // An explicit service decision in `<prefix>_consented_services` ({"ClickTrail": true|false},
+    // written by wp_set_service_consent(), which then fires wp_consent_api_status_change_service)
+    // sets both signals and wins over the categories in both directions, as the API's own
+    // wp_has_service_consent() does. That function is not called because without an explicit value
+    // it falls back to wp_has_consent(); the category cookies are read directly instead.
+    var WP_CONSENT_SERVICE = 'ClickTrail';
+
     function tryWpConsentApi() {
         function prefix() {
             var api = window.consent_api;
             return String((api && api.cookie_prefix) || 'wp_consent');
         }
 
+        // Explicit service value, or null. PHP's setcookie() URL-encodes the JSON and readCookie()
+        // decodes it, so PHP- and JS-set cookies parse alike; malformed JSON is no decision.
+        function serviceDecision() {
+            var raw = readCookie(prefix() + '_consented_services');
+            if (!raw) return null;
+            try {
+                var services = JSON.parse(raw);
+                if (services && typeof services === 'object' && Object.prototype.hasOwnProperty.call(services, WP_CONSENT_SERVICE)) {
+                    var value = services[WP_CONSENT_SERVICE];
+                    return typeof value === 'boolean' ? value : null;
+                }
+            } catch (e) {
+                // no-op
+            }
+            return null;
+        }
+
+        function resolveService(granted) {
+            resolve({ analytics: granted, marketing: granted }, 'wp-consent-api', true);
+        }
+
         function readState() {
+            var service = serviceDecision();
+            if (service !== null) {
+                resolveService(service);
+                return;
+            }
+
             var marketing = readCookie(prefix() + '_marketing');
             if (marketing !== 'allow' && marketing !== 'deny') return;
             resolve({
@@ -527,7 +560,18 @@
             }, 'wp-consent-api', true);
         }
 
+        function onServiceChange(event) {
+            var detail = event && event.detail;
+            if (!detail || detail.service !== WP_CONSENT_SERVICE) return;
+            if (typeof detail.value === 'boolean') {
+                resolveService(detail.value);
+                return;
+            }
+            readState();
+        }
+
         document.addEventListener('wp_listen_for_consent_change', readState);
+        document.addEventListener('wp_consent_api_status_change_service', onServiceChange);
         readState();
 
         return typeof window.wp_has_consent === 'function' || typeof window.consent_api !== 'undefined';
