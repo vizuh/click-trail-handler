@@ -88,6 +88,7 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-eventv2.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-event-translator-v1-to-v2.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-claim-lock.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-bot-request.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-woocommerce.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
 
@@ -683,6 +684,104 @@ namespace {
 
 			$release->invoke( new WooCommerce(), self::ORDER_ID, 'successor-token' );
 			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_cache']['clicutcl'] );
+		}
+
+		/**
+		 * Run one thank-you load with the given request user agent and return its output.
+		 *
+		 * @param string|null $user_agent Request user agent; null leaves it unset.
+		 * @return string
+		 */
+		private function thank_you_load_as( ?string $user_agent ): string {
+			if ( null === $user_agent ) {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			} else {
+				$_SERVER['HTTP_USER_AGENT'] = $user_agent;
+			}
+
+			ob_start();
+			try {
+				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
+				return (string) ob_get_contents();
+			} finally {
+				ob_end_clean();
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+		}
+
+		/**
+		 * @return array<string,array{string,string}>
+		 */
+		public static function botUserAgentProvider(): array {
+			require_once dirname( __DIR__ ) . '/helpers/thank-you-user-agents.php';
+			return ClickTrail_Test_User_Agents::bots();
+		}
+
+		/**
+		 * @return array<string,array{string}>
+		 */
+		public static function buyerUserAgentProvider(): array {
+			require_once dirname( __DIR__ ) . '/helpers/thank-you-user-agents.php';
+			return ClickTrail_Test_User_Agents::buyers();
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_bot_request_emits_nothing_and_leaves_the_marker_unset( string $token, string $user_agent ): void {
+			$before = $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ];
+
+			$this->assertSame( '', $this->thank_you_load_as( $user_agent ), $token . ': no dataLayer script.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No server dispatch.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'No option lock taken.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_cache'], 'No cache lock taken.' );
+			$this->assertSame( 0, $GLOBALS['clicktrail_test_woo_saves'], 'Order not saved.' );
+			$this->assertSame( $before, $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ], 'Marker and meta unchanged.' );
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_buyer_load_after_a_bot_load_pushes_exactly_once( string $token, string $user_agent ): void {
+			$this->thank_you_load_as( $user_agent );
+			$output = $this->thank_you_load_as( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' );
+			$output .= $this->thank_you_load_as( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' );
+
+			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ), $token . ': the buyer still gets exactly one push.' );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Exactly one server dispatch.' );
+			$this->assertSame( 'yes', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] );
+		}
+
+		/**
+		 * @dataProvider buyerUserAgentProvider
+		 */
+		public function test_buyer_and_in_app_browsers_push_as_before( string $user_agent ): void {
+			$output = $this->thank_you_load_as( $user_agent );
+
+			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] );
+		}
+
+		public function test_missing_user_agent_is_treated_as_a_buyer(): void {
+			$output = $this->thank_you_load_as( null );
+
+			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		public function test_bot_gate_follows_the_filtered_token_list(): void {
+			$GLOBALS['clicktrail_test_filters']['clicutcl_thank_you_bot_user_agents'] = static function ( $tokens ) {
+				$tokens   = array_values( array_diff( $tokens, array( 'twitterbot' ) ) );
+				$tokens[] = 'readaloud-agent';
+				return $tokens;
+			};
+
+			$this->assertSame( '', $this->thank_you_load_as( 'Mozilla/5.0 ReadAloud-Agent/3' ), 'An added token gates.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+
+			$output = $this->thank_you_load_as( 'Twitterbot/1.0' );
+			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ), 'A removed token no longer gates.' );
 		}
 
 		public function test_acquire_returns_a_request_unique_value(): void {

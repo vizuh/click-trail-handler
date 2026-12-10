@@ -13,6 +13,7 @@ use CLICUTCL\Privacy\Edd_Order_Privacy;
 use CLICUTCL\Privacy\Woo_Order_Privacy;
 use CLICUTCL\Server_Side\Consent;
 use CLICUTCL\Server_Side\Dispatcher;
+use CLICUTCL\Tracking\Bot_Request;
 use CLICUTCL\Tracking\Claim_Lock;
 use CLICUTCL\Tracking\Identity_Resolver;
 
@@ -137,6 +138,15 @@ class Edd {
 		}
 
 		$order_id = absint( $order->id );
+
+		// A crawler, link-preview fetcher or read-aloud agent opening the receipt is not the buyer:
+		// emit nothing and leave the marker untouched so the buyer's own load still counts.
+		$bot_token = Bot_Request::matched_token();
+		if ( '' !== $bot_token ) {
+			Bot_Request::log_gated( 'edd_receipt', $order_id, $bot_token );
+			return;
+		}
+
 		if ( $this->is_purchase_sent( $order_id ) ) {
 			return;
 		}

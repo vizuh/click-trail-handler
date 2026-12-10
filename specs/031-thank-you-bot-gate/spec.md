@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started. Depends on [spec 014](https://github.com/vizuh/click-trail-handler/pull/216) (conversion semantics, open PR #216, branch `docs/spec-014-conversion-semantics`), which restructures `push_purchase_event()`; this gate is added to that restructured function and must land after it or be rebased onto it. ClickTrail claims are source-read from `main` @ `86b900e`; nothing was run.
+**Status**: Implemented in the PR from branch `ccr-91ff6eaf-3k60n9-thank-you-bot-gate` (P1 and P2, EDD included per the FR-005 default) on the current, not yet restructured `push_purchase_event()`: the gate sits after the consent checks and before the marker read, so it carries over unchanged when spec 014 lands. PHPUnit-covered only; unverified: a real order-received page fetched by a crawler and then a browser (SC-003), spec 014 `paid` mode (not on `main` yet), and the read-aloud agent token (GTM4WP #491 could not be read, so no read-aloud token is in the default list).
 
 **Input**: GitHub issue [#257](https://github.com/vizuh/click-trail-handler/issues/257) and its scoping comment, the bot part only. The order-status rules (Failed, Cancelled, Pending, On hold) are owned by spec 014 (FR-007, FR-011: in `paid` mode a `purchase` only for a status in `paid_statuses()`) and are not repeated here.
 
