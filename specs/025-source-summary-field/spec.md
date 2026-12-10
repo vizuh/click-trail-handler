@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started
+**Status**: Implemented in the PR for branch `ccr-91ff6eaf-3k60n9-source-summary-field` (closes #259); defaults used: last touch (FR-004), no new labels (FR-006). Unverified: no E2E run shows the summary in a stored entry or an email (SC-004); Gravity Forms and Elementor Pro are licensed and not run; JS/PHP parity for paid mediums without a click ID depends on #266.
 
 **Input**: GitHub issue [#259](https://github.com/vizuh/click-trail-handler/issues/259). Depends on resolver parity: open PR [#266](https://github.com/vizuh/click-trail-handler/pull/266) (branch `Atroci/ct-r3-1-gf-paid-medium`, spec `022-gf-paid-medium-channel`) adds the paid-medium step to the PHP resolver. This spec does not re-specify classification rules. Related to #247 (field setup), separate change.
 

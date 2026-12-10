@@ -115,6 +115,9 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 			return array();
 		}
 
+		// `ct_channel` / `ct_source_summary` are per-submit form values, not attribution (#259).
+		$attribution = is_array( $attribution ) ? $this->without_derived_keys( $attribution ) : $attribution;
+
 		if ( empty( $attribution ) ) {
 			return array(); // Don't log empty attribution events? Maybe log them anyway but data is empty.
 		}
@@ -300,7 +303,8 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 	 * @return array<string, string> Unprefixed key to value.
 	 */
 	protected function entry_meta_to_write( $logged, array $attribution, callable $has_meta ) {
-		$ids = $this->entry_id_meta( $logged );
+		$ids         = $this->entry_id_meta( $logged );
+		$attribution = $this->without_derived_keys( $attribution );
 
 		if ( empty( $logged['duplicate'] ) ) {
 			return array_merge( $attribution, $ids );
@@ -544,7 +548,8 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 	 *
 	 * @param string $field_name Provider field name, e.g. `ct_gclid`.
 	 * @param array  $payload    Attribution payload from the cookie sent with the submit.
-	 * @return string|null Cookie value, or null when the field is not a ct_* field or the cookie lacks the key.
+	 * @return string|null Cookie value, or null when the field is not a ct_* field, is a derived
+	 *                     field (`ct_channel`, `ct_source_summary`: submit time only), or the cookie lacks the key.
 	 */
 	protected function cookie_value_for( $field_name, $payload ) {
 		$field_name = (string) $field_name;
@@ -552,7 +557,7 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 			return null;
 		}
 		$key = substr( $field_name, strlen( $this->field_prefix ) );
-		if ( ! isset( $payload[ $key ] ) || '' === (string) $payload[ $key ] ) {
+		if ( $this->is_derived_key( $key ) || ! isset( $payload[ $key ] ) || '' === (string) $payload[ $key ] ) {
 			return null;
 		}
 		return (string) $payload[ $key ];
@@ -581,12 +586,14 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 	 * Attribution values to write into rendered form HTML.
 	 *
 	 * @return array Cookie payload when the filter opts in and population is allowed, otherwise every mapped key empty.
+	 *               Never carries the derived `channel` / `source_summary` keys.
 	 */
 	protected function get_render_payload() {
 		if ( $this->render_server_values_enabled() && $this->should_populate() ) {
 			$payload = $this->get_attribution_payload();
 			if ( is_array( $payload ) ) {
-				return array_merge( array_fill_keys( Attribution_Provider::get_field_mapping(), '' ), $payload );
+				// Derived keys exist only at submit time (#259): never rendered.
+				return array_merge( array_fill_keys( Attribution_Provider::get_field_mapping(), '' ), $this->without_derived_keys( $payload ) );
 			}
 		}
 		return array_fill_keys( Attribution_Provider::get_field_mapping(), '' );
@@ -605,8 +612,9 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 	/**
 	 * Attribution key for a posted field name, or null when it is not ClickTrail's.
 	 *
-	 * Only `ct_<key>` names whose key is in `Attribution_Provider::get_field_mapping()` belong to
-	 * ClickTrail; a visitor-typed field such as `ct_company` must never be rewritten or blanked.
+	 * Only `ct_<key>` names whose key is in `Attribution_Provider::get_field_mapping()`, or one of the
+	 * submit-time derived keys (`ct_channel`, `ct_source_summary`), belong to ClickTrail; a
+	 * visitor-typed field such as `ct_company` must never be rewritten or blanked.
 	 *
 	 * @param mixed $name Posted field name.
 	 * @return string|null
@@ -617,7 +625,120 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 			return null;
 		}
 		$key = substr( $name, strlen( $this->field_prefix ) );
-		return in_array( $key, Attribution_Provider::get_field_mapping(), true ) ? $key : null;
+		return in_array( $key, Attribution_Provider::get_field_mapping(), true ) || $this->is_derived_key( $key ) ? $key : null;
+	}
+
+	/**
+	 * Whether an unprefixed key is one of the submit-time derived keys (#259).
+	 *
+	 * @param mixed $key Unprefixed key.
+	 * @return bool
+	 */
+	protected function is_derived_key( $key ) {
+		return in_array( (string) $key, Attribution_Provider::get_derived_form_keys(), true );
+	}
+
+	/**
+	 * Drop the derived keys from an attribution set, so the events row, dispatch and entry meta
+	 * carry the cookie attribution only.
+	 *
+	 * @param array $attribution Unprefixed attribution pairs.
+	 * @return array
+	 */
+	protected function without_derived_keys( array $attribution ) {
+		return array_diff_key( $attribution, array_flip( Attribution_Provider::get_derived_form_keys() ) );
+	}
+
+	/**
+	 * Submit-time `channel` and `source_summary` values from the consented cookie payload (#259).
+	 *
+	 * `channel` is the last-touch label: `lt_channel` from the cookie, else `Gf_Channel_Resolver` on the
+	 * last-touch keys with `lt_referrer`, else `Unknown`. `source_summary` is
+	 * `<channel> / <lt_campaign or (not set)> / <lt_landing_page path or (not set)>`, capped at 255 bytes.
+	 *
+	 * @param array $payload Attribution cookie payload (non-empty).
+	 * @return array{channel:string,source_summary:string}
+	 */
+	protected function derived_values( array $payload ) {
+		$channel  = sanitize_text_field( $this->submission_channel( $payload ) );
+		$channel  = '' === $channel ? 'Unknown' : $channel;
+		$campaign = isset( $payload['lt_campaign'] ) && is_scalar( $payload['lt_campaign'] ) ? sanitize_text_field( (string) $payload['lt_campaign'] ) : '';
+		$landing  = isset( $payload['lt_landing_page'] ) && is_scalar( $payload['lt_landing_page'] ) ? (string) $payload['lt_landing_page'] : '';
+
+		return array(
+			'channel'        => $this->cap_value( $channel ),
+			'source_summary' => $this->cap_value( $channel . ' / ' . ( '' === $campaign ? '(not set)' : $campaign ) . ' / ' . $this->landing_path( $landing ) ),
+		);
+	}
+
+	/**
+	 * Last-touch channel label for the derived `channel` key.
+	 *
+	 * The cookie's `lt_channel` (set by the browser classifier) wins. Without it (cached page, older
+	 * cookie) the server resolver classifies the last touch: `lt_*` keys unprefixed, `lt_source` /
+	 * `lt_medium` as `utm_source` / `utm_medium`, and `lt_referrer`. Adapters may override.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return string Label, '' to fall back to `Unknown`.
+	 */
+	protected function submission_channel( array $payload ) {
+		if ( isset( $payload['lt_channel'] ) && is_scalar( $payload['lt_channel'] ) && '' !== (string) $payload['lt_channel'] ) {
+			return (string) $payload['lt_channel'];
+		}
+
+		$touch = array();
+		foreach ( $payload as $key => $value ) {
+			if ( is_string( $key ) && 0 === strpos( $key, 'lt_' ) ) {
+				$touch[ substr( $key, 3 ) ] = $value;
+			}
+		}
+		if ( isset( $touch['source'] ) ) {
+			$touch['utm_source'] = $touch['source'];
+		}
+		if ( isset( $touch['medium'] ) ) {
+			$touch['utm_medium'] = $touch['medium'];
+		}
+		$referrer = isset( $touch['referrer'] ) && is_scalar( $touch['referrer'] ) ? (string) $touch['referrer'] : '';
+
+		return ( new Gf_Channel_Resolver() )->resolve( $touch, $referrer, $this->current_host() );
+	}
+
+	/**
+	 * Host of the current request, for the resolver's internal-referrer check.
+	 *
+	 * @return string
+	 */
+	protected function current_host() {
+		if ( ! isset( $_SERVER['HTTP_HOST'] ) ) {
+			return '';
+		}
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitised here.
+		return sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_HOST'] ) );
+	}
+
+	/**
+	 * Path of a landing page URL for the source summary: no scheme, host, query or fragment.
+	 *
+	 * @param string $url Landing page URL.
+	 * @return string Path, `/` for a bare host, `(not set)` when empty or unparsable.
+	 */
+	private function landing_path( $url ) {
+		$url = trim( (string) $url );
+		if ( '' === $url ) {
+			return '(not set)';
+		}
+
+		$parts = wp_parse_url( $url );
+		if ( ! is_array( $parts ) ) {
+			return '(not set)';
+		}
+
+		$path = isset( $parts['path'] ) ? sanitize_text_field( (string) $parts['path'] ) : '';
+		if ( ! empty( $parts['host'] ) ) {
+			return '' === $path ? '/' : $path;
+		}
+
+		return 0 === strpos( $path, '/' ) ? $path : '(not set)';
 	}
 
 	/**
@@ -649,13 +770,18 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 	 * keys it lacks are blank. Cookie absent: posted values survive only with the JS fill marker,
 	 * each capped at 255 bytes.
 	 *
+	 * The derived keys `channel` and `source_summary` (#259) are never taken from the post: with a
+	 * readable cookie and consent they are computed from the cookie (`derived_values()`), otherwise
+	 * blank. They are computed only when `$posted` names one, so a form without them pays nothing.
+	 *
 	 * @param array $posted Posted values keyed by mapped attribution key (without the `ct_` prefix).
 	 * @param bool  $marker Whether the form posted `ct_fill_source=js`.
-	 * @return array Value per mapped key; '' for blanked keys.
+	 * @return array Value per mapped and derived key; '' for blanked keys.
 	 */
 	protected function resolve_submitted_attribution( array $posted, $marker ) {
-		$keys = Attribution_Provider::get_field_mapping();
-		$out  = array_fill_keys( $keys, '' );
+		$keys    = Attribution_Provider::get_field_mapping();
+		$derived = Attribution_Provider::get_derived_form_keys();
+		$out     = array_fill_keys( array_merge( $keys, $derived ), '' );
 
 		if ( ! $this->refresh_allowed() ) {
 			return $out;
@@ -667,12 +793,15 @@ abstract class Abstract_Form_Adapter implements Form_Adapter_Interface {
 				$value       = $this->cookie_value_for( $this->get_field_name( $key ), $payload );
 				$out[ $key ] = null === $value ? '' : sanitize_text_field( $value );
 			}
+			if ( ! empty( array_intersect_key( $posted, array_flip( $derived ) ) ) ) {
+				$out = array_merge( $out, $this->derived_values( $payload ) );
+			}
 			return $out;
 		}
 
 		if ( $marker ) {
 			foreach ( $posted as $key => $value ) {
-				if ( ! isset( $out[ $key ] ) ) {
+				if ( ! isset( $out[ $key ] ) || $this->is_derived_key( $key ) ) {
 					continue;
 				}
 				$out[ $key ] = is_scalar( $value ) ? $this->cap_value( sanitize_text_field( (string) $value ) ) : '';

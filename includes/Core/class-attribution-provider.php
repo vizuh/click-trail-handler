@@ -459,6 +459,18 @@ class Attribution_Provider {
 	}
 
 	/**
+	 * Form-only keys derived at submit time from the cookie, never stored in it (#259).
+	 *
+	 * Deliberately not part of `get_field_mapping()`: order meta, privacy erasers and the GTM
+	 * starter kit keep their key set. Form adapters accept `ct_<key>` for these as ClickTrail fields.
+	 *
+	 * @return string[]
+	 */
+	public static function get_derived_form_keys() {
+		return array( 'channel', 'source_summary' );
+	}
+
+	/**
 	 * Get field alias mapping for legacy compatibility.
 	 *
 	 * @return array<string,string>

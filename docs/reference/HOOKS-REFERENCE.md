@@ -807,14 +807,18 @@ Type:
 
 Purpose:
 
-- override the resolved channel label before it is stored as `ct_ft_channel` entry meta
+- override the resolved channel label before it is stored as `ct_ft_channel` / `ct_lt_channel` entry meta, and before it fills a `ct_channel` / `ct_source_summary` dynamic-population input (#259)
 
 Arguments:
 
 - `string $channel` — computed label (e.g. `"Google Ads"`, `"ChatGPT"`, `"Unknown"`)
 - `array $payload` — full attribution payload at submission time
-- `array $entry` — Gravity Forms entry object
+- `array $entry` — Gravity Forms entry object; an empty array for the `ct_channel` / `ct_source_summary` call, which runs at `gform_pre_submission` before the entry exists
 - `array $form` — Gravity Forms form object
+
+Notes:
+
+- an empty return falls back to `Unknown`
 
 ### `clicutcl_gf_merge_tag_value`
 

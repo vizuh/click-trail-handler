@@ -7,8 +7,6 @@
 
 namespace CLICUTCL\Integrations\Forms;
 
-use CLICUTCL\Core\Attribution_Provider;
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -57,7 +55,7 @@ class WPForms_Adapter extends Abstract_Form_Adapter {
 	 *
 	 * A field is a ClickTrail field when its CSS class list carries a `ct_<key>` token
 	 * (recommended: WPForms fields have no name attribute) or its label is exactly `ct_<key>`
-	 * for a key in `Attribution_Provider::get_field_mapping()` (the form the docs and the
+	 * for a key in `Attribution_Provider::get_field_mapping()` or a derived key (the form the docs and the
 	 * Diagnostics scan already accept; `ct_gclid note` is a label, not a marker).
 	 *
 	 * @param array $field Field settings from form data (`label`, `css`).
@@ -78,8 +76,7 @@ class WPForms_Adapter extends Abstract_Form_Adapter {
 		if ( 0 !== strpos( $label, $this->field_prefix ) ) {
 			return '';
 		}
-		$key = substr( $label, strlen( $this->field_prefix ) );
-		return in_array( $key, Attribution_Provider::get_field_mapping(), true ) ? $label : '';
+		return null !== $this->mapped_key( $label ) ? $label : '';
 	}
 
 	/**

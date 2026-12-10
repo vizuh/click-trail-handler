@@ -1,5 +1,5 @@
 {
-  "notes": "Channel-label cases for AI assistants (#246). Read by tools/qa/ai-channel.test.js (runs the real clicutcl-attribution.js and reads lt_channel) and tests/unit/AiChannelParityTest.php (Gf_Channel_Resolver::resolve with params as the payload). Both must return `expected`. Every case carries a touch signal, because the browser stores no channel without one.",
+  "notes": "Channel-label cases for AI assistants (#246), plus click-ID, email, organic and Unknown cases (#259) on which both classifiers already agree; paid-medium-without-click-ID cases wait for #266. Read by tools/qa/ai-channel.test.js (runs the real clicutcl-attribution.js and reads lt_channel) and tests/unit/AiChannelParityTest.php (Gf_Channel_Resolver::resolve with params as the payload). Both must return `expected`. Every case carries a touch signal, because the browser stores no channel without one.",
   "cases": [
     { "id": "chatgpt-utm-host-no-referrer", "params": { "utm_source": "chatgpt.com" }, "referrer": "", "expected": "ChatGPT" },
     { "id": "chatgpt-utm-url-form", "params": { "utm_source": "https://chatgpt.com/" }, "referrer": "", "expected": "ChatGPT" },
@@ -33,6 +33,15 @@
     { "id": "bare-you-is-not-ai", "params": { "utm_source": "you" }, "referrer": "", "expected": "Unknown" },
     { "id": "lookalike-host-is-not-ai", "params": { "utm_source": "notchatgpt.com" }, "referrer": "", "expected": "Unknown" },
     { "id": "suffix-lookalike-is-not-ai", "params": { "utm_source": "chatgpt.com.example.test" }, "referrer": "", "expected": "Unknown" },
-    { "id": "google-referrer-unchanged", "params": {}, "referrer": "https://www.google.com/", "expected": "Google Organic" }
+    { "id": "google-referrer-unchanged", "params": {}, "referrer": "https://www.google.com/", "expected": "Google Organic" },
+    { "id": "gclid-google-ads", "params": { "gclid": "g1", "utm_medium": "cpc" }, "referrer": "", "expected": "Google Ads" },
+    { "id": "msclkid-microsoft-ads", "params": { "msclkid": "m1" }, "referrer": "", "expected": "Microsoft Ads" },
+    { "id": "fbclid-with-cpc-is-facebook-ads", "params": { "fbclid": "f1", "utm_medium": "cpc" }, "referrer": "", "expected": "Facebook Ads" },
+    { "id": "fbclid-without-medium-is-organic", "params": { "fbclid": "f1" }, "referrer": "", "expected": "Facebook Organic" },
+    { "id": "mailchimp-click", "params": { "mc_cid": "c1" }, "referrer": "", "expected": "Mailchimp" },
+    { "id": "hubspot-utm-source", "params": { "utm_source": "hubspot" }, "referrer": "", "expected": "HubSpot" },
+    { "id": "bing-referrer-organic", "params": {}, "referrer": "https://www.bing.com/search", "expected": "Bing Organic" },
+    { "id": "linkedin-referrer-organic", "params": {}, "referrer": "https://www.linkedin.com/feed/", "expected": "LinkedIn Organic" },
+    { "id": "unknown-utm-source-no-medium", "params": { "utm_source": "newsletter" }, "referrer": "", "expected": "Unknown" }
   ]
 }

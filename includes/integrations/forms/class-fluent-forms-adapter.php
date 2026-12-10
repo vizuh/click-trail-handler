@@ -229,7 +229,8 @@ class Fluent_Forms_Adapter extends Abstract_Form_Adapter {
 				$posted[ $key ] = $value;
 			}
 		}
-		$carries_ct_field = ! empty( $posted );
+		// Derived-only forms (`ct_channel` / `ct_source_summary`, #259) keep the full cookie record.
+		$carries_ct_field = ! empty( $this->without_derived_keys( $posted ) );
 		$attribution      = array();
 
 		if ( $carries_ct_field ) {
