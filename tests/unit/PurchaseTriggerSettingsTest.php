@@ -193,7 +193,9 @@ namespace {
 		 * @preserveGlobalState disabled
 		 */
 		public function test_site_health_hints_when_the_block_template_lacks_additional_information(): void {
-			class_alias( \stdClass::class, 'WooCommerce' );
+			if ( ! class_exists( 'WooCommerce', false ) ) {
+				eval( 'class WooCommerce {}' ); // class_alias() of an internal class needs PHP 8.3.
+			}
 			if ( ! function_exists( 'wp_is_block_theme' ) ) {
 				function wp_is_block_theme() {
 					return true;
