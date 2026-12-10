@@ -75,8 +75,8 @@ class Events_Logger {
 	/**
 	 * Log Login Event.
 	 *
-	 * @param string  $user_login User Login.
-	 * @param WP_User $user       User Object.
+	 * @param string   $user_login User Login.
+	 * @param \WP_User $user       User Object.
 	 */
 	public function log_login_event( $user_login, $user ) {
 		$this->set_event_cookie(
