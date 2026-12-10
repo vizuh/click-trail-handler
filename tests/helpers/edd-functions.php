@@ -99,3 +99,15 @@ if ( ! function_exists( 'edd_get_orders' ) ) {
 		return array_slice( array_values( $orders ), (int) ( $args['offset'] ?? 0 ), (int) ( $args['number'] ?? 30 ) );
 	}
 }
+
+if ( ! function_exists( 'edd_get_order' ) ) {
+	/**
+	 * Order lookup double: returns the order a test registered for this ID.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return object|false
+	 */
+	function edd_get_order( $order_id = 0 ) {
+		return $GLOBALS['clicktrail_test_edd_order_by_id'][ (int) $order_id ] ?? false;
+	}
+}

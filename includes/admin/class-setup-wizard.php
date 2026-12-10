@@ -15,6 +15,8 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Settings\Attribution_Settings;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -557,6 +559,11 @@ class Setup_Wizard {
 		}
 		if ( $env['edd'] ) {
 			$parts[] = __( 'Easy Digital Downloads: ON', 'click-trail-handler' );
+		}
+		if ( $env['woocommerce'] || $env['edd'] ) {
+			$parts[] = Attribution_Settings::PURCHASE_TRIGGER_PAID === Attribution_Settings::get_purchase_trigger()
+				? __( 'Purchases: counted when the order is paid', 'click-trail-handler' )
+				: __( 'Purchases: counted at the thank-you page', 'click-trail-handler' );
 		}
 		if ( ! empty( $env['ultimate_member'] ) ) {
 			$parts[] = __( 'Ultimate Member: ON', 'click-trail-handler' );
