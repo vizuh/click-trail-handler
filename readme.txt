@@ -19,7 +19,7 @@ Someone clicks your ad. Three pages later, they send a form or place an order. B
 
 ClickTrail keeps what the visitor arrived with: the UTMs, the ad click ID, the referrer. It carries that context to the form entry or the WooCommerce order, and to a Calendly booking. You open the record and see where it came from.
 
-Works with Contact Form 7, Gravity Forms, WPForms, Elementor Forms, Fluent Forms, Ninja Forms, Formidable Forms, Forminator, MetForm, SureForms, WooCommerce, Easy Digital Downloads, Ultimate Member, Calendly, HubSpot and Typeform. Consent-aware: nothing is stored until the visitor agrees, when your settings require it.
+Works with Contact Form 7, Gravity Forms, WPForms, Elementor Forms, Fluent Forms, Ninja Forms, Everest Forms, Formidable Forms, Forminator, MetForm, SureForms, WooCommerce, Easy Digital Downloads, Ultimate Member, Calendly, HubSpot and Typeform. Consent-aware: nothing is stored until the visitor agrees, when your settings require it.
 
 = Start here =
 
@@ -39,7 +39,7 @@ ClickTrail only acts on the paths you turn on and set up in its settings. That i
 * WooCommerce: attribution saved on the order before an off-site payment redirect (classic and block checkout), with returns from payment hosts such as PayPal or Stripe never overwriting the stored touch, an enriched purchase event on the thank-you page (a crawler or link-preview fetcher opening that page does not use it up), optional storefront events (`view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, `begin_checkout`), and optional order-status milestones. Order metadata has export, erase, retention, and uninstall handling.
 * Easy Digital Downloads (3.0+): attribution saved on the order when it is created, which is before an off-site payment such as Stripe or PayPal, and one `purchase` pushed from the order confirmation receipt with `event_id` `purchase_edd_<order ID>`. Reloading the receipt does not push it again. Nothing is stored or pushed without the consent your settings require. Order metadata has export, erase, retention, and uninstall handling.
 * Ultimate Member: a registration through an Ultimate Member form stores the visitor's attribution on the new user (`_clicutcl_*` user meta, only with marketing consent) and sends one `sign_up` event. Users registered from wp-admin get nothing. The meta has export, erase, retention and uninstall handling.
-* Forms: Fluent Forms gets hidden fields automatically; Contact Form 7 fills the `ct_*` tags you reference (`[hidden ct_gclid]` or `[ct_gclid]` in the mail). Gravity Forms, WPForms, Formidable Forms and Forminator fill the `ct_*` fields you add; Gravity Forms also gets a channel label, nine `{clicutcl_*}` merge tags, and a per-form switch. Elementor Forms (Pro) and Ninja Forms keep attribution with the submission record. The server renders those fields empty so a page cache never serves one visitor's attribution to another (the `clicutcl_render_server_attribution_values` filter opts back in on sites without a cache); the browser fills them after load, the submit-time cookie corrects them, and keys the cookie lacks are blanked rather than kept. Cached form pages need no exclusion. A client-side fallback covers cached pages and forms that load late, and WhatsApp links can carry the context too.
+* Forms: Fluent Forms gets hidden fields automatically; Contact Form 7 fills the `ct_*` tags you reference (`[hidden ct_gclid]` or `[ct_gclid]` in the mail). Gravity Forms, WPForms, Everest Forms, Formidable Forms and Forminator fill the `ct_*` fields you add; Gravity Forms also gets a channel label, nine `{clicutcl_*}` merge tags, and a per-form switch. Elementor Forms (Pro) and Ninja Forms keep attribution with the submission record. The server renders those fields empty so a page cache never serves one visitor's attribution to another (the `clicutcl_render_server_attribution_values` filter opts back in on sites without a cache); the browser fills them after load, the submit-time cookie corrects them, and keys the cookie lacks are blanked rather than kept. Cached form pages need no exclusion. A client-side fallback covers cached pages and forms that load late, and WhatsApp links can carry the context too.
 * WhatsApp: a click on a `wa.me`, `api.whatsapp.com` or `whatsapp://` link pushes one `contact_whatsapp_start` event (with consent). With **Append attribution to message** on (off by default) the pre-filled text ends with a short `Ref: CT-XXXXXXXX` code instead of the attribution payload; an administrator pastes it into Diagnostics to see the stored first/last touch and click ID.
 * Bookings and your other domains: links to domains you approve carry the campaign, with a signed token between your own sites. Calendly booking links hold the newest click and the visitor's consent decision, and the signed Calendly webhook records the booking as `book_appointment` with its UTMs. Booking or form iframes your own script loads can carry the campaign too, through `window.ClickTrail.decorateEmbedUrl()`, for hosts you list.
 * Events and delivery: browser events to the `dataLayer`, a REST intake, webhooks from Calendly, HubSpot, and Typeform, lifecycle updates, and one-time WordPress events such as `login`, `sign_up`, and `comment_submit`. Optional server-side delivery adds a retry queue and diagnostics.
@@ -77,7 +77,7 @@ Paid markers are captured as touch fields too, but are never the selected click 
 
 = Integrations =
 
-* **Forms**: Contact Form 7, Elementor Forms (Pro), Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
+* **Forms**: Contact Form 7, Elementor Forms (Pro), Everest Forms, Fluent Forms, Formidable Forms, Forminator, Gravity Forms, MetForm, Ninja Forms, SureForms, WPForms
 * **Commerce**: WooCommerce, Easy Digital Downloads (3.0+)
 * **Registration**: Ultimate Member
 * **Consent sources**: ClickTrail banner, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, GTM, custom
@@ -94,7 +94,7 @@ ClickTrail can be rolled out in layers. A basic attribution setup for forms or W
 
 * If you only want attribution inside WooCommerce or forms, you can leave server-side delivery disabled.
 * If your site already loads Google Tag Manager, do not add the GTM container ID again in ClickTrail.
-* If you use Gravity Forms, WPForms or Formidable Forms, add the `ct_*` hidden fields you want stored or exported before testing.
+* If you use Gravity Forms, WPForms, Everest Forms or Formidable Forms, add the `ct_*` hidden fields you want stored or exported before testing.
 * If your site has consent requirements, decide whether ClickTrail or your existing CMP should be the consent source.
 
 = Recommended first setup =
@@ -111,7 +111,7 @@ ClickTrail can be rolled out in layers. A basic attribution setup for forms or W
 5. In **Forms**:
    * enable only the integrations you actually use
    * for Fluent Forms, ClickTrail can add attribution hidden fields automatically; for Contact Form 7, it fills the `ct_*` tags the form or mail references
-   * for Gravity Forms, WPForms, Formidable Forms, Forminator and Elementor Forms (Pro), add the matching `ct_*` hidden fields you want to preserve, such as `ct_ft_source`, `ct_lt_source`, or `ct_gclid` (latest click; use `ct_ft_gclid` or `ct_lt_gclid` to pin a touch). Gravity Forms reads the parameter name, WPForms and Forminator a CSS class (or a label) of `ct_<key>`, Formidable Forms the Field Key (or a label) of `ct_<key>`, Elementor the field ID
+   * for Gravity Forms, WPForms, Everest Forms, Formidable Forms, Forminator and Elementor Forms (Pro), add the matching `ct_*` hidden fields you want to preserve, such as `ct_ft_source`, `ct_lt_source`, or `ct_gclid` (latest click; use `ct_ft_gclid` or `ct_lt_gclid` to pin a touch). Gravity Forms reads the parameter name, WPForms and Forminator a CSS class (or a label) of `ct_<key>`, Everest Forms the label (or a CSS class) of a Hidden field, Formidable Forms the Field Key (or a label) of `ct_<key>`, Elementor the field ID
 6. In **Events**:
    * leave browser events enabled only if you want `dataLayer` pushes and on-site event capture
    * enable **WooCommerce storefront events** only if you want `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout` in the browser event layer
@@ -141,7 +141,7 @@ Start with **Capture** plus the forms or WooCommerce integrations you already us
 
 = Form fields =
 
-Fluent Forms gets hidden fields on its own; Contact Form 7 fills the `ct_*` tags you reference (`[hidden ct_gclid]` in the form or `[ct_gclid]` in the mail). Gravity Forms, WPForms, Formidable Forms, Forminator and MetForm fill the `ct_*` fields you add (WPForms Lite has no Hidden field: use a Single Line Text field with the CSS class `ct_<key>` and hide it with CSS; Formidable Forms: a Hidden field whose Field Key is `ct_<key>`; Forminator: a Hidden field with the custom CSS class `ct_<key>`; in MetForm, name a hidden input `ct_<key>`).
+Fluent Forms gets hidden fields on its own; Contact Form 7 fills the `ct_*` tags you reference (`[hidden ct_gclid]` in the form or `[ct_gclid]` in the mail). Gravity Forms, WPForms, Everest Forms, Formidable Forms, Forminator and MetForm fill the `ct_*` fields you add (WPForms Lite has no Hidden field: use a Single Line Text field with the CSS class `ct_<key>` and hide it with CSS; Everest Forms: a Hidden field labelled `ct_<key>` (or with that CSS class); Formidable Forms: a Hidden field whose Field Key is `ct_<key>`; Forminator: a Hidden field with the custom CSS class `ct_<key>`; in MetForm, name a hidden input `ct_<key>`).
 
 == Frequently Asked Questions ==
 
@@ -179,7 +179,7 @@ No. Only the browser script writes the attribution cookie, and no PHP code reads
 
 = Do I need to add hidden fields to every form? =
 
-No. Fluent Forms can receive attribution hidden fields automatically; Contact Form 7 renders a field only for each `ct_*` tag the form or its mail references (`[hidden ct_gclid]`, `[ct_gclid]`). Gravity Forms, WPForms, Formidable Forms, Forminator and Elementor Forms (Pro) work best when you add the matching `ct_*` hidden fields you want stored or exported: Gravity Forms matches the parameter name, WPForms a CSS class `ct_<key>` (a Hidden field needs WPForms Pro; on Lite use a Single Line Text field hidden with CSS; a label of exactly `ct_<key>` also works), Formidable Forms the Field Key of a Hidden field (`ct_<key>`; a label of exactly `ct_<key>` also works), Forminator a Hidden field with the custom CSS class `ct_<key>`, Elementor the hidden field's ID. Every adapter refreshes those fields from the cookie sent with the submit, so a form submitted on the landing page stores that visit's click. Elementor Forms (Pro) and Ninja Forms also keep attribution with the submission record.
+No. Fluent Forms can receive attribution hidden fields automatically; Contact Form 7 renders a field only for each `ct_*` tag the form or its mail references (`[hidden ct_gclid]`, `[ct_gclid]`). Gravity Forms, WPForms, Everest Forms, Formidable Forms, Forminator and Elementor Forms (Pro) work best when you add the matching `ct_*` hidden fields you want stored or exported: Gravity Forms matches the parameter name, WPForms a CSS class `ct_<key>` (a Hidden field needs WPForms Pro; on Lite use a Single Line Text field hidden with CSS; a label of exactly `ct_<key>` also works), Formidable Forms the Field Key of a Hidden field (`ct_<key>`; a label of exactly `ct_<key>` also works), Forminator a Hidden field with the custom CSS class `ct_<key>`, Everest Forms a Hidden field labelled `ct_<key>` (or with that CSS class), Elementor the hidden field's ID. Every adapter refreshes those fields from the cookie sent with the submit, so a form submitted on the landing page stores that visit's click. Elementor Forms (Pro) and Ninja Forms also keep attribution with the submission record.
 
 = Can I use it without server-side delivery? =
 

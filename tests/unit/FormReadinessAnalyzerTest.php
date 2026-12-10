@@ -49,6 +49,7 @@ final class FormReadinessAnalyzerTest extends TestCase {
 		$base = dirname( __DIR__ ) . '/fixtures/form-readiness/v1/';
 		return array(
 			'cf7 automatic hidden fields'       => array( $base . 'cf7.json' ),
+			'everest matching fields'            => array( $base . 'everest.json' ),
 			'fluent automatic hidden fields'    => array( $base . 'fluent.json' ),
 			'formidable matching fields'         => array( $base . 'formidable.json' ),
 			'forminator matching fields'         => array( $base . 'forminator.json' ),

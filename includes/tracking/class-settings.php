@@ -74,6 +74,7 @@ class Settings {
 			'form_capture'    => array(
 				'contact-form-7'  => 1,
 				'elementor_forms' => 1,
+				'everestforms'    => 1,
 				'fluentform'      => 1,
 				'formidable'      => 1,
 				'forminator'      => 1,

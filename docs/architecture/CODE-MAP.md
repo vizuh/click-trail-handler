@@ -97,7 +97,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/integrations/class-ultimate-member.php`: Ultimate Member registration attribution (user meta + one `sign_up` dispatch), registered from the core bootstrap when `UM_VERSION` and `UM()` exist
 - `includes/integrations/class-nitropack-compat.php`
 - `includes/integrations/class-optimizer-compat.php`
-- `includes/integrations/forms/`
+- `includes/integrations/forms/`: one `class-<plugin>-adapter.php` per form plugin on `Abstract_Form_Adapter`, listed in `Form_Integration_Manager` (e.g. `class-everest-forms-adapter.php`, Everest Forms)
 
 ### Modules
 

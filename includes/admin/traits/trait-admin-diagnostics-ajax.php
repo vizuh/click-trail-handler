@@ -990,7 +990,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 			}
 		}
 
-		// Check GF / WPForms / Forminator for missing ct_* hidden fields.
+		// Check GF / WPForms / Everest / Formidable / Forminator for missing ct_* hidden fields.
 		foreach ( $this->check_form_attribution_fields() as $item ) {
 			$findings[] = $item;
 		}
@@ -1019,7 +1019,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 	 */
 
 	/**
-	 * Check whether Gravity Forms, WPForms, Formidable Forms and Forminator have ct_* hidden fields in active forms.
+	 * Check whether Gravity Forms, WPForms, Everest Forms, Formidable Forms and Forminator have ct_* hidden fields in active forms.
 	 *
 	 * Gravity Forms, WPForms and Forminator require manually placed ct_* hidden fields for
 	 * attribution data to be captured in form entries. When those fields are absent,
@@ -1105,6 +1105,49 @@ trait Admin_Diagnostics_Ajax_Trait {
 								'detail'   => sprintf(
 									/* translators: %s: edit form URL. */
 									__( 'Add fields with a ClickTrail key as their CSS class, such as ct_lt_source, ct_ft_source or ct_gclid, to capture attribution in this entry. Use a Hidden field (WPForms Pro) or, on WPForms Lite, a Single Line Text field hidden with CSS. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
+									esc_url( $edit_url )
+								),
+							);
+						}
+					}
+				}
+			}
+		}
+
+		// --- Everest Forms ---
+		if ( function_exists( 'evf' ) && class_exists( 'CLICUTCL\\Integrations\\Forms\\Everest_Forms_Adapter' ) ) {
+			$evf_obj = evf();
+			if ( is_object( $evf_obj ) && isset( $evf_obj->form ) && is_object( $evf_obj->form ) && method_exists( $evf_obj->form, 'get_multiple' ) ) {
+				// Same rule as Everest_Forms_Adapter: a Hidden field whose label is exactly `ct_<key>` or whose CSS Classes carry a `ct_<key>` token, for a mapped key.
+				$everest_adapter = new \CLICUTCL\Integrations\Forms\Everest_Forms_Adapter();
+				$everest_forms   = $evf_obj->form->get_multiple();
+				if ( is_array( $everest_forms ) ) {
+					foreach ( $everest_forms as $form ) {
+						$form_id    = isset( $form->ID ) ? (int) $form->ID : 0;
+						$form_title = isset( $form->post_title ) && '' !== (string) $form->post_title ? (string) $form->post_title : "Form #{$form_id}";
+						$form_data  = isset( $form->post_content ) ? json_decode( (string) $form->post_content, true ) : array();
+						$fields     = is_array( $form_data ) && isset( $form_data['form_fields'] ) && is_array( $form_data['form_fields'] ) ? $form_data['form_fields'] : array();
+
+						$has_ct = false;
+						foreach ( $fields as $field ) {
+							if ( $everest_adapter->is_marked_field( $field ) ) {
+								$has_ct = true;
+								break;
+							}
+						}
+
+						if ( ! $has_ct ) {
+							$edit_url   = admin_url( 'admin.php?page=evf-builder&tab=fields&form_id=' . $form_id );
+							$findings[] = array(
+								'severity' => 'medium',
+								'title'    => sprintf(
+									/* translators: %s: form title. */
+									__( 'Everest Forms: "%s" has no ct_* attribution fields', 'click-trail-handler' ),
+									$form_title
+								),
+								'detail'   => sprintf(
+									/* translators: %s: edit form URL. */
+									__( 'Add Hidden fields labelled ct_lt_source, ct_gclid, etc. (or with that CSS class) to capture attribution in this entry. ClickTrail fills them when the form is submitted. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
 									esc_url( $edit_url )
 								),
 							);

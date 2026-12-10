@@ -101,6 +101,11 @@ class Setup_Detector {
 				'active' => defined( 'ELEMENTOR_PRO_VERSION' ) || class_exists( '\ElementorPro\Modules\Forms\Module' ),
 			),
 			array(
+				'key'    => 'everest',
+				'label'  => 'Everest Forms',
+				'active' => defined( 'EVF_VERSION' ) || class_exists( 'EverestForms' ),
+			),
+			array(
 				'key'    => 'fluent',
 				'label'  => 'Fluent Forms',
 				'active' => defined( 'FLUENTFORM' ) || class_exists( '\FluentForm\Framework\Foundation\Application' ),

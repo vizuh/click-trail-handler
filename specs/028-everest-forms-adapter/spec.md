@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft, not started. Low priority: ship after the consent wiring, AI-channel labels and one-click field setup (027) unless a site needs it first.
+**Status**: Implemented in the PR from branch `ccr-91ff6eaf-3k60n9-everest-forms-adapter` (#249), with the recommended defaults for both clarifications (FR-002: label or CSS class only, no suffixed meta key; FR-005: `$wpdb->insert` into `{prefix}evf_entrymeta` after a table check). Hooks and storage re-read from the Everest Forms 3.6.7 free source; runtime is unverified (no real Everest submission, builder UI, entry-screen display of the `ct_*` meta rows, Everest Forms Pro, or SC-003 evidence run). The six-case manifest stays `runtime_unverified`.
 
 **Input**: GitHub issue [#249](https://github.com/vizuh/click-trail-handler/issues/249). ClickTrail has no Everest Forms adapter; `ADAPTER_PATTERNS` has no Everest entry (`includes/Intelligence/class-form-readiness-analyzer.php:34-45`), and neither `Form_Integration_Manager::PLATFORM_KEYS` (`includes/integrations/class-form-integration-manager.php:36-47`) nor `Setup_Detector::detect_forms()` (`includes/admin/class-setup-detector.php:81`) lists it.
 
