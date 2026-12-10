@@ -1,0 +1,283 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/Modules/GTM/class-gtm-settings.php
+
+		-
+			message: '#^Call to function is_array\(\) with non\-empty\-array\<mixed\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/Modules/consent-mode/class-consent-mode-settings.php
+
+		-
+			message: '#^Property CLICUTCL\\Admin\\Admin\:\:\$context is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: includes/admin/class-admin.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''FrmForm'' and ''get_published_forms'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/admin/class-form-field-connector.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''GF_Fields'' and ''create'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/admin/class-form-field-connector.php
+
+		-
+			message: '#^Parameter \#1 \$args of method WP_List_Table\:\:set_pagination_args\(\) expects array\{total_items\?\: int, total_pages\?\: int, per_page\?\: int\}, array\{total_items\: int, per_page\: 20, total_pages\: float\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: includes/admin/class-log-list-table.php
+
+		-
+			message: '#^Parameter \#1 \$parent_slug of function add_submenu_page expects string, null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: includes/admin/class-setup-wizard.php
+
+		-
+			message: '#^Unsafe call to private method CLICUTCL\\Admin\\Setup_Wizard\:\:render_step_1\(\) through static\:\:\.$#'
+			identifier: staticClassAccess.privateMethod
+			count: 1
+			path: includes/admin/class-setup-wizard.php
+
+		-
+			message: '#^Unsafe call to private method CLICUTCL\\Admin\\Setup_Wizard\:\:render_step_2\(\) through static\:\:\.$#'
+			identifier: staticClassAccess.privateMethod
+			count: 1
+			path: includes/admin/class-setup-wizard.php
+
+		-
+			message: '#^Unsafe call to private method CLICUTCL\\Admin\\Setup_Wizard\:\:render_step_3\(\) through static\:\:\.$#'
+			identifier: staticClassAccess.privateMethod
+			count: 1
+			path: includes/admin/class-setup-wizard.php
+
+		-
+			message: '#^Unsafe call to private method CLICUTCL\\Admin\\Setup_Wizard\:\:render_step_indicator\(\) through static\:\:\.$#'
+			identifier: staticClassAccess.privateMethod
+			count: 1
+			path: includes/admin/class-setup-wizard.php
+
+		-
+			message: '#^Property WP_Block_Template\:\:\$content \(string\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 1
+			path: includes/admin/class-sitehealth.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/admin/traits/trait-admin-diagnostics-ajax.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''FrmForm'' and ''get_published_forms'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/admin/traits/trait-admin-diagnostics-ajax.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\<mixed\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/admin/traits/trait-admin-pages.php
+
+		-
+			message: '#^Call to function method_exists\(\) with \$this\(CLICUTCL\\Admin\\Admin\) and ''get_localized…'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/admin/traits/trait-admin-pages.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 2
+			path: includes/class-clicutcl-core.php
+
+		-
+			message: '#^If condition is always false\.$#'
+			identifier: if.alwaysFalse
+			count: 1
+			path: includes/integrations/class-edd.php
+
+		-
+			message: '#^Property CLICUTCL\\Server_Side\\Adapter_Result\:\:\$meta \(array\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 2
+			path: includes/integrations/class-edd.php
+
+		-
+			message: '#^Property WP_Term\:\:\$name \(string\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
+			count: 1
+			path: includes/integrations/class-edd.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: includes/integrations/class-nitropack-compat.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: includes/integrations/class-nitropack-compat.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(string\)\: bool\)\|null, ''strlen'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: includes/integrations/class-optimizer-compat.php
+
+		-
+			message: '#^Cannot call method get_reason\(\) on class\-string\|object\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: includes/integrations/class-woocommerce.php
+
+		-
+			message: '#^Negated boolean expression is always false\.$#'
+			identifier: booleanNot.alwaysFalse
+			count: 1
+			path: includes/integrations/class-woocommerce.php
+
+		-
+			message: '#^Property CLICUTCL\\Server_Side\\Adapter_Result\:\:\$meta \(array\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 1
+			path: includes/integrations/class-woocommerce.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: includes/integrations/class-woocommerce.php
+
+		-
+			message: '#^Call to static method get_instance\(\) on an unknown class WPCF7_Submission\.$#'
+			identifier: class.notFound
+			count: 1
+			path: includes/integrations/forms/class-cf7-adapter.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''FrmEntry'' and ''getOne'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/integrations/forms/class-formidable-adapter.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''FrmEntryMeta'' and ''add_entry_meta'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/integrations/forms/class-formidable-adapter.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''FrmEntryMeta'' and ''get_entry_meta_info'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/integrations/forms/class-formidable-adapter.php
+
+		-
+			message: '#^Call to function method_exists\(\) with ''FrmField'' and ''get_all_for_form'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: includes/integrations/forms/class-formidable-adapter.php
+
+		-
+			message: '#^Property WP_Post\:\:\$post_content \(string\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 1
+			path: includes/integrations/forms/class-kadence-forms-adapter.php
+
+		-
+			message: '#^Property WP_Post\:\:\$post_type \(string\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 1
+			path: includes/integrations/forms/class-kadence-forms-adapter.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between null and mixed will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: includes/integrations/forms/class-sureforms-adapter.php
+
+		-
+			message: '#^Call to function method_exists\(\) with CLICUTCL\\Modules\\Consent_Mode\\Consent_Mode_Settings and ''is_consent_mode…'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/server-side/class-consent.php
+
+		-
+			message: '#^Method CLICUTCL\\Server_Side\\Queue\:\:process_row\(\) should return string\|null but empty return statement found\.$#'
+			identifier: return.empty
+			count: 7
+			path: includes/server-side/class-queue.php
+
+		-
+			message: '#^Method CLICUTCL\\Server_Side\\Queue\:\:process_row\(\) should return string\|null but return statement is missing\.$#'
+			identifier: return.missing
+			count: 1
+			path: includes/server-side/class-queue.php
+
+		-
+			message: '#^Ternary operator condition is always false\.$#'
+			identifier: ternary.alwaysFalse
+			count: 1
+			path: includes/tracking/class-claim-lock.php
+
+		-
+			message: '#^Static property CLICUTCL\\Tracking\\Dedup_Store\:\:\$pending_stats \(array\<string, array\<string, array\<string, int\>\>\|int\>\) in empty\(\) is not falsy\.$#'
+			identifier: empty.property
+			count: 3
+			path: includes/tracking/class-dedup-store.php
+
+		-
+			message: '#^Static property CLICUTCL\\Tracking\\Dedup_Store\:\:\$pending_stats \(array\{total_checks\: int, hits\: int, misses\: int, by_destination\: array\<string, array\{hits\: int, misses\: int\}\>\}\) does not accept array\{\}\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: includes/tracking/class-dedup-store.php
+
+		-
+			message: '#^Static property CLICUTCL\\Tracking\\Dedup_Store\:\:\$pending_stats \(array\{total_checks\: int, hits\: int, misses\: int, by_destination\: array\<string, array\{hits\: int, misses\: int\}\>\}\) does not accept default value of type array\{\}\.$#'
+			identifier: property.defaultValue
+			count: 1
+			path: includes/tracking/class-dedup-store.php
+
+		-
+			message: '#^Call to function is_array\(\) with list\<string\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: includes/tracking/class-settings.php
+
+		-
+			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 2
+			path: includes/tracking/class-settings.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between null and mixed will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: includes/tracking/class-settings.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between '''' and ''0''\|''1'' will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: includes/tracking/webhooks/class-calendlywebhookadapter.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(lowercase\-string\)\: bool\)\|null, ''strlen'' given\.$#'
+			identifier: argument.type
+			count: 2
+			path: includes/tracking/webhooks/class-hubspotwebhookadapter.php
