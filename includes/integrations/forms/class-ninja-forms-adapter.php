@@ -91,11 +91,16 @@ class Ninja_Forms_Adapter extends Abstract_Form_Adapter {
 			return $form_data;
 		}
 
-		$payload = $this->normalize_attribution_payload( $this->get_attribution_payload() );
+		$cookie  = $this->get_attribution_payload();
+		$payload = $this->normalize_attribution_payload( $cookie );
 
 		if ( empty( $payload ) ) {
 			return $form_data;
 		}
+
+		// Ninja Forms fields are not filled, so the derived channel and source summary (#259) are
+		// stored with the extra and shown in the submission detail; they are not logged as attribution.
+		$payload = array_merge( $payload, $this->derived_values( is_array( $cookie ) ? $cookie : array() ) );
 
 		if ( ! isset( $form_data['extra'] ) || ! is_array( $form_data['extra'] ) ) {
 			$form_data['extra'] = array();

@@ -169,6 +169,7 @@ Written by the form adapters at submission time, after `log_submission()`, when 
 | Gravity Forms | entry meta (`gform_add_meta`), declared via `gform_entry_meta` and restored after an entry edit | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` | `log_submission()` |
 | WPForms | `wpforms()->entry_meta` (only when the entry ID is a real, positive ID) | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` | `log_submission()` |
 | Fluent Forms | `fluentform_submission_meta` (`response_id` = entry ID) | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` | `log_submission()` |
+| Everest Forms | `{prefix}evf_entrymeta` rows (`entry_id`, `meta_key`, `meta_value`) inserted with `$wpdb->insert()` like Everest's own `entry_save()`, since Everest has no entry meta API; only when Everest stored an entry and the table exists; whether Everest's entry view lists them is unverified | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` | `log_submission()` |
 | Formidable Forms | `frm_item_metas` row with `field_id` 0 and a serialized array (`FrmEntryMeta::add_entry_meta()`, the shape Formidable uses for its own non-field entry data); not shown in the Formidable entry view | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` (one row; a repeat adds a row with only the missing IDs) | `log_submission()` |
 | Forminator | `frmt_form_entry_meta` through `Forminator_Form_Entry_Model::set_fields()` (only when the entry ID is a real, positive ID) | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` | `log_submission()` |
 | MetForm | `metform-entry` post meta (`update_post_meta`; only when MetForm stored an entry for the form) | `ct_<attribution key>`, `ct_event_id`, `ct_lead_id` | `log_submission()` |
@@ -176,6 +177,8 @@ Written by the form adapters at submission time, after `log_submission()`, when 
 | Ninja Forms | none | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
 | Elementor Forms (Pro) | none | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
 | Contact Form 7 | none | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
+| JetFormBuilder | none from ClickTrail (the `ct_*` field values are in the Save Form Record row as ordinary fields) | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
+| Kadence Blocks Forms | none (free has no entry storage) | none | `clicutcl_events` row and action `clicutcl_form_submission_logged` |
 
 No ID is written when `log_submission()` returned early (consent denied or empty attribution), and a deduplicated repeat never rewrites an ID the entry already has.
 
@@ -215,10 +218,11 @@ Retention: rows not in the dead-letter state are deleted after `clicutcl_queue_r
 
 Added in `1.9.0`. This is a separate, permanent table from `wp_clicutcl_events` above (which
 remains the JSON-blob admin Logs / GDPR source) -- it is the structured, queryable touch-event
-log the Pro reporting layer will read from. Written by `Dispatcher::dispatch()` (via
+log. Since schema 6 it backs the free `ClickTrail > Conversions` list (decision A, 2026-12-11);
+advanced Pro reporting remains future work. Written by `Dispatcher::dispatch()` (via
 `CLICUTCL\Database\Touch_Events_Store`) for every event source -- browser events, WooCommerce
 purchases and milestones, form submissions, webhooks, and lifecycle updates -- regardless of
-whether server-side delivery is configured or enabled. No free-tier UI reads this table yet.
+whether server-side delivery is configured or enabled.
 
 Consent gating: when marketing consent is required and not granted (per the same
 `Dispatcher::consent_allows()` gate used for delivery), the write is skipped entirely rather
@@ -244,6 +248,27 @@ Columns:
 - `order_id`
 - `amount`, `currency`
 - `created_at` -- the event's own occurrence time (`event_time`/`timestamp`), not insert time
+- `intake` (schema 6) -- set by the server from the code path that dispatched the event, never
+  from the payload: `server` (form adapters, WooCommerce, EDD, Ultimate Member, `Dispatcher::dispatch()`
+  default), `webhook` (signed provider webhooks), `lifecycle` (`/lifecycle/update`), `browser`
+  (`/events/batch`), `unknown`. NULL on rows written before schema 6. The Conversions list trusts
+  only `server` and `webhook`, plus pre-6 `form_submission` / `purchase` rows with NULL intake,
+  because browser-route events can be posted by anyone and their `source_channel` is payload-controlled.
+- `integration` (schema 6) -- the adapter platform key (`contact-form-7`, `gravityforms`,
+  `woocommerce`, `edd`, `ultimate-member`, the webhook provider key, ...): caller value, else
+  `form.platform`, else `meta.platform`; `sanitize_key`, at most 40 characters; NULL when unknown
+- `landing_path` (schema 6) -- the path only (no scheme, host, query string or fragment) of the
+  last-touch landing page, else first-touch; at most 255 characters. Query strings are dropped
+  because they can carry click IDs and personal data.
+
+Index `blog_event_created (blog_id, event_name, created_at)` was added in schema 6 for the
+Conversions list.
+
+Replay rule since schema 6: a replay with the same `event_key` keeps the first row, except that a
+`server` or `webhook` write replaces a row first written with `intake=browser` (all columns plus
+`intake`). Without this, a visitor could post a browser event with a predictable trusted event ID
+(for example `um_registration_<user_id>`) and hide the real conversion from the Conversions list.
+A browser write never replaces a trusted row. `Touch_Events_Store::on_duplicate_clause()`.
 
 Retention: 90 days by default (same cookie-duration-based retention as `wp_clicutcl_events`),
 cleaned up by the existing `clicutcl_daily_cleanup` cron in `includes/utils/class-cleanup.php`.
@@ -289,7 +314,7 @@ Retention and lifecycle: `Cleanup::run_cleanup()` deletes `expires_at < now` and
 WooCommerce order-level tracking state now also uses order meta for traceability:
 
 - `_clicutcl_consent`: v1 decision snapshot for new orders (`schema_version`, decision, basis, revision, capture/expiry, source ID, marketing, analytics); historical boolean snapshots normalize as `legacy_unversioned`
-- `_clicutcl_tracking_sent`: purchase dedup marker written only after a successful, skipped, or confirmed queued purchase attempt; holds no personal data, so subject erase, retention and the Diagnostics purge keep it (export lists it, uninstall removes it); the thank-you page emits no purchase for an order older than the retention window
+- `_clicutcl_tracking_sent`: purchase dedup marker written only after a successful, skipped, or confirmed queued purchase attempt; holds no personal data, so subject erase, retention and the Diagnostics purge keep it (export lists it, uninstall removes it); the thank-you page emits no purchase for an order older than the retention window. Values (spec 014): `yes` (both channels; the only value in `purchase_trigger = thankyou`, and how any other truthy value from an older release reads), `server` (the server `purchase` was sent, queued or confirmed duplicate from a paid hook, browser copy still open) and `browser` (the thank-you page pushed the browser copy, server copy still open). Writes are unions, so `server` plus `browser` becomes `yes`. In `paid` mode a server channel is marked only by a sent, queued or duplicate result, never by a skipped `disabled`, `consent_denied` or `missing_endpoint` one
 - `_clicutcl_woo_trace_snapshot`: stored purchase and milestone trace snapshots
 - `_clicutcl_woo_milestone_sent_{event_name}`: per-milestone sent markers written only after a successful, skipped, or confirmed queued milestone attempt; each holds only a timestamp, so subject erase, retention and the Diagnostics purge keep it like `_clicutcl_tracking_sent` (export lists it, uninstall removes it) and a later status change cannot re-send `order_paid`, `order_refunded` or `order_cancelled`
 - `_clicutcl_{field}`, `_clicutcl_ft_{field}`, `_clicutcl_lt_{field}`: attribution fields, click IDs, browser IDs, visitor/session/trail IDs, and session counters. Checkout writes a cookie or posted key only when `Woo_Order_Privacy::is_attribution_meta_key()` allows it (an exact allowlisted field key, so no arbitrary `ft_*`/`lt_*` suffix, and never `_clicutcl_consent`, `_clicutcl_tracking_sent` or `_clicutcl_woo_*`), and only those keys (plus stored `_clicutcl_ft_*`/`_clicutcl_lt_*` touch fields) are read back into dispatched attribution
@@ -315,7 +340,7 @@ EDD 3.x orders live in `edd_orders` with their own meta table; ClickTrail reads 
 
 - `_clicutcl_consent`: checkout consent snapshot, written for every customer-request order even when attribution is denied
 - `_clicutcl_{field}`, `_clicutcl_ft_{field}`, `_clicutcl_lt_{field}`: attribution fields, click IDs, visitor/session/trail IDs, written at `edd_built_order` only when `Attribution_Provider::should_populate()` allows; a key outside the allowlist is never written, so every stored key can be exported and erased
-- `_clicutcl_tracking_sent`: receipt purchase marker, written only after a successful, skipped, or confirmed queued purchase attempt
+- `_clicutcl_tracking_sent`: receipt purchase marker, written only after a successful, skipped, or confirmed queued purchase attempt; in `purchase_trigger = paid` it takes the same `server` / `browser` / `yes` values as the WooCommerce marker (server copy from `edd_update_payment_status`, browser copy from the receipt)
 - `clicutcl_edd_purchase_lock_<order_id>`: the receipt dispatch lock, an option row or object-cache key with the same lifecycle as `clicutcl_purchase_lock_<order_id>` above
 
 No trace snapshot or milestone markers exist for EDD. Lifecycle (`CLICUTCL\Privacy\Edd_Order_Privacy`): the personal-data exporter and eraser match orders by billing email (`edd_get_orders( array( 'email' => ... ) )`), the daily cleanup removes metadata from at most 100 orders created more than the retention window ago and emits `clicutcl_cleanup_batch_incomplete` with scope `edd_order_meta` when more remain, the Diagnostics purge and uninstall (when `edd_get_orders()` exists and `clicutcl_preserve_data_on_uninstall` is not truthy) remove the managed keys from every order. The purchase-sent marker `_clicutcl_tracking_sent` is the exception: it holds no personal data and is kept by subject erase, retention and the Diagnostics purge (only uninstall removes it, and export still lists it), so a receipt visited after cleanup cannot re-push the purchase; the receipt also emits nothing for orders older than the retention window. Other EDD order meta (`_edd_phone`, `tax_rate`, gateway IDs) is never read or deleted. The order query uses one anchored `REGEXP` clause on the meta key, because `WP_Meta_Query` joins the meta table per clause and the Woo query's 107 `EXISTS` clauses exceed MariaDB's 61-table join limit against EDD's tables.
@@ -371,7 +396,7 @@ Browser storage:
 Notes:
 
 - `ct_session` stores the structured session object used by the current session manager and server-side readers
-- `ct_session_id` and `ct_visitor_id` remain lightweight browser identity fallbacks used by event helpers and compatibility paths
+- `ct_session_id` and `ct_visitor_id` remain lightweight browser identity fallbacks used by event helpers and compatibility paths. Events from `clicutcl-events.js` report the `ct_session` session ID that `ct_page_view` reports (read from `window.ClickTrailSession`; dataLayer `ct_session_id`, server copy `session_id`) and fall back to the `ct_session_id` key only when no session object is exposed, for example with attribution switched off
 - these identifiers are minted only on consent-gated code paths and are removed again on denial or withdrawal. Attribution runtime (`Identity.sessionId()` / `Identity.visitorId()` in `clicutcl-attribution.js`): created on the first `Identity.get()` call, which only the capture run, the form injector and the API re-announce reach after the `liveConsentAllows()` gate. That gate is true when consent is resolved with marketing granted, or when consent is unresolved and the `requireConsent` setting is off — so with consent not required, the IDs are written without any explicit grant. Events runtime (`ensureIdentity()` in `clicutcl-events.js`): created on the first `pushEvent()`, which requires `ClickTrailConsent.isGranted()` (resolved with marketing granted) regardless of `requireConsent`. Both runtimes write `sessionStorage['ct_session_id']` + cookie (1 day) and `localStorage['ct_visitor_id']` + cookie (365 days), reuse an existing value, and fall back to the cookie when storage throws. Denial or withdrawal removes the storage keys and cookies (`Identity.clear()` in the attribution runtime, `clearIdentity()` in the events runtime on a `ct:consentResolved` without marketing). Source-present / runtime-unverified.
 - the richer session object is not stored in `sessionStorage['ct_session_id']`
 - pending attribution is not written to `sessionStorage` while consent is required and unresolved

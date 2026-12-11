@@ -426,5 +426,23 @@ namespace {
 			$this->assertTrue( ( new MetForm_Adapter() )->is_active() );
 			$this->assertSame( 'MetForm', ( new MetForm_Adapter() )->get_platform_name() );
 		}
+
+		public function test_derived_channel_and_source_summary_are_filled_at_submit(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$out = ( new MetForm_Adapter() )->refresh_form_data( array( 'mf-email' => 'jonas@example.com', 'ct_channel' => 'forged', 'ct_source_summary' => '' ), '7', array(), array() );
+
+			$this->assertSame( 'Google Ads', $out['ct_channel'] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $out['ct_source_summary'] );
+		}
 	}
 }

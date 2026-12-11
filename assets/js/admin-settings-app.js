@@ -216,6 +216,182 @@
         ]);
     }
 
+    // UTM link builder (#261). The server builds the link and runs the existing classifier
+    // (Gf_Channel_Resolver) through clicutcl_build_utm_link; nothing is stored or sent off the site.
+    var UTM_FIELDS = ['url', 'source', 'medium', 'campaign', 'term', 'content'];
+
+    function utmFieldLabel(field) {
+        return {
+            url: __('Landing page URL', 'click-trail-handler'),
+            source: __('Source (utm_source)', 'click-trail-handler'),
+            medium: __('Medium (utm_medium)', 'click-trail-handler'),
+            campaign: __('Campaign (utm_campaign)', 'click-trail-handler'),
+            term: __('Term (utm_term, optional)', 'click-trail-handler'),
+            content: __('Content (utm_content, optional)', 'click-trail-handler')
+        }[field] || field;
+    }
+
+    function utmErrorText(field, code) {
+        var label = utmFieldLabel(field);
+        if (code === 'required') {
+            return __('Required:', 'click-trail-handler') + ' ' + label;
+        }
+        if (code === 'scheme') {
+            return __('Use an http:// or https:// landing page URL.', 'click-trail-handler');
+        }
+        if (code === 'credentials') {
+            return __('Remove the user name and password from the landing page URL.', 'click-trail-handler');
+        }
+        return __('Not a valid value (control characters or a malformed URL):', 'click-trail-handler') + ' ' + label;
+    }
+
+    function UtmLinkBuilder() {
+        var valuesState = useState({});
+        var values = valuesState[0];
+        var setValues = valuesState[1];
+        var resultState = useState(null);
+        var result = resultState[0];
+        var setResult = resultState[1];
+        var errorsState = useState({});
+        var errors = errorsState[0];
+        var setErrors = errorsState[1];
+        var busyState = useState(false);
+        var busy = busyState[0];
+        var setBusy = busyState[1];
+        var copyState = useState('');
+        var copyStatus = copyState[0];
+        var setCopyStatus = copyState[1];
+
+        function change(field, value) {
+            setValues(function (prev) {
+                var next = Object.assign({}, prev);
+                next[field] = value;
+                return next;
+            });
+            setResult(null);
+            setCopyStatus('');
+        }
+
+        function build() {
+            var payload = {};
+            UTM_FIELDS.forEach(function (field) {
+                payload[field] = String(values[field] || '');
+            });
+            setBusy(true);
+            setErrors({});
+            setResult(null);
+            setCopyStatus('');
+            postAjax('clicutcl_build_utm_link', payload)
+                .then(function (json) {
+                    if (json && json.success && json.data) {
+                        setResult(json.data);
+                        return;
+                    }
+                    var data = json && json.data ? json.data : {};
+                    setErrors(data.errors && typeof data.errors === 'object' ? data.errors : { url: 'invalid' });
+                })
+                .catch(function () {
+                    setErrors({ _request: 'failed' });
+                })
+                .finally(function () {
+                    setBusy(false);
+                });
+        }
+
+        function copy() {
+            if (!result || !result.url || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+                setCopyStatus(__('Copy the link from the field above.', 'click-trail-handler'));
+                return;
+            }
+            navigator.clipboard.writeText(result.url).then(function () {
+                setCopyStatus(__('Link copied.', 'click-trail-handler'));
+            }, function () {
+                setCopyStatus(__('Copy the link from the field above.', 'click-trail-handler'));
+            });
+        }
+
+        var messages = [];
+        if (result) {
+            var warnings = Array.isArray(result.warnings) ? result.warnings : [];
+            var notes = Array.isArray(result.notes) ? result.notes : [];
+            if (warnings.indexOf('unknown') !== -1) {
+                messages.push({ warning: true, text: __('A click on this link that arrives without a referrer will be stored as Unknown. Check the source and medium.', 'click-trail-handler') });
+            }
+            if (warnings.indexOf('medium_not_paid') !== -1) {
+                messages.push({ warning: true, text: __('This medium looks paid but is not treated as paid, so the click is not labelled as an ad click. Channel instead:', 'click-trail-handler') + ' ' + String(result.channel || '') });
+            }
+            if (notes.indexOf('macro') !== -1) {
+                messages.push({ text: __('The link contains a {placeholder}. The ad platform must replace it; ClickTrail drops values that arrive still wrapped in {{ }}.', 'click-trail-handler') });
+            }
+            if (notes.indexOf('other_host') !== -1) {
+                messages.push({ text: __('The landing page is on another host. ClickTrail must run on that site to capture the click.', 'click-trail-handler') });
+            }
+        }
+
+        return el(AppCard, {
+            sectionId: 'capture-utm-builder',
+            icon: 'dashicons-admin-links',
+            title: __('UTM link builder', 'click-trail-handler'),
+            description: __('Build a tagged campaign link and see which channel ClickTrail will give it. Nothing is saved.', 'click-trail-handler')
+        }, [
+            el('div', { key: 'fields' }, UTM_FIELDS.map(function (field) {
+                return wrapControl('utm-' + field, el(TextControl, {
+                    label: utmFieldLabel(field),
+                    value: String(values[field] || ''),
+                    placeholder: field === 'url' ? 'https://example.com/offer' : '',
+                    onChange: function (value) {
+                        change(field, value);
+                    }
+                }));
+            })),
+            Object.keys(errors).length
+                ? el('div', { key: 'errors' }, Object.keys(errors).map(function (field) {
+                    return el(InlineNotice, {
+                        key: 'error-' + field,
+                        warning: true,
+                        icon: 'dashicons-warning',
+                        text: field === '_request'
+                            ? __('The link could not be built. Reload the page and try again.', 'click-trail-handler')
+                            : utmErrorText(field, errors[field])
+                    });
+                }))
+                : null,
+            el('div', { key: 'actions', className: 'clicktrail-setting-block' }, el(Button, {
+                variant: 'secondary',
+                isBusy: busy,
+                disabled: busy,
+                onClick: build
+            }, __('Build link', 'click-trail-handler'))),
+            result
+                ? el('div', { key: 'result' }, [
+                    wrapControl('utm-output', el(TextControl, {
+                        label: __('Tagged link', 'click-trail-handler'),
+                        value: String(result.url || ''),
+                        readOnly: true,
+                        onChange: function () {}
+                    })),
+                    el('div', { key: 'copy', className: 'clicktrail-setting-block' }, [
+                        el(Button, { key: 'copy-button', variant: 'secondary', onClick: copy }, __('Copy link', 'click-trail-handler')),
+                        copyStatus ? el('span', { key: 'copy-status', role: 'status' }, ' ' + copyStatus) : null
+                    ]),
+                    el(InlineNotice, {
+                        key: 'channel',
+                        icon: 'dashicons-chart-area',
+                        text: __('Channel ClickTrail gives this link:', 'click-trail-handler') + ' ' + String(result.channel || '')
+                    })
+                ].concat(messages.map(function (message, index) {
+                    return el(InlineNotice, {
+                        key: 'message-' + index,
+                        warning: !!message.warning,
+                        icon: message.warning ? 'dashicons-warning' : 'dashicons-info-outline',
+                        text: message.text
+                    });
+                })))
+                : null,
+            el('p', { key: 'referrer-note', className: 'description' }, __('The check assumes the click arrives without a referrer. A click with a referrer, for example a link clicked on facebook.com, can get a different channel.', 'click-trail-handler'))
+        ]);
+    }
+
     function SetupChecklist(props) {
         var items = Array.isArray(props.items) ? props.items : [];
         if (!items.length) {
@@ -291,7 +467,7 @@
         var tabState = useState(String(config.activeTab || 'capture'));
         var activeTab = tabState[0];
         var setActiveTab = tabState[1];
-        var pendingSectionState = useState('');
+        var pendingSectionState = useState(String(window.location.hash || '').replace(/^#/, ''));
         var pendingSection = pendingSectionState[0];
         var setPendingSection = pendingSectionState[1];
 
@@ -302,6 +478,22 @@
         var sgtmPreviewLoadingState = useState(false);
         var sgtmPreviewLoading = sgtmPreviewLoadingState[0];
         var setSgtmPreviewLoading = sgtmPreviewLoadingState[1];
+
+        var formConnectionsState = useState(null);
+        var formConnections = formConnectionsState[0];
+        var setFormConnections = formConnectionsState[1];
+
+        var formConnectionsLoadingState = useState(false);
+        var formConnectionsLoading = formConnectionsLoadingState[0];
+        var setFormConnectionsLoading = formConnectionsLoadingState[1];
+
+        var connectingState = useState('');
+        var connecting = connectingState[0];
+        var setConnecting = connectingState[1];
+
+        var connectResultsState = useState({});
+        var connectResults = connectResultsState[0];
+        var setConnectResults = connectResultsState[1];
 
         var tabs = config.tabs || {};
         var tabOrder = ['capture', 'forms', 'events', 'delivery'];
@@ -501,6 +693,127 @@
                 });
         }
 
+        function loadFormConnections() {
+            setFormConnectionsLoading(true);
+            return postAjax('clicutcl_list_form_connections', {})
+                .then(function (json) {
+                    if (!json || !json.success) {
+                        throw new Error('list_failed');
+                    }
+                    setFormConnections(json.data || { groups: [] });
+                })
+                .catch(function () {
+                    setFormConnections({ groups: [], error: true });
+                })
+                .finally(function () {
+                    setFormConnectionsLoading(false);
+                });
+        }
+
+        useEffect(function () {
+            if (activeTab === 'forms' && formConnections === null && !formConnectionsLoading) {
+                loadFormConnections();
+            }
+        }, [activeTab]);
+
+        // Connect one form: the server re-reads it and adds only the standard ct_* fields it lacks.
+        function connectForm(builder, formId) {
+            var rowKey = builder + ':' + formId;
+            setConnecting(rowKey);
+            postAjax('clicutcl_connect_form_fields', { builder: builder, form_id: String(formId) })
+                .then(function (json) {
+                    var data = (json && json.data) || {};
+                    setConnectResults(function (prev) {
+                        var next = Object.assign({}, prev);
+                        next[rowKey] = {
+                            ok: !!(json && json.success),
+                            message: String(data.message || __('Connect failed.', 'click-trail-handler')),
+                            notes: Array.isArray(data.notes) ? data.notes : []
+                        };
+                        return next;
+                    });
+                    return loadFormConnections();
+                })
+                .catch(function () {
+                    setConnectResults(function (prev) {
+                        var next = Object.assign({}, prev);
+                        next[rowKey] = { ok: false, message: __('Connect failed.', 'click-trail-handler'), notes: [] };
+                        return next;
+                    });
+                })
+                .finally(function () {
+                    setConnecting('');
+                });
+        }
+
+        function renderFormFieldSetup() {
+            var groups = formConnections && Array.isArray(formConnections.groups) ? formConnections.groups : [];
+            var standard = formConnections && Array.isArray(formConnections.standard) ? formConnections.standard : [];
+            var stateLabels = {
+                connected: __('Connected', 'click-trail-handler'),
+                partial: __('Partly connected', 'click-trail-handler'),
+                none: __('Not connected', 'click-trail-handler')
+            };
+            var children = [];
+
+            if (formConnectionsLoading && formConnections === null) {
+                return [el(Spinner, { key: 'spinner' })];
+            }
+            if (formConnections && formConnections.error) {
+                return [el(InlineNotice, { key: 'error', warning: true, text: __('The form list could not be loaded.', 'click-trail-handler') })];
+            }
+            if (!groups.length) {
+                return [el(InlineNotice, { key: 'empty', text: __('No Gravity Forms, WPForms, Formidable Forms or Forminator forms found.', 'click-trail-handler') })];
+            }
+
+            if (standard.length) {
+                children.push(el('p', { key: 'standard', className: 'description' },
+                    __('Connect adds the missing hidden fields of this set to one form: ', 'click-trail-handler') + standard.join(', ') + '. ' +
+                    __('Fields you added by hand are kept. The fields render empty and are filled when the form is submitted.', 'click-trail-handler')));
+            }
+
+            groups.forEach(function (group) {
+                var forms = Array.isArray(group.forms) ? group.forms : [];
+                children.push(el('h4', { key: 'h-' + group.builder }, String(group.label || group.builder)));
+                if (group.note) {
+                    children.push(el(InlineNotice, { key: 'note-' + group.builder, text: String(group.note) }));
+                }
+                if (!forms.length) {
+                    children.push(el('p', { key: 'none-' + group.builder, className: 'description' }, __('No published forms.', 'click-trail-handler')));
+                    return;
+                }
+                children.push(el('ul', { key: 'list-' + group.builder, className: 'clicktrail-plain-list' }, forms.map(function (form) {
+                    var rowKey = group.builder + ':' + form.id;
+                    var result = connectResults[rowKey];
+                    var missing = Array.isArray(form.missing) ? form.missing : [];
+                    return el('li', { key: rowKey, className: 'clicktrail-setting-block' }, [
+                        el('strong', { key: 'title' }, String(form.title || ('#' + form.id))),
+                        el('span', { key: 'state' }, ' ' + (stateLabels[form.state] || '') + (form.state === 'partial' && missing.length ? ' (' + __('missing', 'click-trail-handler') + ': ' + missing.join(', ') + ')' : '') + ' '),
+                        group.can_connect && form.state !== 'connected'
+                            ? el(Button, {
+                                key: 'connect',
+                                variant: 'secondary',
+                                isBusy: connecting === rowKey,
+                                disabled: !!connecting,
+                                onClick: function () {
+                                    connectForm(group.builder, form.id);
+                                }
+                            }, __('Connect', 'click-trail-handler'))
+                            : null,
+                        result
+                            ? el(InlineNotice, {
+                                key: 'result',
+                                warning: !result.ok,
+                                text: [result.message].concat(result.notes).join(' ')
+                            })
+                            : null
+                    ]);
+                })));
+            });
+
+            return children;
+        }
+
         function computeStatusItems() {
             var providers = ['calendly', 'hubspot', 'typeform'];
             var providersOn = providers.some(function (provider) {
@@ -674,7 +987,8 @@
                     renderTextarea('capture.embed_domains', __('Embedded widget hosts', 'click-trail-handler'), __('Exact hosts of booking or form iframes your own script loads. Your script calls window.ClickTrail.decorateEmbedUrl(url) to add UTMs and one click ID.', 'click-trail-handler'), {
                         placeholder: 'booking.example.com'
                     })
-                ])
+                ]),
+                el(UtmLinkBuilder, { key: 'capture-utm-builder' })
             ];
         }
 
@@ -728,6 +1042,13 @@
                         disabled: !formFallbackEnabled
                     })
                 ]),
+                el(AppCard, {
+                    key: 'forms-field-setup',
+                    sectionId: 'forms-field-setup',
+                    icon: 'dashicons-forms',
+                    title: __('Form field setup', 'click-trail-handler'),
+                    description: __('Gravity Forms, WPForms, Formidable Forms and Forminator need ct_* fields in each form. Connect adds them to one form at a time.', 'click-trail-handler')
+                }, renderFormFieldSetup()),
                 el(AppCard, {
                     key: 'forms-whatsapp',
                     sectionId: 'forms-whatsapp',
@@ -908,7 +1229,7 @@
                     }),
                     el(InlineNotice, {
                         key: 'events-woo-purchase',
-                        text: __('Purchase events are pushed automatically on the thank-you page and can also flow into ClickTrail\'s server-side delivery adapters when Delivery is enabled.', 'click-trail-handler')
+                        text: __('Purchase events are pushed in the browser and can also flow into ClickTrail\'s server-side delivery adapters when Delivery is enabled. When they count is set under Conversion semantics below.', 'click-trail-handler')
                     }),
                     renderToggle('events.woocommerce_storefront_events', __('Enable WooCommerce storefront events', 'click-trail-handler'), __('Emit GA4-style `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout` events through ClickTrail\'s browser event layer. Existing installs keep this off until you enable it.', 'click-trail-handler'), {
                         disabled: !browserPipelineEnabled
@@ -925,6 +1246,28 @@
                         key: 'events-woo-verify',
                         text: __('Verify WooCommerce order attribution in the order screen, storefront/browser events with GTM Preview or the dataLayer, and server-side traces from ClickTrail > Diagnostics.', 'click-trail-handler')
                     })
+                ]),
+                el(AppCard, {
+                    key: 'events-conversion-semantics',
+                    sectionId: 'events-conversion-semantics',
+                    icon: 'dashicons-yes-alt',
+                    title: __('Conversion semantics', 'click-trail-handler'),
+                    description: __('Decide what counts as a purchase and whether a thank-you page counts as a lead.', 'click-trail-handler')
+                }, [
+                    renderSelect('capture.purchase_trigger', __('Purchase counts when', 'click-trail-handler'), __('A purchase is reported when the order reaches a paid status: processing or completed in WooCommerce, completed in Easy Digital Downloads. Bank transfers and orders waiting for payment are not counted until they are paid. Cash on delivery counts when WooCommerce marks it processing, which is before the cash is collected. The thank-you page is reported separately as `ct_thank_you_view`.', 'click-trail-handler'), {}, [
+                        { label: __('The order is paid (recommended)', 'click-trail-handler'), value: 'paid' },
+                        { label: __('The visitor reaches the thank-you page (legacy)', 'click-trail-handler'), value: 'thankyou' }
+                    ]),
+                    el(InlineNotice, {
+                        key: 'events-purchase-trigger-warning',
+                        warning: true,
+                        text: __('Changing this changes your reported revenue. Before you switch, move any Google Tag Manager trigger or ad conversion that fires on the thank-you page URL to the `purchase` event, or the same sale is counted twice.', 'click-trail-handler')
+                    }),
+                    renderSelect('capture.thank_you_lead', __('Thank-you page counts as a lead', 'click-trail-handler'), __('Pages added with `clicutcl_thank_you_matchers` are always reported as `ct_thank_you_view`. Choose Only when no form submit was seen if some of your forms have no ClickTrail integration; Always counts every visit to the page as a lead, including reloads in a new tab.', 'click-trail-handler'), {}, [
+                        { label: __('Never: only the form submit is a lead (recommended)', 'click-trail-handler'), value: 'never' },
+                        { label: __('Only when no form submit was seen in this visit', 'click-trail-handler'), value: 'fallback' },
+                        { label: __('Always (legacy)', 'click-trail-handler'), value: 'always' }
+                    ])
                 ]),
                 el(AppCard, {
                     key: 'events-destinations',

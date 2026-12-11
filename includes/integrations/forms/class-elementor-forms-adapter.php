@@ -160,7 +160,8 @@ class Elementor_Forms_Adapter extends Abstract_Form_Adapter {
 				}
 			}
 		}
-		$carries_ct_field = ! empty( $posted );
+		// Derived-only forms (`ct_channel` / `ct_source_summary`, #259) keep the full cookie record.
+		$carries_ct_field = ! empty( $this->without_derived_keys( $posted ) );
 		if ( $carries_ct_field ) {
 			foreach ( $this->resolve_submitted_attribution( $posted, false ) as $key => $value ) {
 				if ( '' !== $value && array_key_exists( $key, $posted ) ) {

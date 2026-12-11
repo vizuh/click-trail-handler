@@ -231,5 +231,38 @@ namespace {
 			$_COOKIE['production_consent']                   = 'denied';
 			$check( 'consent blocked' );
 		}
+
+		public function test_derived_channel_and_source_summary_are_filled_at_submit(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$form_data = array(
+				'id'     => 9,
+				'fields' => array(
+					6 => array( 'id' => 6, 'type' => 'hidden', 'label' => 'Channel', 'css' => 'ct_channel' ),
+					7 => array( 'id' => 7, 'type' => 'hidden', 'label' => 'ct_source_summary', 'css' => '' ),
+				),
+			);
+			$fields    = array(
+				6 => array( 'name' => 'Channel', 'value' => 'forged', 'id' => 6, 'type' => 'hidden' ),
+				7 => array( 'name' => 'ct_source_summary', 'value' => '', 'id' => 7, 'type' => 'hidden' ),
+			);
+
+			$out = ( new WPForms_Adapter() )->refresh_fields( $fields, array(), $form_data );
+
+			$this->assertSame( 'Google Ads', $out[6]['value'] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $out[7]['value'] );
+
+			$this->opt_in_to_server_render();
+			$this->assertSame( self::properties(), ( new WPForms_Adapter() )->render_field_default( self::properties(), $form_data['fields'][7], $form_data ) );
+		}
 	}
 }

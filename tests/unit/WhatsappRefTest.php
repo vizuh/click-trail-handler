@@ -725,7 +725,7 @@ namespace {
 
 		public function test_installer_cleanup_privacy_and_uninstall_cover_the_table(): void {
 			$root = dirname( __DIR__, 2 );
-			$this->assertStringContainsString( 'public const DB_VERSION = 5;', (string) file_get_contents( $root . '/includes/database/class-installer.php' ) );
+			$this->assertStringContainsString( 'public const DB_VERSION = 6;', (string) file_get_contents( $root . '/includes/database/class-installer.php' ) );
 			$this->assertStringContainsString( 'clicutcl_whatsapp_refs', (string) file_get_contents( $root . '/includes/database/class-installer.php' ) );
 			$this->assertStringContainsString( 'Whatsapp_Ref_Store::purge_expired', (string) file_get_contents( $root . '/includes/utils/class-cleanup.php' ) );
 			$this->assertStringContainsString( 'Whatsapp_Ref_Store::delete_by_visitor_ids', (string) file_get_contents( $root . '/includes/privacy/class-privacy-handler.php' ) );

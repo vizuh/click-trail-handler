@@ -17,8 +17,11 @@ Form behavior differs by adapter:
 - Gravity Forms, WPForms, Formidable Forms, Forminator and Elementor Forms Pro need the matching `ct_*` hidden fields you want stored or exported (see below for how each plugin identifies them).
 - SureForms needs no field to keep attribution (ClickTrail writes it to the entry's extra data and its own lead); to see values in the entry and the notification email, add Text fields whose label is exactly `ct_<key>` (see below).
 - Elementor Forms Pro and Ninja Forms also keep attribution on the submission record itself.
+- JetFormBuilder and Kadence Blocks Forms (Advanced Form block) need Hidden fields named `ct_<key>` (see below). Neither has been run on a live site yet.
 
 Every adapter refreshes the `ct_*` fields from the attribution cookie sent with the submit, so a form submitted on the landing page stores the click ID of that visit rather than the empty or previous value the page rendered. This is unit-tested, not yet verified on a live install of each form plugin.
+
+**Lead source in the notification email.** To see where a lead came from without opening reports, add one hidden field named `ct_source_summary` (marked like any other `ct_<key>` field for your builder, see below) and put it in the admin notification email. At submit time ClickTrail fills it from the visitor's consented cookie with `<channel> / <campaign> / <landing page path>`, for example `Google Ads / spring-sale / /landing` or `Google Organic / (not set) / /blog/post/`; add `ct_channel` for the channel alone (`Google Ads`). Both are empty without a cookie or consent, and are never written into the page HTML. Ninja Forms needs no field: both values appear in the submission detail. Details: `docs/reference/INTEGRATIONS.md`, "Channel and source summary fields".
 
 ### WPForms: mark the hidden fields
 
@@ -83,6 +86,24 @@ field is replaced, and with no cookie or without marketing consent it is blank.
 Independently of any field, ClickTrail logs the lead and writes the attribution and
 `ct_event_id` / `ct_lead_id` into the entry's extra data. This is unit-tested; see
 `docs/reference/INTEGRATIONS.md` for what was run in the E2E harness.
+
+### JetFormBuilder: name the Hidden fields
+
+Add a **Hidden Field** per value you want and set its **Form field name** to exactly
+`ct_<key>` (for example `ct_gclid`, `ct_lt_source`). Leave its value empty and turn
+**Render in HTML** off, or at least do not give it a value source such as a query
+variable: a value rendered into the page would be cached and shown to other visitors.
+ClickTrail sets the value when the form is submitted, from the attribution cookie, before
+JetFormBuilder runs its actions, so the email and the Save Form Record entry show the same
+value. Keep the **Save Form Record** action if you want the values stored in JetFormBuilder.
+
+### Kadence Blocks: name the Hidden fields (Advanced Form block)
+
+In an **Advanced Form** block, add a **Hidden** field per value and set its **Field Name**
+to exactly `ct_<key>`. Leave the default value empty (no URL parameter or shortcode).
+ClickTrail sets the value at submit, before Kadence sends the email; Kadence Blocks (free)
+stores no entries, so the values reach the email and ClickTrail's own lead. The older
+**Form** block is not supported.
 
 ### Elementor Forms Pro: set the field ID
 

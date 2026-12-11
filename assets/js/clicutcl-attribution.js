@@ -1762,7 +1762,9 @@
     const BotDetector = {
         isBot: function () {
             const ua = navigator.userAgent || "";
-            // Common bots list
+            // Decides whether attribution capture runs, so it also catches headless browsers and
+            // link-preview fetchers. Not the same list as Bot_Request::DEFAULT_TOKENS (PHP), which
+            // decides whether a thank-you request is the buyer; keep them apart (specs/031-thank-you-bot-gate).
             const bots = [
                 "googlebot", "bingbot", "yandexbot", "duckduckbot", "baiduspider",
                 "twitterbot", "facebookexternalhit", "rogerbot", "linkedinbot",
@@ -1775,9 +1777,9 @@
                 "telegrambot", "semrushbot", "mj12bot", "ahrefsbot", "dotbot"
             ];
 
-            // 1. User Agent Check
+            // 1. User Agent Check (case-insensitive: entries such as "vkShare" are lowercased too)
             const lowerUa = ua.toLowerCase();
-            if (bots.some(b => lowerUa.indexOf(b) !== -1)) return true;
+            if (bots.some(b => lowerUa.indexOf(b.toLowerCase()) !== -1)) return true;
 
             // 2. Headless Browser Check (WebDriver)
             if (navigator.webdriver) return true;
@@ -2114,6 +2116,7 @@
     const Identity = {
         clear: function () {
             try { sessionStorage.removeItem('ct_session_id'); } catch (e) {}
+            try { sessionStorage.removeItem('ct_lead_seen'); } catch (e) {}
             try { localStorage.removeItem('ct_visitor_id'); } catch (e) {}
             Store.removeCookie('ct_session_id');
             Store.removeCookie('ct_visitor_id');
@@ -2844,6 +2847,9 @@
                 form_id: id,
                 attribution: data
             }));
+            // Session evidence for `thank_you_lead = fallback`: a lead was already counted in this tab.
+            // Holds no form content and is cleared on consent withdrawal.
+            try { sessionStorage.setItem('ct_lead_seen', '1'); } catch (e) {}
         }
 
         initWhatsAppListener(data) {

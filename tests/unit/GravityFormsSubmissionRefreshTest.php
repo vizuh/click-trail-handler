@@ -183,5 +183,25 @@ namespace {
 			$_COOKIE['production_consent']                   = 'denied';
 			$check( 'consent blocked' );
 		}
+
+		public function test_derived_channel_and_source_summary_use_the_stored_lt_channel_rule_and_filter(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$form             = $this->form();
+			$form['fields'][] = (object) array( 'id' => 10, 'type' => 'hidden', 'allowsPrepopulate' => true, 'inputName' => 'ct_channel' );
+			$form['fields'][] = (object) array( 'id' => 11, 'type' => 'hidden', 'allowsPrepopulate' => true, 'inputName' => 'ct_source_summary' );
+			$_POST['input_10'] = 'posted';
+			$_POST['input_11'] = 'posted';
+			$seen              = array();
+			$GLOBALS['clicktrail_test_filters']['clicutcl_gf_channel_label'] = static function ( $label, $payload, $entry, $filter_form ) use ( &$seen ) {
+				$seen = array( $label, $entry, $filter_form['id'] );
+				return $label . ' (filtered)';
+			};
+
+			( new Gravity_Forms_Adapter() )->refresh_submitted_fields( $form );
+
+			$this->assertSame( array( 'Facebook Organic', array(), 1 ), $seen, 'No lt_channel: the GF fallback, before the entry exists.' );
+			$this->assertSame( 'Facebook Organic (filtered)', $_POST['input_10'] );
+			$this->assertSame( "Facebook Organic (filtered) / o\\'brien / (not set)", $_POST['input_11'] );
+		}
 	}
 }

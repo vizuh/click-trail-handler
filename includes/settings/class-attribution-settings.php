@@ -26,6 +26,19 @@ class Attribution_Settings {
 	const OPTION_NAME = 'clicutcl_attribution_settings';
 
 	/**
+	 * `purchase_trigger` values: the legacy thank-you trigger (default) and the paid-order trigger.
+	 */
+	const PURCHASE_TRIGGER_THANKYOU = 'thankyou';
+	const PURCHASE_TRIGGER_PAID     = 'paid';
+
+	/**
+	 * `thank_you_lead` values: legacy `always` (default), `fallback` and `never`.
+	 */
+	const THANK_YOU_LEAD_ALWAYS   = 'always';
+	const THANK_YOU_LEAD_FALLBACK = 'fallback';
+	const THANK_YOU_LEAD_NEVER    = 'never';
+
+	/**
 	 * Settings data.
 	 *
 	 * @var array
@@ -159,5 +172,54 @@ class Attribution_Settings {
 	 */
 	public function is_gf_tracking_default_enabled() {
 		return isset( $this->settings['gf_tracking_default_enabled'] ) ? (bool) $this->settings['gf_tracking_default_enabled'] : true;
+	}
+
+	/**
+	 * Valid `purchase_trigger` values.
+	 *
+	 * @return string[]
+	 */
+	public static function purchase_triggers(): array {
+		return array( self::PURCHASE_TRIGGER_THANKYOU, self::PURCHASE_TRIGGER_PAID );
+	}
+
+	/**
+	 * Valid `thank_you_lead` values.
+	 *
+	 * @return string[]
+	 */
+	public static function thank_you_lead_modes(): array {
+		return array( self::THANK_YOU_LEAD_ALWAYS, self::THANK_YOU_LEAD_FALLBACK, self::THANK_YOU_LEAD_NEVER );
+	}
+
+	/**
+	 * When a commerce `purchase` counts: `thankyou` (legacy) or `paid`.
+	 *
+	 * A missing or invalid value reads as `thankyou`, so an upgrade changes nothing; only a fresh
+	 * install is seeded `paid` (Installer::seed_fresh_install_defaults()).
+	 *
+	 * @param array|null $options Attribution settings; null reads the stored option.
+	 * @return string
+	 */
+	public static function get_purchase_trigger( ?array $options = null ): string {
+		$options = null === $options ? self::get_all() : $options;
+		$value   = isset( $options['purchase_trigger'] ) && is_string( $options['purchase_trigger'] ) ? $options['purchase_trigger'] : '';
+
+		return in_array( $value, self::purchase_triggers(), true ) ? $value : self::PURCHASE_TRIGGER_THANKYOU;
+	}
+
+	/**
+	 * Whether a matched thank-you page also pushes the legacy `lead`: `always` (legacy), `fallback` or `never`.
+	 *
+	 * A missing or invalid value reads as `always`; only a fresh install is seeded `never`.
+	 *
+	 * @param array|null $options Attribution settings; null reads the stored option.
+	 * @return string
+	 */
+	public static function get_thank_you_lead( ?array $options = null ): string {
+		$options = null === $options ? self::get_all() : $options;
+		$value   = isset( $options['thank_you_lead'] ) && is_string( $options['thank_you_lead'] ) ? $options['thank_you_lead'] : '';
+
+		return in_array( $value, self::thank_you_lead_modes(), true ) ? $value : self::THANK_YOU_LEAD_ALWAYS;
 	}
 }

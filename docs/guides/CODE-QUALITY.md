@@ -17,6 +17,24 @@ This document summarizes the current quality posture of the repository and the m
 - A lightweight feature registry now reduces hard-coded adapter and destination drift across admin, dispatcher, docs, and QA.
 - The repository now includes a structural smoke harness for registry-backed capability checks.
 
+## Enforced Gates
+
+CI enforces these on every PR (`docs/adr/0001-enforceable-quality-gates.md`):
+
+- PHPCS (`phpcs.xml.dist`), PHPCompatibility for PHP 8.1+, PHPUnit on PHP 8.1 to 8.3, the Node suites.
+- PHPStan level 5 (`composer run phpstan`), with a shrink-only `phpstan-baseline.neon` (59 findings
+  when introduced). An unqualified global class inside a `CLICUTCL\` namespace is always reported.
+- `tools/qa/quality-ratchet.js` (`npm run quality:ratchet` locally): suppressions, skips, baseline size,
+  ignore rules and phpcs exclusions may not grow; PHPStan level, strict PHPUnit flags, the test count
+  and the required CI gate commands may not shrink. Exceptions need the `quality-exception` label.
+- `tests/unit/FormPlatformRegistryContractTest.php`: adapter files, register map, `PLATFORM_KEYS`,
+  `form_capture` defaults and the doc slug lists agree.
+- Advisory: `tools/qa/new-tests-on-base.sh` reports added test files that already pass on the base
+  commit.
+
+Current debt to burn down: 250 `phpcs:ignore` / `phpcs:disable` annotations in plugin PHP (most are
+justified WordPress.org Plugin Check false positives) and the PHPStan baseline.
+
 ## Current Maintenance Hotspots
 
 ## 1. ~~Compatibility admin logic inside `class-admin.php`~~ — resolved

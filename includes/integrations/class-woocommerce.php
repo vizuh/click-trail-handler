@@ -13,6 +13,8 @@ use CLICUTCL\Modules\GTM\GTM_Settings;
 use CLICUTCL\Privacy\Woo_Order_Privacy;
 use CLICUTCL\Server_Side\Dispatcher;
 use CLICUTCL\Server_Side\Consent;
+use CLICUTCL\Settings\Attribution_Settings;
+use CLICUTCL\Tracking\Bot_Request;
 use CLICUTCL\Tracking\Claim_Lock;
 use CLICUTCL\Tracking\Event_Translator_V1_To_V2;
 use CLICUTCL\Tracking\Identity_Resolver;
@@ -49,6 +51,26 @@ class WooCommerce {
 	 * Seconds a thank-you dispatch lock may be held before it is considered stale.
 	 */
 	private const PURCHASE_LOCK_TTL = 30;
+
+	/**
+	 * Order meta key recording which `purchase` channels are done.
+	 *
+	 * Values: '' (none), `server`, `browser`, `yes` (both; the legacy value). Any other truthy value
+	 * written by an older release also reads as both.
+	 */
+	public const PURCHASE_MARKER_META_KEY = '_clicutcl_tracking_sent';
+
+	/**
+	 * Purchase marker channel values.
+	 */
+	public const PURCHASE_CHANNEL_SERVER  = 'server';
+	public const PURCHASE_CHANNEL_BROWSER = 'browser';
+	public const PURCHASE_CHANNELS_BOTH   = 'yes';
+
+	/**
+	 * `created_via` values WooCommerce sets for a shopper checkout (classic and Store API).
+	 */
+	private const PURCHASE_CREATED_VIA = array( 'checkout', 'store-api' );
 
 	/**
 	 * Initialize hooks.
@@ -247,6 +269,22 @@ class WooCommerce {
 			return;
 		}
 
+		// A crawler, link-preview fetcher or read-aloud agent opening the order-received URL is not
+		// the buyer: emit nothing and leave the marker untouched so the buyer's own load still counts.
+		$bot_token = Bot_Request::matched_token();
+		if ( '' !== $bot_token ) {
+			Bot_Request::log_gated( 'woocommerce_thankyou', (int) $order_id, $bot_token );
+			return;
+		}
+
+		// The thank-you page is a funnel step in every mode, reported apart from the purchase.
+		$this->render_thank_you_view( $order );
+
+		if ( Attribution_Settings::PURCHASE_TRIGGER_PAID === Attribution_Settings::get_purchase_trigger() ) {
+			$this->push_paid_purchase_event( $order );
+			return;
+		}
+
 		if ( $order->get_meta( '_clicutcl_tracking_sent', true ) ) {
 			return;
 		}
@@ -301,6 +339,313 @@ class WooCommerce {
 		} finally {
 			$this->release_purchase_lock( (int) $order_id, $lock );
 		}
+	}
+
+	/**
+	 * Thank-you page in `paid` mode: push the browser `purchase` only for a paid, eligible order, and
+	 * send the server copy from here when the paid hooks have not (a silently paid order).
+	 *
+	 * The caller has already applied the consent and bot gates.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return void
+	 */
+	private function push_paid_purchase_event( $order ): void {
+		if ( ! $this->is_order_paid( $order ) || ! $this->is_purchase_eligible( $order ) ) {
+			return;
+		}
+
+		$marker = (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true );
+		if ( self::marker_has_channel( $marker, self::PURCHASE_CHANNEL_BROWSER ) && self::marker_has_channel( $marker, self::PURCHASE_CHANNEL_SERVER ) ) {
+			return;
+		}
+
+		if ( ! $this->is_within_retention( $order ) ) {
+			return;
+		}
+
+		$order_id = (int) $order->get_id();
+		$lock     = $this->acquire_purchase_lock( $order_id );
+		if ( '' === $lock ) {
+			return;
+		}
+
+		try {
+			// The marker may have changed between the read above and the claim (a paid hook in another request).
+			$order  = $this->reload_order( $order );
+			$marker = (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true );
+			if ( self::marker_has_channel( $marker, self::PURCHASE_CHANNEL_BROWSER ) && self::marker_has_channel( $marker, self::PURCHASE_CHANNEL_SERVER ) ) {
+				return;
+			}
+
+			$attribution = $this->collect_order_attribution( $order );
+			$flat_attr   = $this->flatten_attribution_for_event( $attribution );
+			$payload     = $this->build_filtered_purchase_payload( $order, $attribution );
+
+			// Claim_Lock::acquire() is not reentrant, so the server copy goes through the locked half
+			// of the dispatch under the claim this request already holds.
+			$this->dispatch_purchase_locked( $order, 'woocommerce_thankyou', $payload );
+
+			if ( ! self::marker_has_channel( (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true ), self::PURCHASE_CHANNEL_BROWSER ) ) {
+				$datalayer = $this->build_purchase_datalayer_payload( $payload, $flat_attr );
+				?>
+			<script>
+				window.dataLayer = window.dataLayer || [];
+				window.dataLayer.push(<?php echo wp_json_encode( $datalayer ); ?>);
+			</script>
+				<?php
+				$order->update_meta_data( self::PURCHASE_MARKER_META_KEY, self::marker_with_channel( (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true ), self::PURCHASE_CHANNEL_BROWSER ) );
+				$order->save();
+			}
+		} finally {
+			$this->release_purchase_lock( $order_id, $lock );
+		}
+	}
+
+	/**
+	 * Server `purchase` from a paid hook in `paid` mode (`woocommerce_payment_complete` or a status change into a
+	 * paid status), so an order paid later or by a buyer who never returns is still counted.
+	 *
+	 * @param \WC_Order $order       Order instance.
+	 * @param string    $source_hook Hook that reported the payment.
+	 * @return void
+	 */
+	private function maybe_dispatch_purchase( $order, string $source_hook ): void {
+		if ( Attribution_Settings::PURCHASE_TRIGGER_PAID !== Attribution_Settings::get_purchase_trigger() ) {
+			return;
+		}
+
+		if ( ! $this->is_order_paid( $order ) || ! $this->is_purchase_eligible( $order ) || ! $this->is_within_server_retention( $order ) ) {
+			return;
+		}
+
+		if ( self::marker_has_channel( (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true ), self::PURCHASE_CHANNEL_SERVER ) ) {
+			return;
+		}
+
+		$order_id = (int) $order->get_id();
+		$lock     = $this->acquire_purchase_lock( $order_id );
+		if ( '' === $lock ) {
+			// Another request (thank-you page or the other paid hook) holds the claim and dispatches.
+			return;
+		}
+
+		try {
+			$this->dispatch_purchase_locked( $this->reload_order( $order ), $source_hook );
+		} finally {
+			$this->release_purchase_lock( $order_id, $lock );
+		}
+	}
+
+	/**
+	 * Dispatch the server `purchase` while the caller holds the order's purchase lock.
+	 *
+	 * Never acquires the lock itself. Re-reads the marker on the given order (loaded after the claim), refuses
+	 * an order created before the retention window, and marks the server channel with milestone semantics: a skipped `disabled`, `consent_denied` or
+	 * `missing_endpoint` result leaves it open, so the conversion is not lost once the blocker is fixed.
+	 *
+	 * @param \WC_Order  $order       Order instance loaded after the claim.
+	 * @param string     $source_hook Hook recorded on the trace.
+	 * @param array|null $payload     Filtered purchase payload, or null to build it here.
+	 * @return void
+	 */
+	private function dispatch_purchase_locked( $order, string $source_hook, ?array $payload = null ): void {
+		if ( self::marker_has_channel( (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true ), self::PURCHASE_CHANNEL_SERVER ) ) {
+			return;
+		}
+
+		// The thank-you page keeps its paid-date-first rule for the browser copy; the server copy never
+		// leaves for an order whose consent snapshot and attribution the retention purge may have removed.
+		if ( ! $this->is_within_server_retention( $order ) ) {
+			return;
+		}
+
+		if ( null === $payload ) {
+			$payload = $this->build_filtered_purchase_payload( $order, $this->collect_order_attribution( $order ) );
+		}
+
+		$result = $this->dispatch_order_payload( $order, $payload, 'purchase', $source_hook );
+		if ( $this->should_mark_milestone_sent( $result, false ) ) {
+			$order->update_meta_data( self::PURCHASE_MARKER_META_KEY, self::marker_with_channel( (string) $order->get_meta( self::PURCHASE_MARKER_META_KEY, true ), self::PURCHASE_CHANNEL_SERVER ) );
+			$order->save();
+		}
+	}
+
+	/**
+	 * Build the purchase payload and apply `clicutcl_woocommerce_purchase_payload`, as the thank-you path does.
+	 *
+	 * @param \WC_Order $order       Order instance.
+	 * @param array     $attribution Order attribution payload.
+	 * @return array<string, mixed>
+	 */
+	private function build_filtered_purchase_payload( $order, array $attribution ): array {
+		$payload  = $this->build_purchase_payload( $order, $attribution, $this->resolve_purchase_identity( $order ) );
+		$defaults = $payload;
+
+		/** This filter is documented in push_purchase_event(). */
+		$payload = apply_filters( 'clicutcl_woocommerce_purchase_payload', $payload, $order );
+
+		return is_array( $payload ) ? wp_parse_args( $payload, $defaults ) : $defaults;
+	}
+
+	/**
+	 * Load the order again so a marker written by another request since this one hydrated it is seen.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return \WC_Order
+	 */
+	private function reload_order( $order ) {
+		$fresh = wc_get_order( (int) $order->get_id() );
+
+		return $fresh ? $fresh : $order;
+	}
+
+	/**
+	 * Order statuses that count as paid for `purchase`: WooCommerce's own list, filterable.
+	 *
+	 * @return string[]
+	 */
+	private function paid_statuses(): array {
+		$statuses = function_exists( 'wc_get_is_paid_statuses' ) ? (array) wc_get_is_paid_statuses() : array( 'processing', 'completed' );
+
+		/**
+		 * Filter the WooCommerce order statuses at which ClickTrail reports a `purchase` in `paid` mode.
+		 *
+		 * @param string[] $statuses Status slugs without the `wc-` prefix (default `wc_get_is_paid_statuses()`).
+		 */
+		$statuses = apply_filters( 'clicutcl_woocommerce_paid_statuses', $statuses );
+
+		return array_values( array_filter( array_map( 'sanitize_key', is_array( $statuses ) ? $statuses : array() ) ) );
+	}
+
+	/**
+	 * Whether the order is in a paid status right now.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return bool
+	 */
+	private function is_order_paid( $order ): bool {
+		return in_array( sanitize_key( (string) $order->get_status() ), $this->paid_statuses(), true );
+	}
+
+	/**
+	 * Whether a paid order counts as a shopper `purchase`: created by checkout or the Store API, or a filtered value.
+	 *
+	 * Renewals (`subscription`), administrator, REST and imported orders still emit `order_paid`.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return bool
+	 */
+	private function is_purchase_eligible( $order ): bool {
+		$created_via = is_callable( array( $order, 'get_created_via' ) ) ? sanitize_key( (string) $order->get_created_via() ) : '';
+
+		/**
+		 * Filter the `created_via` values whose orders count as a `purchase` in `paid` mode.
+		 *
+		 * @param string[]  $values Default `checkout` and `store-api`.
+		 * @param \WC_Order $order  Order instance.
+		 */
+		$allowed = apply_filters( 'clicutcl_woocommerce_purchase_created_via', self::PURCHASE_CREATED_VIA, $order );
+		$allowed = array_map( 'sanitize_key', is_array( $allowed ) ? $allowed : array() );
+
+		return '' !== $created_via && in_array( $created_via, $allowed, true );
+	}
+
+	/**
+	 * Whether the server may still send a `purchase` for this order: created inside the retention window.
+	 *
+	 * The retention purge removes the consent snapshot and attribution by creation date, so an older order has
+	 * nothing left to send under the buyer's consent. An unreadable creation date also refuses.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return bool
+	 */
+	private function is_within_server_retention( $order ): bool {
+		$created = is_callable( array( $order, 'get_date_created' ) ) ? $order->get_date_created() : null;
+		$stamp   = ( is_object( $created ) && is_callable( array( $created, 'getTimestamp' ) ) ) ? (int) $created->getTimestamp() : 0;
+
+		return $stamp > 0 && $stamp >= time() - ( Woo_Order_Privacy::retention_days() * DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Whether a purchase marker value records the given channel as done.
+	 *
+	 * @param string $marker  Stored marker value.
+	 * @param string $channel `server` or `browser`.
+	 * @return bool
+	 */
+	public static function marker_has_channel( string $marker, string $channel ): bool {
+		if ( '' === $marker ) {
+			return false;
+		}
+
+		if ( self::PURCHASE_CHANNEL_SERVER === $marker || self::PURCHASE_CHANNEL_BROWSER === $marker ) {
+			return $channel === $marker;
+		}
+
+		// `yes`, and any other truthy value from an older release, means both channels are done.
+		return true;
+	}
+
+	/**
+	 * The marker value after adding a channel: the union of what was done and the new channel.
+	 *
+	 * @param string $marker  Stored marker value.
+	 * @param string $channel `server` or `browser`.
+	 * @return string
+	 */
+	public static function marker_with_channel( string $marker, string $channel ): string {
+		$other = self::PURCHASE_CHANNEL_SERVER === $channel ? self::PURCHASE_CHANNEL_BROWSER : self::PURCHASE_CHANNEL_SERVER;
+
+		return self::marker_has_channel( $marker, $other ) ? self::PURCHASE_CHANNELS_BOTH : $channel;
+	}
+
+	/**
+	 * Print the `ct_thank_you_view` funnel step for an order-received page, once per order per tab session.
+	 *
+	 * Called only after the consent and bot gates; the session marker is written by the page script.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return void
+	 */
+	private function render_thank_you_view( $order ): void {
+		$datalayer = $this->build_thank_you_datalayer( $order );
+		$marker    = 'ct_thankyou_view_' . (int) $order->get_id();
+		?>
+			<script>
+				(function () {
+					var key = <?php echo wp_json_encode( $marker ); ?>;
+					try {
+						if (window.sessionStorage.getItem(key)) { return; }
+						window.sessionStorage.setItem(key, '1');
+					} catch (e) {}
+					window.dataLayer = window.dataLayer || [];
+					window.dataLayer.push(<?php echo wp_json_encode( $datalayer ); ?>);
+				}());
+			</script>
+		<?php
+	}
+
+	/**
+	 * Build the `ct_thank_you_view` payload: status facts only, no value, items, customer data or URL.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return array<string, mixed>
+	 */
+	private function build_thank_you_datalayer( $order ): array {
+		$status = sanitize_key( (string) $order->get_status() );
+
+		return array(
+			'event'             => 'ct_thank_you_view',
+			'event_id'          => 'thank_you_view_' . (int) $order->get_id(),
+			'datalayer_version' => '2.0.0',
+			'thank_you'         => array(
+				'context'        => 'order_confirmation',
+				'order_status'   => $status,
+				'payment_state'  => in_array( $status, $this->paid_statuses(), true ) ? 'paid' : 'unpaid',
+				'transaction_id' => (string) $order->get_order_number(),
+			),
+		);
 	}
 
 	/**
@@ -373,6 +718,7 @@ class WooCommerce {
 		}
 
 		$this->maybe_dispatch_order_milestone( $order, 'order_paid', 'woocommerce_payment_complete' );
+		$this->maybe_dispatch_purchase( $order, 'woocommerce_payment_complete' );
 	}
 
 	/**
@@ -392,23 +738,22 @@ class WooCommerce {
 
 		$paid_statuses = function_exists( 'wc_get_is_paid_statuses' ) ? array_map( 'sanitize_key', (array) wc_get_is_paid_statuses() ) : array( 'processing', 'completed' );
 		$to_status     = sanitize_key( (string) $to_status );
-		if ( ! in_array( $to_status, $paid_statuses, true ) ) {
-			return;
+		if ( in_array( $to_status, $paid_statuses, true ) && ! $this->has_milestone_marker( $order, 'order_paid' ) ) {
+			$this->maybe_dispatch_order_milestone(
+				$order,
+				'order_paid',
+				'woocommerce_order_status_changed',
+				array(
+					'previous_status' => sanitize_key( (string) $from_status ),
+					'current_status'  => $to_status,
+				)
+			);
 		}
 
-		if ( $this->has_milestone_marker( $order, 'order_paid' ) ) {
-			return;
+		// The `purchase` follows its own (filterable) paid list and its own marker, after the unchanged milestone.
+		if ( in_array( $to_status, $this->paid_statuses(), true ) ) {
+			$this->maybe_dispatch_purchase( $order, 'woocommerce_order_status_changed' );
 		}
-
-		$this->maybe_dispatch_order_milestone(
-			$order,
-			'order_paid',
-			'woocommerce_order_status_changed',
-			array(
-				'previous_status' => sanitize_key( (string) $from_status ),
-				'current_status'  => $to_status,
-			)
-		);
 	}
 
 	/**
@@ -630,6 +975,7 @@ class WooCommerce {
 		}
 
 		return array(
+			'platform'            => 'woocommerce',
 			'customer_id'         => $customer_id,
 			'customer_created_at' => sanitize_text_field( (string) $customer_created_at ),
 			'order_created_at'    => sanitize_text_field( (string) $created_at ),

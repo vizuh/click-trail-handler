@@ -13,6 +13,8 @@ use CLICUTCL\Privacy\Edd_Order_Privacy;
 use CLICUTCL\Privacy\Woo_Order_Privacy;
 use CLICUTCL\Server_Side\Consent;
 use CLICUTCL\Server_Side\Dispatcher;
+use CLICUTCL\Settings\Attribution_Settings;
+use CLICUTCL\Tracking\Bot_Request;
 use CLICUTCL\Tracking\Claim_Lock;
 use CLICUTCL\Tracking\Identity_Resolver;
 
@@ -26,7 +28,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Needs the EDD 3.0+ order tables and `edd_*_order_meta()` API; EDD 2.x payments are not supported.
  * Attribution is written when the order is built (the checkout request still carries the buyer's
  * cookies, including for off-site gateways), and one `purchase` is emitted from the confirmation
- * receipt.
+ * receipt. With `purchase_trigger = paid` the server copy is also sent when the order completes,
+ * so a buyer who pays off-site and never returns is still counted.
  */
 class Edd {
 	/**
@@ -59,6 +62,12 @@ class Edd {
 	private const PAID_STATUSES = array( 'complete', 'completed', 'publish' );
 
 	/**
+	 * Purchase marker channels, shared with WooCommerce orders (`server`, `browser`; `yes` is both).
+	 */
+	private const PURCHASE_CHANNEL_SERVER  = 'server';
+	private const PURCHASE_CHANNEL_BROWSER = 'browser';
+
+	/**
 	 * Initialize hooks.
 	 */
 	public function init() {
@@ -68,6 +77,8 @@ class Edd {
 
 		add_action( 'edd_built_order', array( $this, 'save_order_attribution' ), 10, 2 );
 		add_action( 'edd_order_receipt_before_table', array( $this, 'push_purchase_event' ), 10, 2 );
+		// EDD 3.x relays every order status transition to this legacy action (`includes/orders/functions/transitions.php`).
+		add_action( 'edd_update_payment_status', array( $this, 'on_status_change' ), 20, 3 );
 	}
 
 	/**
@@ -115,7 +126,29 @@ class Edd {
 			return;
 		}
 
+		// Receipt output is browser-side: it uses the visitor's current consent, never
+		// the order's historical grant, so a withdrawal wins.
+		if ( ! Consent::marketing_allowed() ) {
+			return;
+		}
+
+		// A crawler, link-preview fetcher or read-aloud agent opening the receipt is not the buyer:
+		// emit nothing and leave the marker untouched so the buyer's own load still counts.
+		$bot_token = Bot_Request::matched_token();
+		if ( '' !== $bot_token ) {
+			Bot_Request::log_gated( 'edd_receipt', absint( $order->id ), $bot_token );
+			return;
+		}
+
+		// The receipt is a funnel step for any status, reported apart from the purchase.
+		$this->render_thank_you_view( $order );
+
 		if ( ! in_array( (string) $order->status, self::PAID_STATUSES, true ) ) {
+			return;
+		}
+
+		if ( Attribution_Settings::PURCHASE_TRIGGER_PAID === Attribution_Settings::get_purchase_trigger() ) {
+			$this->push_paid_purchase_event( $order );
 			return;
 		}
 
@@ -130,13 +163,8 @@ class Edd {
 			return;
 		}
 
-		// Receipt output is browser-side: it uses the visitor's current consent, never
-		// the order's historical grant, so a withdrawal wins.
-		if ( ! Consent::marketing_allowed() ) {
-			return;
-		}
-
 		$order_id = absint( $order->id );
+
 		if ( $this->is_purchase_sent( $order_id ) ) {
 			return;
 		}
@@ -183,6 +211,264 @@ class Edd {
 		} finally {
 			Claim_Lock::release( self::PURCHASE_LOCK_PREFIX . $order_id, $lock );
 		}
+	}
+
+	/**
+	 * Receipt in `paid` mode for a completed sale: push the browser `purchase` when the browser channel is
+	 * open and send the server copy when the status hook has not.
+	 *
+	 * The caller has applied the consent, bot and paid-status gates.
+	 *
+	 * @param object $order Receipt order (`EDD\Orders\Order`).
+	 * @return void
+	 */
+	private function push_paid_purchase_event( $order ): void {
+		$order_id = absint( $order->id );
+		if ( $this->is_purchase_channel_done( $order_id, self::PURCHASE_CHANNEL_BROWSER ) && $this->is_purchase_channel_done( $order_id, self::PURCHASE_CHANNEL_SERVER ) ) {
+			return;
+		}
+
+		// The completed date counts first, as in the legacy receipt path.
+		$completed = (string) ( $order->date_completed ?? '' );
+		$date      = '' !== trim( $completed ) && 0 !== strpos( $completed, '0000' ) ? $completed : (string) $order->date_created;
+		if ( ! $this->is_within_retention( $date ) ) {
+			return;
+		}
+
+		$lock = Claim_Lock::acquire( self::PURCHASE_LOCK_PREFIX . $order_id, self::PURCHASE_LOCK_TTL );
+		if ( '' === $lock ) {
+			return;
+		}
+
+		try {
+			$attribution = $this->collect_order_attribution( $order_id );
+			$payload     = $this->build_filtered_purchase_payload( $order, $attribution, null );
+
+			// Claim_Lock::acquire() is not reentrant: the server copy uses the claim this request holds.
+			$this->dispatch_purchase_locked( $order, $payload, null );
+
+			if ( ! $this->is_purchase_channel_done( $order_id, self::PURCHASE_CHANNEL_BROWSER ) ) {
+				$datalayer = $this->build_purchase_datalayer_payload( $payload, $this->flatten_attribution( $attribution ) );
+				?>
+			<script>
+				window.dataLayer = window.dataLayer || [];
+				window.dataLayer.push(<?php echo wp_json_encode( $datalayer ); ?>);
+			</script>
+				<?php
+				$this->mark_purchase_channel( $order_id, self::PURCHASE_CHANNEL_BROWSER );
+			}
+		} finally {
+			Claim_Lock::release( self::PURCHASE_LOCK_PREFIX . $order_id, $lock );
+		}
+	}
+
+	/**
+	 * Server `purchase` when a sale completes outside the receipt, in `paid` mode (`edd_update_payment_status`).
+	 *
+	 * Renewals (`edd_subscription`), refunds and every status outside PAID_STATUSES are ignored.
+	 *
+	 * @param int    $order_id   Order ID.
+	 * @param string $new_status New status.
+	 * @param string $old_status Previous status (unused: the marker makes repeated transitions harmless).
+	 * @return void
+	 */
+	public function on_status_change( $order_id, $new_status, $old_status = '' ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Parameter provided by the edd_update_payment_status hook signature.
+		if ( Attribution_Settings::PURCHASE_TRIGGER_PAID !== Attribution_Settings::get_purchase_trigger() ) {
+			return;
+		}
+
+		$order_id = absint( $order_id );
+		if ( ! $order_id || ! in_array( (string) $new_status, self::PAID_STATUSES, true ) || ! function_exists( 'edd_get_order' ) ) {
+			return;
+		}
+
+		$order = edd_get_order( $order_id );
+		if ( ! is_object( $order ) || 'sale' !== (string) ( $order->type ?? '' ) || ! in_array( (string) ( $order->status ?? '' ), self::PAID_STATUSES, true ) ) {
+			return;
+		}
+
+		if ( $this->is_purchase_channel_done( $order_id, self::PURCHASE_CHANNEL_SERVER ) ) {
+			return;
+		}
+
+		$lock = Claim_Lock::acquire( self::PURCHASE_LOCK_PREFIX . $order_id, self::PURCHASE_LOCK_TTL );
+		if ( '' === $lock ) {
+			// The receipt (or a concurrent transition) holds the claim and dispatches.
+			return;
+		}
+
+		try {
+			$authority = $this->get_order_consent_authority( $order_id );
+			$payload   = $this->build_filtered_purchase_payload( $order, $this->collect_order_attribution( $order_id ), $authority );
+			$this->dispatch_purchase_locked( $order, $payload, $authority );
+		} finally {
+			Claim_Lock::release( self::PURCHASE_LOCK_PREFIX . $order_id, $lock );
+		}
+	}
+
+	/**
+	 * Dispatch the server `purchase` while the caller holds the order's purchase lock (never acquires it).
+	 *
+	 * Re-reads the marker, refuses an order created before the retention window, and marks the server channel
+	 * only for a sent, queued or duplicate result: a skipped `disabled`, `consent_denied` or `missing_endpoint`
+	 * leaves it open.
+	 *
+	 * @param object    $order     EDD order.
+	 * @param array     $payload   Filtered purchase payload.
+	 * @param bool|null $authority Explicit consent decision, or null for live request semantics.
+	 * @return void
+	 */
+	private function dispatch_purchase_locked( $order, array $payload, ?bool $authority ): void {
+		$order_id = absint( $order->id );
+		if ( $this->is_purchase_channel_done( $order_id, self::PURCHASE_CHANNEL_SERVER ) || ! $this->is_within_retention( (string) $order->date_created ) ) {
+			return;
+		}
+
+		$denied = null === $authority ? Consent::is_required() && ! Consent::marketing_allowed() : ! $authority;
+		if ( $denied ) {
+			return;
+		}
+
+		if ( null !== $authority ) {
+			// Outbound consent comes from the order, never from a payload filter or the requester's cookie.
+			$snapshot           = Snapshot_V1::normalize( (string) edd_get_order_meta( $order_id, self::CONSENT_META_KEY, true ) );
+			$payload['consent'] = empty( $snapshot ) ? Snapshot_V1::capture( array(), false ) : $snapshot;
+		}
+
+		$result = null === $authority ? Dispatcher::dispatch_commerce_event( $payload ) : Dispatcher::dispatch_commerce_event( $payload, $authority );
+		if ( $this->should_mark_server_sent( $result ) ) {
+			$this->mark_purchase_channel( $order_id, self::PURCHASE_CHANNEL_SERVER );
+		}
+	}
+
+	/**
+	 * Build the purchase payload and apply `clicutcl_edd_purchase_payload`, as the receipt does.
+	 *
+	 * @param object    $order       EDD order.
+	 * @param array     $attribution Nested order attribution.
+	 * @param bool|null $authority   Explicit consent decision for the identity block, or null for live consent.
+	 * @return array<string,mixed>
+	 */
+	private function build_filtered_purchase_payload( $order, array $attribution, ?bool $authority ): array {
+		$payload  = $this->build_purchase_payload( $order, $attribution, $authority );
+		$defaults = $payload;
+
+		/** This filter is documented in push_purchase_event(). */
+		$payload = apply_filters( 'clicutcl_edd_purchase_payload', $payload, $order );
+
+		return is_array( $payload ) ? wp_parse_args( $payload, $defaults ) : $defaults;
+	}
+
+	/**
+	 * Decide who holds consent authority for a server `purchase` (same rule as WooCommerce orders).
+	 *
+	 * A customer request with a live consent state keeps live semantics (null). A customer request without
+	 * one (a gateway callback) and every other request (wp-admin, cron, WP-CLI) are decided by the order's
+	 * checkout snapshot, so an administrator's own cookie never decides the buyer's consent. A missing
+	 * snapshot fails closed when consent is required.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return bool|null
+	 */
+	private function get_order_consent_authority( int $order_id ): ?bool {
+		$snapshot = Snapshot_V1::normalize( (string) edd_get_order_meta( $order_id, self::CONSENT_META_KEY, true ) );
+
+		if ( $this->is_customer_request_context() ) {
+			if ( Consent::has_state() ) {
+				return null;
+			}
+			if ( ! empty( $snapshot ) ) {
+				return ! empty( $snapshot['marketing'] );
+			}
+			$required = Consent::is_required();
+		} else {
+			$required = Consent::is_required_for_queue();
+		}
+
+		if ( ! $required ) {
+			return true;
+		}
+
+		return ! empty( $snapshot['marketing'] );
+	}
+
+	/**
+	 * Whether the purchase marker records a channel as done (`server`, `browser`; `yes` means both).
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param string $channel  `server` or `browser`.
+	 * @return bool
+	 */
+	private function is_purchase_channel_done( int $order_id, string $channel ): bool {
+		return WooCommerce::marker_has_channel( (string) edd_get_order_meta( $order_id, self::SENT_META_KEY, true ), $channel );
+	}
+
+	/**
+	 * Add a channel to the purchase marker (union with what is already recorded).
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param string $channel  `server` or `browser`.
+	 * @return void
+	 */
+	private function mark_purchase_channel( int $order_id, string $channel ): void {
+		$this->update_meta( $order_id, self::SENT_META_KEY, WooCommerce::marker_with_channel( (string) edd_get_order_meta( $order_id, self::SENT_META_KEY, true ), $channel ) );
+	}
+
+	/**
+	 * Whether a server dispatch closes the server channel: sent, queued or a confirmed duplicate.
+	 *
+	 * @param \CLICUTCL\Server_Side\Adapter_Result $result Dispatch result.
+	 * @return bool
+	 */
+	private function should_mark_server_sent( $result ): bool {
+		if ( ! is_object( $result ) ) {
+			return false;
+		}
+		if ( ! empty( $result->skipped ) ) {
+			return 'duplicate_event' === (string) $result->message;
+		}
+		if ( ! empty( $result->success ) ) {
+			return true;
+		}
+
+		$meta = isset( $result->meta ) && is_array( $result->meta ) ? $result->meta : array();
+		return ! empty( $meta['queued'] );
+	}
+
+	/**
+	 * Print the `ct_thank_you_view` funnel step for the receipt, once per order per tab session.
+	 *
+	 * @param object $order Receipt order.
+	 * @return void
+	 */
+	private function render_thank_you_view( $order ): void {
+		$order_id  = absint( $order->id );
+		$status    = sanitize_key( (string) $order->status );
+		$datalayer = array(
+			'event'             => 'ct_thank_you_view',
+			'event_id'          => 'thank_you_view_edd_' . $order_id,
+			'datalayer_version' => '2.0.0',
+			'thank_you'         => array(
+				'context'        => 'order_confirmation',
+				'order_status'   => $status,
+				'payment_state'  => in_array( $status, self::PAID_STATUSES, true ) ? 'paid' : 'unpaid',
+				'transaction_id' => sanitize_text_field( (string) $order->get_number() ),
+			),
+		);
+		$marker    = 'ct_thankyou_view_edd_' . $order_id;
+		?>
+			<script>
+				(function () {
+					var key = <?php echo wp_json_encode( $marker ); ?>;
+					try {
+						if (window.sessionStorage.getItem(key)) { return; }
+						window.sessionStorage.setItem(key, '1');
+					} catch (e) {}
+					window.dataLayer = window.dataLayer || [];
+					window.dataLayer.push(<?php echo wp_json_encode( $datalayer ); ?>);
+				}());
+			</script>
+		<?php
 	}
 
 	/**
@@ -352,11 +638,12 @@ class Edd {
 	/**
 	 * Build the purchase payload shared by `dataLayer` and server-side dispatch.
 	 *
-	 * @param object $order       EDD order.
-	 * @param array  $attribution Nested order attribution.
+	 * @param object    $order       EDD order.
+	 * @param array     $attribution Nested order attribution.
+	 * @param bool|null $authority   Explicit consent decision for the identity block, or null for live consent.
 	 * @return array<string,mixed>
 	 */
-	private function build_purchase_payload( $order, array $attribution ): array {
+	private function build_purchase_payload( $order, array $attribution, ?bool $authority = null ): array {
 		$order_id = absint( $order->id );
 		$commerce = $this->build_purchase_commerce( $order );
 
@@ -369,7 +656,7 @@ class Edd {
 			'currency'       => $commerce['currency'],
 			'items'          => $commerce['items'],
 			'attribution'    => $attribution,
-			'identity'       => $this->resolve_purchase_identity( $order ),
+			'identity'       => $this->resolve_purchase_identity( $order, $authority ),
 			'commerce'       => $commerce,
 			'meta'           => $this->build_purchase_meta( $order ),
 		);
@@ -513,10 +800,13 @@ class Edd {
 	/**
 	 * Resolve purchase identity for server-side delivery.
 	 *
-	 * @param object $order EDD order.
+	 * Outside the buyer's own request the marketing flag comes from the order snapshot, not the requester.
+	 *
+	 * @param object    $order     EDD order.
+	 * @param bool|null $authority Explicit consent decision, or null for live consent.
 	 * @return array
 	 */
-	private function resolve_purchase_identity( $order ): array {
+	private function resolve_purchase_identity( $order, ?bool $authority = null ): array {
 		$address = $order->get_address();
 		$input   = array(
 			'email'   => sanitize_email( (string) $order->email ),
@@ -529,7 +819,8 @@ class Edd {
 			$input['ip'] = $ip;
 		}
 
-		if ( isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+		// Only the buyer's own request carries the buyer's user agent.
+		if ( null === $authority && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized by Identity_Resolver.
 			$input['user_agent'] = wp_unslash( $_SERVER['HTTP_USER_AGENT'] );
 		}
@@ -539,7 +830,7 @@ class Edd {
 		return $resolver->resolve(
 			$input,
 			array(
-				'marketing_allowed' => Consent::marketing_allowed(),
+				'marketing_allowed' => null === $authority ? Consent::marketing_allowed() : $authority,
 				'include_ip_ua'     => true,
 			)
 		);

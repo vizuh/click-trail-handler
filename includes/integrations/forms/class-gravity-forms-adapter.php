@@ -47,6 +47,13 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	private $settings_tab = null;
 
 	/**
+	 * Form whose `ct_*` inputs `refresh_submitted_fields()` is resolving, for the channel filter.
+	 *
+	 * @var array
+	 */
+	private $refreshing_form = array();
+
+	/**
 	 * Lazy getter for the shared Attribution_Settings instance.
 	 *
 	 * @return Attribution_Settings
@@ -163,6 +170,62 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * ClickTrail inputs of a field: input ID => attribution key.
+	 *
+	 * A field counts when it allows dynamic population and its parameter name (`inputName`, or
+	 * `inputs[].name` on multi-input fields) is `ct_<key>` for a mapped key.
+	 *
+	 * @param mixed $field Gravity Forms field object.
+	 * @return array<string,string>
+	 */
+	private function marked_inputs( $field ): array {
+		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
+		if ( ! is_object( $field ) || empty( $field->allowsPrepopulate ) ) {
+			return array();
+		}
+
+		$inputs = array();
+		if ( ! empty( $field->inputs ) && is_array( $field->inputs ) ) {
+			foreach ( $field->inputs as $input ) {
+				if ( is_array( $input ) && isset( $input['id'], $input['name'] ) ) {
+					$inputs[ (string) $input['id'] ] = (string) $input['name'];
+				}
+			}
+		} elseif ( isset( $field->id ) && isset( $field->inputName ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
+			$inputs[ (string) $field->id ] = (string) $field->inputName; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
+		}
+
+		$marked = array();
+		foreach ( $inputs as $input_id => $name ) {
+			$key = $this->mapped_key( $name );
+			if ( null !== $key ) {
+				$marked[ $input_id ] = $key;
+			}
+		}
+		return $marked;
+	}
+
+	/**
+	 * Whether a Gravity Forms field is a ClickTrail attribution field (the fill rule, for Diagnostics).
+	 *
+	 * @param mixed $field Gravity Forms field object.
+	 * @return bool
+	 */
+	public function is_marked_field( $field ): bool {
+		return array() !== $this->marked_inputs( $field );
+	}
+
+	/**
+	 * Attribution keys a Gravity Forms field is marked with (the fill rule, for field setup).
+	 *
+	 * @param mixed $field Gravity Forms field object.
+	 * @return string[] Unprefixed attribution keys.
+	 */
+	public function marked_keys( $field ): array {
+		return array_values( array_unique( $this->marked_inputs( $field ) ) );
+	}
+
+	/**
 	 * Resolve ct_* dynamic-population inputs at submit time (#152).
 	 *
 	 * The hidden values come from whatever request rendered the page, which a page cache can make
@@ -188,27 +251,8 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		// Collect every ct_* input of the form: POST key => attribution key.
 		$targets = array();
 		foreach ( $form['fields'] as $field ) {
-			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
-			if ( ! is_object( $field ) || empty( $field->allowsPrepopulate ) ) {
-				continue;
-			}
-
-			$inputs = array();
-			if ( ! empty( $field->inputs ) && is_array( $field->inputs ) ) {
-				foreach ( $field->inputs as $input ) {
-					if ( is_array( $input ) && isset( $input['id'], $input['name'] ) ) {
-						$inputs[ (string) $input['id'] ] = (string) $input['name'];
-					}
-				}
-			} elseif ( isset( $field->id ) && isset( $field->inputName ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
-				$inputs[ (string) $field->id ] = (string) $field->inputName; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- GF core property.
-			}
-
-			foreach ( $inputs as $input_id => $name ) {
-				$key = $this->mapped_key( $name );
-				if ( null !== $key ) {
-					$targets[ 'input_' . str_replace( '.', '_', $input_id ) ] = $key;
-				}
+			foreach ( $this->marked_inputs( $field ) as $input_id => $key ) {
+				$targets[ 'input_' . str_replace( '.', '_', $input_id ) ] = $key;
 			}
 		}
 		if ( empty( $targets ) ) {
@@ -222,11 +266,31 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		}
 
 		// GF inputs never carry the Injector marker: no cookie means blank.
-		$resolved = $this->resolve_submitted_attribution( $posted, false );
+		$this->refreshing_form = $form;
+		$resolved              = $this->resolve_submitted_attribution( $posted, false );
+		$this->refreshing_form = array();
 		foreach ( $targets as $post_key => $key ) {
 			// GF reads submitted values from $_POST, which WordPress keeps slashed.
 			$_POST[ $post_key ] = wp_slash( $resolved[ $key ] );
 		}
+	}
+
+	/**
+	 * Channel for the derived `ct_channel` / `ct_source_summary` inputs (#259): the value
+	 * `on_submission()` stores as `ct_lt_channel`, `clicutcl_gf_channel_label` included.
+	 *
+	 * This runs at `gform_pre_submission`, before Gravity Forms creates the entry, so the filter
+	 * receives an empty `$entry` array.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return string
+	 */
+	protected function submission_channel( array $payload ) {
+		$channel = isset( $payload['lt_channel'] ) && is_scalar( $payload['lt_channel'] ) && '' !== (string) $payload['lt_channel']
+			? (string) $payload['lt_channel']
+			: $this->resolve_channel_fallback( $payload );
+
+		return (string) apply_filters( 'clicutcl_gf_channel_label', $channel, $payload, array(), $this->refreshing_form );
 	}
 
 	/**

@@ -68,6 +68,10 @@ class Consent_Mode {
 		$plugin = $this->context->basename();
 		add_filter( "wp_consent_api_registered_{$plugin}", '__return_true' );
 
+		// Disclose ClickTrail's storage under one WP Consent API service. This runs on `init`, before the
+		// API localises `consent_api.services` on `wp_enqueue_scripts`; without the API it does nothing.
+		Wp_Consent_Api_Cookies::register();
+
 		if ( $this->consent_mode_settings->is_consent_mode_enabled() ) {
 			add_action( 'wp_head', array( $this, 'render_gtag_consent_data_layer_snippet' ), self::HEAD_PRIORITY );
 		}

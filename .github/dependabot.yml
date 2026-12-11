@@ -7,6 +7,11 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      # PHPUnit 13 requires PHP 8.4; CI and the plugin support PHP 8.1 to 8.3 (#217).
+      # A major upgrade needs its own migration PR, not a grouped bump.
+      - dependency-name: "phpunit/phpunit"
+        update-types: ["version-update:semver-major"]
     groups:
       php-dependencies:
         patterns:
