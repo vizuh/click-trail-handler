@@ -307,6 +307,12 @@ class WooCommerce {
 		}
 
 		try {
+			// A load that finished between the read above and the claim has already emitted.
+			$order = $this->reload_order( $order );
+			if ( $order->get_meta( '_clicutcl_tracking_sent', true ) ) {
+				return;
+			}
+
 			$attribution = $this->collect_order_attribution( $order );
 			$flat_attr   = $this->flatten_attribution_for_event( $attribution );
 			$identity    = $this->resolve_purchase_identity( $order );

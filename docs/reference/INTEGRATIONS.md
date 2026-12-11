@@ -420,7 +420,7 @@ What the current source paths implement:
 
 - save attribution on checkout
 - render attribution in WooCommerce admin
-- push purchase event to `dataLayer` only when current visitor consent permits processing, and at most once per order: the thank-you path claims `clicutcl_purchase_lock_<order_id>` with a request-unique token (`wp_cache_add()` with a persistent object cache, else a first-writer-wins `INSERT IGNORE` row `<token>|<time>`; a row older than 30 s is taken over only through a row-conditional delete of the exact stale value) before building or emitting anything, so concurrent thank-you loads emit one `dataLayer` push and one server dispatch; the release after `_clicutcl_tracking_sent` is saved is owner-checked, so a dispatch that outlives the 30 s TTL may overlap with a successor but cannot release the successor's lock (#148, source-present / runtime-unverified)
+- push purchase event to `dataLayer` only when current visitor consent permits processing, and at most once per order: the thank-you path claims `clicutcl_purchase_lock_<order_id>` with a request-unique token (`wp_cache_add()` with a persistent object cache, else a first-writer-wins `INSERT IGNORE` row `<token>|<time>`; a row older than 30 s is taken over only through a row-conditional delete of the exact stale value) before building or emitting anything, so concurrent thank-you loads emit one `dataLayer` push and one server dispatch; after the claim it reloads the order and re-reads `_clicutcl_tracking_sent` (as `paid` mode does) for a load that finished between this request's first read and its claim, but that re-read is tested with order doubles only, and in the WooCommerce 11.3.1 source a reload in the same request is served from that request's order cache (HPOS) or order meta cache (posts storage), so it can still return the first read (both modes); the release after `_clicutcl_tracking_sent` is saved is owner-checked, so a dispatch that outlives the 30 s TTL may overlap with a successor but cannot release the successor's lock (#148, source-present / runtime-unverified)
 - optionally emit storefront `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout` browser events
 - preserve `item_list_name` and `item_list_index` when list context is available
 - push `event_id` (`purchase_<order_id>`, same as the server purchase event) on every thank-you `purchase` push regardless of `woo_enhanced_datalayer` (#139)
@@ -506,7 +506,14 @@ Consent source for server-side order events (`order_paid`, `order_refunded`,
   sends nothing
 - a consent-skipped order event writes no trace snapshot; it increments the
   `consent_denied` failure-telemetry counter
-- EDD does not use this rule yet (its receipt purchase runs only in the buyer's request)
+- this rule decides the first send only. A queued retry follows the queue's own
+  check: under strict or geo consent it needs `clicutcl_queue_consent_snapshot`
+  (see HOOKS-REFERENCE.md), and without it the row is never sent while the
+  order's marker already counts the queued server `purchase` or milestone as
+  sent; queue retention then removes the row (spec 014 plan, Risks)
+- EDD orders use this rule for the server `purchase` (receipt and `paid` status
+  hook), with EDD's own request context (see Easy Digital Downloads below); an
+  EDD consent skip increments no counter
 
 Canonical order metadata for external connectors:
 
@@ -585,6 +592,7 @@ Behavior:
 - `edd_built_order` writes `_clicutcl_consent` (always) and the `_clicutcl_*` attribution keys (only when `Attribution_Provider::should_populate()` allows, and only keys the privacy allowlist recognizes; the provider does not allowlist cookie keys itself)
 - requests from cron, WP-CLI and plain admin screens write nothing; `admin-ajax.php` and REST requests count as the buyer's, because EDD checks out through them
 - the receipt emits one `purchase` only for a complete `sale` order (`complete`, `completed`, `publish`; refunded and revoked orders excluded), only while current marketing consent is granted, once per order and only for orders created within the retention window (the cookie duration, default 90 days; an older order, or one with an unreadable creation date, emits nothing because retention already expired its data): `Claim_Lock` key `clicutcl_edd_purchase_lock_<order_id>` plus `_clicutcl_tracking_sent`, re-read after the lock is won
+- the receipt's server copy follows the order consent rule (see "Consent source for server-side order events" above): a receipt request with no consent cookie sends it only when the order's `_clicutcl_consent` snapshot grants marketing, so a buyer who denied at checkout gets no server copy even where the receipt request itself needs no consent (geo mode). The browser push still follows current consent. In `thankyou` mode that consent skip still sets the marker; in `paid` mode it leaves the server channel open
 - an order that is still `pending` when the receipt loads pushes no `purchase`; in `thankyou` mode the purchase is emitted by a later receipt load once the order is complete. The customer-request context guard is a denylist: cron, WP-CLI and plain admin screens are excluded, everything else counts as the buyer's request
 - every receipt load that passes the consent and bot gates pushes `ct_thank_you_view` (`event_id` `thank_you_view_edd_<order_id>`, `thank_you.context = order_confirmation`, status, `payment_state`, order number) once per order per tab (`ct_thankyou_view_edd_<order_id>`), for any status
 - with `purchase_trigger = paid` (spec 014), `edd_update_payment_status( $order_id, $new_status, $old_status )` also dispatches the server `purchase` when a `sale` order becomes `complete`, `completed` or `publish` (renewals in `edd_subscription` and refund rows never count), with the same event ID, lock, marker values (`server` / `browser` / `yes`, as for WooCommerce), a creation-date retention guard, and the order's consent snapshot deciding outside the buyer's own request. Source-present on EDD 3.7.3: `EDD\Database\Query::transition_item()` fires `edd_transition_order_status` on every order status write, and `includes/orders/functions/transitions.php` relays it as `edd_update_payment_status`; not yet run in the harness (spec 014 T013/T025). The receipt then pushes the browser copy once without a second dispatch

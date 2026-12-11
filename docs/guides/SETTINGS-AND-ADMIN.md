@@ -462,12 +462,14 @@ The Woo order trace lookup is diagnostics-only. It reads stored purchase and mil
 Additional admin surfaces:
 
 - dashboard widget: quick status summary
+  - on WooCommerce sites, for users who can `manage_woocommerce`, an "Order Attribution" row per window (last 7 and 30 days): "x of y orders carry attribution", with orders placed without marketing consent counted separately and left out of y; hidden when WooCommerce is inactive or a window has no orders
 - Site Health tests:
   - cache/conflict detection
   - admin heartbeat visibility
   - attribution cookie visibility
   - conversion semantics (`good` in both modes): which `purchase_trigger` and `thank_you_lead` apply, the migration-notes pointer in legacy mode, and a hint when a block theme's WooCommerce order-confirmation template lacks the "Additional information" block
 - setup wizard step 3: with WooCommerce or EDD active, the summary adds "Purchases: counted when the order is paid" or "Purchases: counted at the thank-you page"
+  - WooCommerce order attribution coverage (WooCommerce only): recommended when fewer than 50% of the last 7 days' eligible orders carry attribution, judged only from 10 eligible orders; consent-denied orders are excluded. The threshold and minimum are filterable (`clicutcl_attribution_coverage_threshold`, `clicutcl_attribution_coverage_min_orders`); there is no settings screen for them
 
 ## Network Settings
 

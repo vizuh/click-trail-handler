@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Intelligence\Order_Attribution_Coverage;
 use CLICUTCL\Server_Side\Dispatcher;
 use CLICUTCL\Server_Side\Queue;
 use CLICUTCL\Server_Side\Settings;
@@ -185,6 +186,9 @@ trait Admin_Pages_Trait {
 				human_time_diff( $latest_dispatch_time, time() )
 			)
 			: __( 'No delivery attempts recorded.', 'click-trail-handler' );
+
+		$order_coverage_lines = Order_Attribution_Coverage::summary_lines();
+
 		$queue_pending      = absint( $queue_stats['pending'] ?? 0 );
 		$queue_due_now      = absint( $queue_stats['due_now'] ?? 0 );
 		$queue_failed       = absint( $queue_stats['failed'] ?? 0 );
@@ -256,6 +260,27 @@ trait Admin_Pages_Trait {
 						<?php echo esc_html( $last_error_message ); ?>
 					</span>
 				</div>
+			<?php endif; ?>
+
+			<?php if ( ! empty( $order_coverage_lines ) ) : ?>
+				<section class="clicktrail-card" id="clicutcl-order-attribution-coverage">
+					<div class="clicktrail-card__header clicktrail-card__header--static">
+						<span class="clicktrail-card__header-main">
+							<span class="clicktrail-card__icon dashicons dashicons-cart" aria-hidden="true"></span>
+							<span class="clicktrail-card__heading">
+								<span class="clicktrail-card__title"><?php esc_html_e( 'Order Attribution Coverage', 'click-trail-handler' ); ?></span>
+								<span class="clicktrail-card__description"><?php esc_html_e( 'WooCommerce orders that carry a stored first-touch source or click ID. Orders placed without marketing consent are counted separately, because no attribution may be stored for them. Orders created before ClickTrail was active count as without attribution. Refreshed every few minutes.', 'click-trail-handler' ); ?></span>
+							</span>
+						</span>
+					</div>
+					<div class="clicktrail-card__body">
+						<ul>
+							<?php foreach ( $order_coverage_lines as $order_coverage_line ) : ?>
+								<li><?php echo esc_html( $order_coverage_line ); ?></li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+				</section>
 			<?php endif; ?>
 
 			<section class="clicktrail-card">
