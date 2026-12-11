@@ -62,7 +62,7 @@ jobs:
               throw "Development archive entry found: $testManifest"
           }
 
-          $forbiddenRoots = @('.git', '.github', 'docs', 'tests', 'tools', 'vendor', 'node_modules')
+          $forbiddenRoots = @('.git', '.github', 'docs', 'skills', 'tests', 'tools', 'vendor', 'node_modules')
           $forbiddenEntries = @($entries | Where-Object {
               $parts = $_ -split '/'
               $_ -like '*.pot' -or ($parts.Count -gt 1 -and $forbiddenRoots -contains $parts[1])

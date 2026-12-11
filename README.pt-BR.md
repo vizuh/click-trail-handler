@@ -125,6 +125,10 @@ Comece por `Capture` e pelas integracoes que ja estao em uso. Adicione `Events` 
 - [Atribuicao de pedidos WooCommerce](docs/tutorials/02-woocommerce-order-attribution.md)
 - [Consentimento e eventos no navegador](docs/tutorials/03-consent-and-events.md)
 
+## Skills para agentes
+
+O ClickTrail tem skills para agentes: arquivos de instrucoes que dizem a um agente de IA como verificar um site com as operacoes somente leitura do ClickTrail (status, doctor, resumo de atribuicao e as demais) via WP-CLI ou a Abilities API do WordPress. Eles nao contem codigo, mandam o agente usar apenas operacoes somente leitura e nao alteram o site; qualquer mudanca fica com uma pessoa. Eles nao fazem parte do zip do plugin. Leia [skills/README.md](skills/README.md) no repositorio ou baixe `clicktrail-skills-<versao>.zip` na [pagina de releases do GitHub](https://github.com/vizuh/click-trail-handler/releases) (a partir da 2.0.0).
+
 ## Documentacao do Repositorio
 
 - [Playbook de implementacao](docs/guides/IMPLEMENTATION-PLAYBOOK.md)

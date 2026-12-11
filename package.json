@@ -9,6 +9,7 @@
     "test:quality": "node tools/qa/quality-ratchet.test.js",
     "quality:ratchet": "node tools/qa/quality-ratchet.js",
     "make-zip": "node tools/release/make-zip.js",
+    "make-skills-zip": "node tools/release/make-skills-zip.js",
     "build:admin-css": "tailwindcss --postcss tools/admin-css/postcss.config.js -c tools/admin-css/tailwind.config.js -i tools/admin-css/admin-refresh.src.css -o assets/css/admin-refresh.css"
   },
   "devDependencies": {

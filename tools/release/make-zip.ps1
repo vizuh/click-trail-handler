@@ -64,6 +64,7 @@ $excludeDirs = @(
     'dist',
     'docs',
     'specs',
+    'skills',
     'tests',
     'tools',
     'vendor',
