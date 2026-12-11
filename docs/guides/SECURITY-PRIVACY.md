@@ -232,6 +232,27 @@ not verified.
 - The review request makes no outbound request from PHP, stores only state and timestamps in
   `clicutcl_review_request` (deleted on uninstall) and offers no incentive.
 
+### Interaction type and conversion origin (schema 7, spec 045, unreleased)
+
+- The four touch-event columns `interaction_type`, `interaction_provenance`, `conversion_origin` and
+  `conversion_origin_provenance` hold enum constants only. The user agent, the matched bot token, the referrer, webhook
+  secrets, the lifecycle token and signatures are never written to the table, an option, a transient or a log by this
+  classification.
+- A client reaches at most `declared`: a value read from the payload is never more, on any intake; provenance is never
+  read from the payload; every `observed` or `verified` rule tests the server-set intake first, because the integration
+  key can come from the payload on the public browser route.
+- No filter can change a value. The classifier applies none, and its one request signal comes from `Bot_Request`'s
+  built-in token list, not from the filtered `clicutcl_thank_you_bot_user_agents` list.
+- `verified`: the value follows from a server-side fact the client cannot set (a signed webhook, the lifecycle token, a form plugin's server-side hook, `created_via`); it does not mean the sender was authenticated, except for webhook and lifecycle intakes.
+  `verified` describes how the value was established, not the person, and is not a fraud verdict.
+- `browser_agent` rests on ten crawler and link-preview tokens; it is not a count of AI agents.
+- Stored values are data for display: they never select a code path, a capability or a trust decision; which rows the
+  Conversions screen lists is still decided by `intake`. Writers clamp to the enums and readers clamp again.
+- `interaction_type` is an inference about the data subject, so the four values are in the personal-data export
+  (labelled entries per touch row) and are erased and expired with the row. They are not in the CSV export or the
+  admin list.
+- Rules and definitions: [DATA-MODEL.md](../architecture/DATA-MODEL.md#interaction-type-and-conversion-origin).
+
 The personal-data eraser currently targets matching rows from the events table, the structured touch
 events table (`clicutcl_touch_events`, matched on the exact hashed-email `visitor_id`), and the server-side
 delivery queue (`clicutcl_queue`, matched on raw and SHA-256-hashed email). This is not complete erasure proof:

@@ -58,12 +58,35 @@ class Bot_Request {
 	 * @return string
 	 */
 	public static function matched_token(): string {
+		return self::first_match( self::tokens() );
+	}
+
+	/**
+	 * The first built-in token found in the current request's user agent, or '' when none matches.
+	 *
+	 * Reads DEFAULT_TOKENS only and applies no filter, so site code cannot change what it returns.
+	 * Feeds the `listed_automation_ua` signal of the touch-events interaction type; the user agent
+	 * and the token are never stored.
+	 *
+	 * @return string
+	 */
+	public static function matched_default_token(): string {
+		return self::first_match( self::DEFAULT_TOKENS );
+	}
+
+	/**
+	 * The first of the given lowercase tokens found in the current request's user agent, or ''.
+	 *
+	 * @param string[] $tokens Lowercase user-agent substrings.
+	 * @return string
+	 */
+	private static function first_match( array $tokens ): string {
 		$user_agent = self::current_user_agent();
 		if ( '' === $user_agent ) {
 			return '';
 		}
 
-		foreach ( self::tokens() as $token ) {
+		foreach ( $tokens as $token ) {
 			if ( false !== strpos( $user_agent, $token ) ) {
 				return $token;
 			}
@@ -82,7 +105,8 @@ class Bot_Request {
 		 * Filter the user-agent substrings that mark a thank-you or receipt request as a
 		 * non-buyer client (crawler, link preview, read-aloud agent). Matching is
 		 * case-insensitive substring matching. Such a request emits no purchase, dispatches
-		 * nothing and leaves the sent marker untouched.
+		 * nothing and leaves the sent marker untouched. The filter does not affect the
+		 * `interaction_type` stored on touch events, which uses the built-in list only.
 		 *
 		 * @param string[] $tokens Lowercase user-agent substrings.
 		 */

@@ -19,8 +19,17 @@ class Installer {
 	/**
 	 * Schema version. Bump when table definitions change; `maybe_upgrade()`
 	 * re-runs dbDelta on existing installs until the stored version matches.
+	 *
+	 * 7 adds the four interaction / conversion-origin columns to the touch events table.
 	 */
-	public const DB_VERSION = 6;
+	public const DB_VERSION = 7;
+
+	/**
+	 * Schema the touch-events write path and the Conversions screen need: every column they name
+	 * unconditionally and the `blog_event_key` unique key exist from schema 6. The schema-7
+	 * columns are optional for them (see touch_events_provenance_ready()).
+	 */
+	public const TOUCH_EVENTS_MIN_DB_VERSION = 6;
 
 	/**
 	 * Option key for the installed schema version.
@@ -56,6 +65,11 @@ class Installer {
 	 * Touch events table readiness checked timestamp option key.
 	 */
 	private const TOUCH_EVENTS_READY_CHECKED_AT_OPTION = 'clicutcl_touch_events_table_checked_at';
+
+	/**
+	 * Whether the four schema-7 interaction / conversion-origin columns exist (1 / 0).
+	 */
+	private const TOUCH_EVENTS_PROVENANCE_READY_OPTION = 'clicutcl_touch_events_provenance_ready';
 
 	/**
 	 * WhatsApp reference table readiness option key.
@@ -104,6 +118,7 @@ class Installer {
 		self::QUEUE_READY_CHECKED_AT_OPTION,
 		self::TOUCH_EVENTS_READY_OPTION,
 		self::TOUCH_EVENTS_READY_CHECKED_AT_OPTION,
+		self::TOUCH_EVENTS_PROVENANCE_READY_OPTION,
 		self::WHATSAPP_REFS_READY_OPTION,
 		self::WHATSAPP_REFS_READY_CHECKED_AT_OPTION,
 	);
@@ -123,6 +138,17 @@ class Installer {
 	public static function touch_events_table_ready(): ?bool {
 		$ready = get_option( self::TOUCH_EVENTS_READY_OPTION, null );
 		return null === $ready ? null : (bool) absint( $ready );
+	}
+
+	/**
+	 * Whether the touch events table has the four interaction / conversion-origin columns, as last
+	 * recorded by create_tables(). Writers and readers name those columns only when this is true;
+	 * nothing else depends on it.
+	 *
+	 * @return bool True only for a stored 1.
+	 */
+	public static function touch_events_provenance_ready(): bool {
+		return 1 === absint( get_option( self::TOUCH_EVENTS_PROVENANCE_READY_OPTION, 0 ) );
 	}
 
 	/**
@@ -178,6 +204,12 @@ class Installer {
 			return;
 		}
 
+		// A site at schema 6 already records and lists conversions; the schema-7 step only adds
+		// optional columns, so its ALTER TABLE never runs inside a visitor's request.
+		if ( $installed >= self::TOUCH_EVENTS_MIN_DB_VERSION && ! self::is_upgrade_context() ) {
+			return;
+		}
+
 		// Throttle retries: when an upgrade cannot complete (e.g. dbDelta could not add the
 		// queue `status` column), DB_VERSION_OPTION is never recorded, so without this guard
 		// create_tables() would re-run its 2x dbDelta + probes + option writes on every request.
@@ -193,6 +225,28 @@ class Installer {
 		if ( (int) get_option( self::DB_VERSION_OPTION, 0 ) >= self::DB_VERSION ) {
 			delete_transient( 'clicutcl_db_upgrade_attempt' );
 		}
+	}
+
+	/**
+	 * Whether this request may run a schema upgrade on a site already at TOUCH_EVENTS_MIN_DB_VERSION:
+	 * WP-CLI, cron, or a wp-admin request by a logged-in user who can manage options that is neither
+	 * admin-ajax.php nor admin-post.php. Visitors call both: front-end forms post to admin-post.php
+	 * (`admin_post_nopriv_*`), and is_admin() is true there as it is for admin-ajax.php. The user check
+	 * matters because 'init' fires before wp-admin/admin.php calls auth_redirect(), so an anonymous
+	 * request for a wp-admin screen also has is_admin() true when this runs.
+	 *
+	 * @return bool
+	 */
+	private static function is_upgrade_context(): bool {
+		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() ) {
+			return true;
+		}
+		$pagenow = isset( $GLOBALS['pagenow'] ) && is_string( $GLOBALS['pagenow'] ) ? $GLOBALS['pagenow'] : '';
+		return is_admin()
+			&& ! wp_doing_ajax()
+			&& 'admin-post.php' !== $pagenow
+			&& is_user_logged_in()
+			&& current_user_can( 'manage_options' );
 	}
 
 	/**
@@ -260,6 +314,10 @@ class Installer {
 			intake varchar(16) DEFAULT NULL,
 			integration varchar(40) DEFAULT NULL,
 			landing_path varchar(255) DEFAULT NULL,
+			interaction_type varchar(20) NOT NULL DEFAULT 'unknown',
+			interaction_provenance varchar(10) NOT NULL DEFAULT 'unknown',
+			conversion_origin varchar(20) NOT NULL DEFAULT 'unknown',
+			conversion_origin_provenance varchar(10) NOT NULL DEFAULT 'unknown',
 			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			UNIQUE KEY blog_event_key (blog_id, event_key),
@@ -305,6 +363,12 @@ class Installer {
 			&& self::has_touch_event_unique_key( $touch_events_table );
 		$whatsapp_refs_ready = self::table_exists( $whatsapp_refs_table );
 		$checked_at          = time();
+		// Schema 7: optional columns, never part of touch-events readiness.
+		$provenance_ready = $touch_events_ready
+			&& self::column_exists( $touch_events_table, 'interaction_type' )
+			&& self::column_exists( $touch_events_table, 'interaction_provenance' )
+			&& self::column_exists( $touch_events_table, 'conversion_origin' )
+			&& self::column_exists( $touch_events_table, 'conversion_origin_provenance' );
 
 		update_option( self::EVENTS_READY_OPTION, $events_ready ? 1 : 0, false );
 		update_option( self::EVENTS_READY_CHECKED_AT_OPTION, $checked_at, false );
@@ -312,6 +376,7 @@ class Installer {
 		update_option( self::QUEUE_READY_CHECKED_AT_OPTION, $checked_at, false );
 		update_option( self::TOUCH_EVENTS_READY_OPTION, $touch_events_ready ? 1 : 0, false );
 		update_option( self::TOUCH_EVENTS_READY_CHECKED_AT_OPTION, $checked_at, false );
+		update_option( self::TOUCH_EVENTS_PROVENANCE_READY_OPTION, $provenance_ready ? 1 : 0, false );
 		update_option( self::WHATSAPP_REFS_READY_OPTION, $whatsapp_refs_ready ? 1 : 0, false );
 		update_option( self::WHATSAPP_REFS_READY_CHECKED_AT_OPTION, $checked_at, false );
 
@@ -321,9 +386,14 @@ class Installer {
 
 		// Record schema version only when the queue status column verifiably
 		// exists and the touch events table is up, so maybe_upgrade() retries
-		// on the next request if dbDelta failed to fully apply.
+		// on the next request if dbDelta failed to fully apply. Without the
+		// schema-7 columns the site is at schema 6: touch writes proceed, and
+		// the upgrade is retried. A stored version is never lowered.
 		if ( $queue_ready && self::column_exists( $queue_table, 'status' ) && $touch_events_ready && $whatsapp_refs_ready ) {
-			update_option( self::DB_VERSION_OPTION, self::DB_VERSION, false );
+			$reached = $provenance_ready ? self::DB_VERSION : self::TOUCH_EVENTS_MIN_DB_VERSION;
+			if ( $reached > (int) get_option( self::DB_VERSION_OPTION, 0 ) ) {
+				update_option( self::DB_VERSION_OPTION, $reached, false );
+			}
 		}
 
 		// Seed tracking v2 option surfaces once (feature flags, destinations, lifecycle, external providers).

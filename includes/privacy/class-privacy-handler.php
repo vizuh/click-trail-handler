@@ -11,6 +11,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/../tracking/class-interaction-classifier.php';
+
+use CLICUTCL\Tracking\Interaction_Classifier;
+
 /**
  * Registers WordPress personal data exporter and eraser callbacks.
  */
@@ -892,6 +896,16 @@ class Privacy_Handler {
 	}
 
 	/**
+	 * Whether the touch events table has the schema-7 interaction / conversion-origin columns.
+	 *
+	 * @return bool
+	 */
+	private function touch_events_provenance_ready(): bool {
+		return is_callable( array( 'CLICUTCL\\Database\\Installer', 'touch_events_provenance_ready' ) )
+			&& \CLICUTCL\Database\Installer::touch_events_provenance_ready();
+	}
+
+	/**
 	 * Export touch-event rows matched by hashed-identity visitor key.
 	 *
 	 * The touch events table stores a pseudonymous `visitor_id` (the same
@@ -918,12 +932,15 @@ class Privacy_Handler {
 		$table_escaped = esc_sql( $table );
 		$hashed_email  = hash( 'sha256', strtolower( trim( $email ) ) );
 		$offset        = ( max( 1, $page ) - 1 ) * self::PAGE_SIZE;
+		// The schema-7 columns are named only once the installer confirmed them, so an access
+		// request never fails on a site where they could not be added (class constants only).
+		$provenance_columns = $this->touch_events_provenance_ready() ? ', ' . implode( ', ', Interaction_Classifier::COLUMNS ) : '';
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy export callbacks.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned and escaped.
-				"SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at FROM {$table_escaped} WHERE visitor_id = %s ORDER BY created_at DESC LIMIT %d OFFSET %d",
+				"SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at{$provenance_columns} FROM {$table_escaped} WHERE visitor_id = %s ORDER BY created_at DESC LIMIT %d OFFSET %d",
 				$hashed_email,
 				self::PAGE_SIZE,
 				$offset
@@ -933,7 +950,8 @@ class Privacy_Handler {
 
 		$items = array();
 		foreach ( $rows as $row ) {
-			$items[] = array(
+			$classification = Interaction_Classifier::from_row( $row );
+			$items[]        = array(
 				'group_id'    => 'clicutcl_touch_events',
 				'group_label' => __( 'ClickTrail Touch Events', 'click-trail-handler' ),
 				'item_id'     => 'clicutcl-touch-event-' . absint( $row['id'] ?? 0 ),
@@ -981,6 +999,22 @@ class Privacy_Handler {
 					array(
 						'name'  => __( 'Integration', 'click-trail-handler' ),
 						'value' => sanitize_text_field( (string) ( $row['integration'] ?? '' ) ),
+					),
+					array(
+						'name'  => __( 'Interaction Type', 'click-trail-handler' ),
+						'value' => $classification['interaction_type'],
+					),
+					array(
+						'name'  => __( 'Interaction Type Provenance', 'click-trail-handler' ),
+						'value' => $classification['interaction_provenance'],
+					),
+					array(
+						'name'  => __( 'Conversion Origin', 'click-trail-handler' ),
+						'value' => $classification['conversion_origin'],
+					),
+					array(
+						'name'  => __( 'Conversion Origin Provenance', 'click-trail-handler' ),
+						'value' => $classification['conversion_origin_provenance'],
 					),
 					array(
 						'name'  => __( 'Order ID', 'click-trail-handler' ),

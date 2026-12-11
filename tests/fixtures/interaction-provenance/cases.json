@@ -1,0 +1,2112 @@
+[
+	{
+		"name": "empty event on server",
+		"group": "defaults",
+		"event": {},
+		"intake": "server",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "empty event on webhook",
+		"group": "defaults",
+		"event": {},
+		"intake": "webhook",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "empty event on lifecycle",
+		"group": "defaults",
+		"event": {},
+		"intake": "lifecycle",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "verified",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "empty event on browser",
+		"group": "defaults",
+		"event": {},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "empty event on unknown",
+		"group": "defaults",
+		"event": {},
+		"intake": "unknown",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "unrecognised intake string is not lifecycle or server",
+		"group": "defaults",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"created_via": "checkout"
+			}
+		},
+		"intake": "admin",
+		"integration": "woocommerce",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "non-array meta is ignored",
+		"group": "defaults",
+		"event": {
+			"event_name": "lead",
+			"meta": "interaction_type=human_browser"
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "declared interaction human_browser on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "human_browser"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "human_browser",
+			"interaction_provenance": "declared",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "declared interaction browser_agent on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "browser_agent"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "declared",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "declared interaction api_client on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "api_client"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "declared",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "declared origin web_form on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"conversion_origin": "web_form"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "declared origin checkout on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"conversion_origin": "checkout"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "declared origin rest_api on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"conversion_origin": "rest_api"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "declared origin commerce_protocol on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"conversion_origin": "commerce_protocol"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "commerce_protocol",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "declared origin booking_system on browser",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"conversion_origin": "booking_system"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "booking_system",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "capitals and spaces are normalised",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "  Browser_Agent ",
+				"conversion_origin": " Web_Form"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "declared",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "invalid string robot",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "robot",
+				"conversion_origin": "kiosk"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "array value",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": [
+					"human_browser"
+				],
+				"conversion_origin": {
+					"v": "web_form"
+				}
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "number value",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": 7,
+				"conversion_origin": 1.5
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "boolean value",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": true,
+				"conversion_origin": false
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "the string unknown",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "unknown",
+				"conversion_origin": "unknown"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "null value",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": null,
+				"conversion_origin": null
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "declared values on server intake stay declared",
+		"group": "declared",
+		"event": {
+			"event_name": "sign_up",
+			"meta": {
+				"interaction_type": "human_browser",
+				"conversion_origin": "commerce_protocol"
+			}
+		},
+		"intake": "server",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "human_browser",
+			"interaction_provenance": "declared",
+			"conversion_origin": "commerce_protocol",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "declared values on webhook intake stay declared",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "api_client",
+				"conversion_origin": "web_form"
+			}
+		},
+		"intake": "webhook",
+		"integration": "hubspot",
+		"signals": {},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "declared",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "declared values on unknown intake stay declared",
+		"group": "declared",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "human_browser",
+				"conversion_origin": "checkout"
+			}
+		},
+		"intake": "unknown",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "human_browser",
+			"interaction_provenance": "declared",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "payload provenance keys are not read",
+		"group": "ceiling",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "human_browser",
+				"interaction_provenance": "verified",
+				"conversion_origin": "web_form",
+				"conversion_origin_provenance": "verified"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "human_browser",
+			"interaction_provenance": "declared",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "payload provenance keys alone give nothing",
+		"group": "ceiling",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_provenance": "verified",
+				"conversion_origin_provenance": "verified"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "woocommerce purchase with created_via on browser",
+		"group": "ceiling",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "checkout"
+			}
+		},
+		"intake": "browser",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "woocommerce purchase with created_via and declared origin on browser",
+		"group": "ceiling",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "checkout",
+				"conversion_origin": "rest_api"
+			}
+		},
+		"intake": "browser",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "woocommerce purchase without created_via on browser",
+		"group": "ceiling",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce"
+			}
+		},
+		"intake": "browser",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "form platform gravityforms on browser",
+		"group": "ceiling",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "gravityforms"
+			}
+		},
+		"intake": "browser",
+		"integration": "gravityforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "source server on browser",
+		"group": "ceiling",
+		"event": {
+			"event_name": "lead",
+			"source": "server"
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "integration calendly on browser",
+		"group": "ceiling",
+		"event": {
+			"event_name": "book_appointment"
+		},
+		"intake": "browser",
+		"integration": "calendly",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "woocommerce purchase with created_via on unknown",
+		"group": "ceiling",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "checkout"
+			}
+		},
+		"intake": "unknown",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "form platform gravityforms on unknown",
+		"group": "ceiling",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "gravityforms"
+			}
+		},
+		"intake": "unknown",
+		"integration": "gravityforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "source server on unknown",
+		"group": "ceiling",
+		"event": {
+			"event_name": "lead",
+			"source": "server"
+		},
+		"intake": "unknown",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "integration calendly on unknown",
+		"group": "ceiling",
+		"event": {
+			"event_name": "book_appointment"
+		},
+		"intake": "unknown",
+		"integration": "calendly",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "listed automation signal on unknown with lifecycle-looking payload",
+		"group": "ceiling",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"source_hook": "lifecycle"
+			}
+		},
+		"intake": "unknown",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "listed automation signal as a string is not true",
+		"group": "ceiling",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": "1"
+		},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "listed token on browser, nothing declared",
+		"group": "user agent",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "observed",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "listed token on browser, human_browser declared",
+		"group": "user agent",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "human_browser"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "observed",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "listed token on browser, api_client declared",
+		"group": "user agent",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "api_client"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "observed",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "listed token on server form hook",
+		"group": "user agent",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "wpforms"
+			}
+		},
+		"intake": "server",
+		"integration": "wpforms",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "observed",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "listed token on webhook",
+		"group": "user agent",
+		"event": {
+			"event_name": "book_appointment"
+		},
+		"intake": "webhook",
+		"integration": "calendly",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "booking_system",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "listed token on lifecycle",
+		"group": "user agent",
+		"event": {
+			"event_name": "qualified_lead"
+		},
+		"intake": "lifecycle",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "verified",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "listed token on unknown",
+		"group": "user agent",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "unknown",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "no token, nothing declared",
+		"group": "user agent",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": false
+		},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "no token, human_browser declared",
+		"group": "user agent",
+		"event": {
+			"event_name": "lead",
+			"meta": {
+				"interaction_type": "human_browser"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": false
+		},
+		"expect": {
+			"interaction_type": "human_browser",
+			"interaction_provenance": "declared",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "AI assistant referrer, nothing declared",
+		"group": "referrer",
+		"event": {
+			"event_name": "lead",
+			"attribution": {
+				"ft_referrer": "https://chatgpt.com/",
+				"lt_referrer": "https://perplexity.ai/search",
+				"referrer": "https://gemini.google.com/",
+				"ft_source": "chatgpt.com",
+				"lt_source": "chatgpt.com",
+				"lt_medium": "referral",
+				"ft_landing_page": "https://example.test/?utm_source=chatgpt.com"
+			},
+			"page": {
+				"referrer": "https://chatgpt.com/"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "AI assistant referrer, human_browser declared",
+		"group": "referrer",
+		"event": {
+			"event_name": "lead",
+			"attribution": {
+				"ft_referrer": "https://chatgpt.com/",
+				"lt_referrer": "https://perplexity.ai/search",
+				"referrer": "https://gemini.google.com/",
+				"ft_source": "chatgpt.com",
+				"lt_source": "chatgpt.com",
+				"lt_medium": "referral",
+				"ft_landing_page": "https://example.test/?utm_source=chatgpt.com"
+			},
+			"meta": {
+				"interaction_type": "human_browser"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "human_browser",
+			"interaction_provenance": "declared",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "AI assistant referrer on server form hook",
+		"group": "referrer",
+		"event": {
+			"event_name": "form_submission",
+			"attribution": {
+				"ft_referrer": "https://chatgpt.com/",
+				"lt_referrer": "https://perplexity.ai/search",
+				"referrer": "https://gemini.google.com/",
+				"ft_source": "chatgpt.com",
+				"lt_source": "chatgpt.com",
+				"lt_medium": "referral",
+				"ft_landing_page": "https://example.test/?utm_source=chatgpt.com"
+			},
+			"form": {
+				"platform": "fluentform"
+			}
+		},
+		"intake": "server",
+		"integration": "fluentform",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "AI assistant referrer with listed token",
+		"group": "referrer",
+		"event": {
+			"event_name": "lead",
+			"attribution": {
+				"ft_referrer": "https://chatgpt.com/",
+				"lt_referrer": "https://perplexity.ai/search",
+				"referrer": "https://gemini.google.com/",
+				"ft_source": "chatgpt.com",
+				"lt_source": "chatgpt.com",
+				"lt_medium": "referral",
+				"ft_landing_page": "https://example.test/?utm_source=chatgpt.com"
+			}
+		},
+		"intake": "browser",
+		"integration": "",
+		"signals": {
+			"listed_automation_ua": true
+		},
+		"expect": {
+			"interaction_type": "browser_agent",
+			"interaction_provenance": "observed",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "calendly",
+		"group": "webhook",
+		"event": {
+			"event_name": "book_appointment"
+		},
+		"intake": "webhook",
+		"integration": "calendly",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "booking_system",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "typeform",
+		"group": "webhook",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "webhook",
+		"integration": "typeform",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "hubspot lead",
+		"group": "webhook",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "webhook",
+		"integration": "hubspot",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "hubspot qualified lead",
+		"group": "webhook",
+		"event": {
+			"event_name": "qualified_lead"
+		},
+		"intake": "webhook",
+		"integration": "hubspot",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "unknown provider",
+		"group": "webhook",
+		"event": {
+			"event_name": "lead"
+		},
+		"intake": "webhook",
+		"integration": "acme",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "calendly with conflicting declared origin",
+		"group": "webhook",
+		"event": {
+			"event_name": "book_appointment",
+			"meta": {
+				"conversion_origin": "checkout"
+			}
+		},
+		"intake": "webhook",
+		"integration": "calendly",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "booking_system",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "form integration on webhook intake gives no form origin",
+		"group": "webhook",
+		"event": {
+			"event_name": "form_submission"
+		},
+		"intake": "webhook",
+		"integration": "gravityforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "plain",
+		"group": "lifecycle",
+		"event": {
+			"event_name": "qualified_lead"
+		},
+		"intake": "lifecycle",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "verified",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "conflicting declared values",
+		"group": "lifecycle",
+		"event": {
+			"event_name": "qualified_lead",
+			"meta": {
+				"interaction_type": "human_browser",
+				"conversion_origin": "web_form"
+			}
+		},
+		"intake": "lifecycle",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "verified",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "woocommerce purchase on lifecycle is rest_api",
+		"group": "lifecycle",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"created_via": "checkout"
+			}
+		},
+		"intake": "lifecycle",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "api_client",
+			"interaction_provenance": "verified",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "contact-form-7 on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "contact-form-7"
+			}
+		},
+		"intake": "server",
+		"integration": "contact-form-7",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "contact-form-7 on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "contact-form-7"
+			}
+		},
+		"intake": "browser",
+		"integration": "contact-form-7",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "elementor_forms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "elementor_forms"
+			}
+		},
+		"intake": "server",
+		"integration": "elementor_forms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "elementor_forms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "elementor_forms"
+			}
+		},
+		"intake": "browser",
+		"integration": "elementor_forms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "everestforms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "everestforms"
+			}
+		},
+		"intake": "server",
+		"integration": "everestforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "everestforms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "everestforms"
+			}
+		},
+		"intake": "browser",
+		"integration": "everestforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "fluentform on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "fluentform"
+			}
+		},
+		"intake": "server",
+		"integration": "fluentform",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "fluentform on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "fluentform"
+			}
+		},
+		"intake": "browser",
+		"integration": "fluentform",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "formidable on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "formidable"
+			}
+		},
+		"intake": "server",
+		"integration": "formidable",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "formidable on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "formidable"
+			}
+		},
+		"intake": "browser",
+		"integration": "formidable",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "forminator on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "forminator"
+			}
+		},
+		"intake": "server",
+		"integration": "forminator",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "forminator on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "forminator"
+			}
+		},
+		"intake": "browser",
+		"integration": "forminator",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "gravityforms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "gravityforms"
+			}
+		},
+		"intake": "server",
+		"integration": "gravityforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "gravityforms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "gravityforms"
+			}
+		},
+		"intake": "browser",
+		"integration": "gravityforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "jetformbuilder on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "jetformbuilder"
+			}
+		},
+		"intake": "server",
+		"integration": "jetformbuilder",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "jetformbuilder on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "jetformbuilder"
+			}
+		},
+		"intake": "browser",
+		"integration": "jetformbuilder",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "kadence_forms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "kadence_forms"
+			}
+		},
+		"intake": "server",
+		"integration": "kadence_forms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "kadence_forms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "kadence_forms"
+			}
+		},
+		"intake": "browser",
+		"integration": "kadence_forms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "metform on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "metform"
+			}
+		},
+		"intake": "server",
+		"integration": "metform",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "metform on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "metform"
+			}
+		},
+		"intake": "browser",
+		"integration": "metform",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "ninjaforms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "ninjaforms"
+			}
+		},
+		"intake": "server",
+		"integration": "ninjaforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "ninjaforms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "ninjaforms"
+			}
+		},
+		"intake": "browser",
+		"integration": "ninjaforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "sureforms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "sureforms"
+			}
+		},
+		"intake": "server",
+		"integration": "sureforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "sureforms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "sureforms"
+			}
+		},
+		"intake": "browser",
+		"integration": "sureforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "wpforms on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "wpforms"
+			}
+		},
+		"intake": "server",
+		"integration": "wpforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "wpforms on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"form": {
+				"platform": "wpforms"
+			}
+		},
+		"intake": "browser",
+		"integration": "wpforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "ultimate-member on server",
+		"group": "forms",
+		"event": {
+			"event_name": "sign_up",
+			"form": {
+				"platform": "ultimate-member"
+			}
+		},
+		"intake": "server",
+		"integration": "ultimate-member",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "ultimate-member on browser",
+		"group": "forms",
+		"event": {
+			"event_name": "sign_up",
+			"form": {
+				"platform": "ultimate-member"
+			}
+		},
+		"intake": "browser",
+		"integration": "ultimate-member",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "form on server with conflicting declared origin",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission",
+			"meta": {
+				"conversion_origin": "checkout"
+			}
+		},
+		"intake": "server",
+		"integration": "gravityforms",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "web_form",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "unknown form plugin on server",
+		"group": "forms",
+		"event": {
+			"event_name": "form_submission"
+		},
+		"intake": "server",
+		"integration": "some-form-plugin",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via checkout",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "checkout"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via store-api",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "store-api"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via rest-api",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "rest-api"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via admin",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "admin"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via absent",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "observed"
+		}
+	},
+	{
+		"name": "edd purchase created_via checkout",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "edd",
+				"created_via": "checkout"
+			}
+		},
+		"intake": "server",
+		"integration": "edd",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "edd purchase created_via store-api",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "edd",
+				"created_via": "store-api"
+			}
+		},
+		"intake": "server",
+		"integration": "edd",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "edd purchase created_via rest-api",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "edd",
+				"created_via": "rest-api"
+			}
+		},
+		"intake": "server",
+		"integration": "edd",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "rest_api",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "edd purchase created_via admin",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "edd",
+				"created_via": "admin"
+			}
+		},
+		"intake": "server",
+		"integration": "edd",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "edd purchase created_via absent",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "edd"
+			}
+		},
+		"intake": "server",
+		"integration": "edd",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "observed"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via empty string",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": ""
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "observed"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via capitals",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "Store-API"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "verified"
+		}
+	},
+	{
+		"name": "woocommerce purchase created_via array",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": [
+					"checkout"
+				]
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "observed"
+		}
+	},
+	{
+		"name": "woocommerce add_to_cart",
+		"group": "commerce",
+		"event": {
+			"event_name": "add_to_cart",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "checkout"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "woocommerce order_refund",
+		"group": "commerce",
+		"event": {
+			"event_name": "order_refund",
+			"meta": {
+				"platform": "woocommerce"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	},
+	{
+		"name": "commerce_protocol declared on server woo purchase without created_via",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"conversion_origin": "commerce_protocol"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "checkout",
+			"conversion_origin_provenance": "observed"
+		}
+	},
+	{
+		"name": "commerce_protocol declared on server woo purchase with admin created_via",
+		"group": "commerce",
+		"event": {
+			"event_name": "purchase",
+			"meta": {
+				"platform": "woocommerce",
+				"created_via": "admin",
+				"conversion_origin": "commerce_protocol"
+			}
+		},
+		"intake": "server",
+		"integration": "woocommerce",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "commerce_protocol",
+			"conversion_origin_provenance": "declared"
+		}
+	},
+	{
+		"name": "created_via on a non-commerce server event is ignored",
+		"group": "commerce",
+		"event": {
+			"event_name": "sign_up",
+			"meta": {
+				"created_via": "checkout"
+			}
+		},
+		"intake": "server",
+		"integration": "",
+		"signals": {},
+		"expect": {
+			"interaction_type": "unknown",
+			"interaction_provenance": "unknown",
+			"conversion_origin": "unknown",
+			"conversion_origin_provenance": "unknown"
+		}
+	}
+]

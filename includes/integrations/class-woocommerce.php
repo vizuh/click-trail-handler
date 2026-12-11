@@ -993,6 +993,9 @@ class WooCommerce {
 			'customer_id'         => $customer_id,
 			'customer_created_at' => sanitize_text_field( (string) $customer_created_at ),
 			'order_created_at'    => sanitize_text_field( (string) $created_at ),
+			// The order's own creation path (checkout, store-api, rest-api, admin, ...): the conversion
+			// origin of the touch row reads it on server intake. Rides in meta like the keys above.
+			'created_via'         => method_exists( $order, 'get_created_via' ) ? sanitize_key( (string) $order->get_created_via() ) : '',
 		);
 	}
 

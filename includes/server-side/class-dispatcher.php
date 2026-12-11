@@ -8,12 +8,15 @@
 namespace CLICUTCL\Server_Side;
 
 use CLICUTCL\Support\Feature_Registry;
+use CLICUTCL\Tracking\Bot_Request;
 use CLICUTCL\Tracking\Claim_Lock;
 use CLICUTCL\Tracking\Dedup_Store;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/../tracking/class-bot-request.php';
 
 /**
  * Class Dispatcher
@@ -163,13 +166,18 @@ class Dispatcher {
 		// server-side delivery is configured -- most free users never
 		// configure an adapter, and the roadmap is explicit this must collect
 		// silently on every touch event and conversion. Placed ahead of the
-		// is_enabled()/endpoint gates below on purpose.
+		// is_enabled()/endpoint gates below on purpose. The one request signal comes from
+		// Bot_Request's built-in list (no filter), and only for intakes whose request is the
+		// converting party's own; a webhook or lifecycle request comes from another server.
 		\CLICUTCL\Database\Touch_Events_Store::record(
 			$event->to_array(),
 			self::consent_allows( $event ),
 			function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1,
 			$intake,
-			$integration
+			$integration,
+			in_array( $intake, array( 'browser', 'server' ), true )
+				? array( 'listed_automation_ua' => '' !== Bot_Request::matched_default_token() )
+				: array()
 		);
 
 		if ( ! self::is_enabled() ) {
