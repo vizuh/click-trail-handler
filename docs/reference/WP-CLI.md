@@ -31,7 +31,8 @@ Code: `includes/CLI/class-commands.php` (`CLICUTCL\CLI\Commands`), registered by
 
 Flag rules:
 
-- A field `foo_bar` is the flag `--foo-bar`; `--foo_bar` is accepted too. Giving two spellings of one field (`--limit` and `--per-page`) is an error.
+- A field `foo_bar` is the flag `--foo-bar`; `--foo_bar` is accepted too. Giving two spellings of one field (`--limit` and `--per-page`) is an error. Every accepted spelling is in the command's synopsis, because WP-CLI rejects a flag that is not ("unknown --X parameter") before the command runs; `wp help` lists the other spellings as "Same as --X.".
+- A value flag typed without a value (`--page`, `--limit`, `--format`, `doctor --fail-on`) exits 1 and the operation is not run. `wp help` therefore shows value flags as `[--page[=<page>]]`: marked that way, WP-CLI hands a bare flag to the command instead of warning "--page parameter needs a value", dropping it and running with the default (for `--fail-on`, the weaker gate `critical`). A value is still required.
 - Integers: an optional minus sign and digits. Booleans: a bare flag, `--no-<flag>`, or `true|false|1|0|yes|no`. Strings: at most 200 bytes. Lists (no core operation has one yet): comma-separated, at most 50 items.
 - Bounds are enforced by the service, not by the command: `--limit=5000` is passed as 5000, the service clamps it to 100 and the envelope carries the warning `input.clamped`. Exit code 0. No flag lifts a limit and there is no `--all`; one command is one service call.
 - Enum, date and key values are validated by the service: `--status=bogus` or `--from=2026-13-40` exits 1 with an error naming the flag.

@@ -263,6 +263,15 @@ Added coverage without a code change: an empty `data` envelope in both formats; 
 
 Mutation checks run in a scratch copy (never committed): class file removed (SC-001: 104 errors, 2 failures of 106); `exit_code()` always 0; `--fail-on` left in the input; the command clamping `--limit`; `register()` without `class_exists`; empty `data` not written as `{}`; warning text not cleaned; positional arguments not rejected; exception text in the error of `execute()`. Each made at least one test fail.
 
+### Review fixes (WP-CLI dispatcher)
+
+Two findings from review, both confirmed against the WP-CLI v2.12.0 source (`SynopsisValidator`, `SynopsisParser::render()`, `Subcommand::validate_args()`, `WP_CLI::add_command()`); the WP-CLI doubles call the handler directly and so never ran these checks.
+
+1. **Extra spellings were unknown to WP-CLI** (FR-008). `synopsis()` listed only the primary flag of a field, and `SynopsisValidator::unknown_assoc()` ends the command with "unknown --per-page parameter" before the handler runs, so `--per-page`, `--per_page`, `--group_by`, `--include_order_id` and `--form_id` could not be used. The synopsis now adds one optional entry per other spelling ("Same as --X."), of the field's type; the handler's two-spellings check is reached.
+2. **A value flag without a value was dropped, not rejected** (US2 scenario 8, edge case "`--page` without a value"). `validate_assoc()` only warns about an optional `assoc` set to `true` and removes it before the handler runs, so `doctor --fail-on` ran with the default threshold. Every `assoc` entry (fields, spellings, `--format`, `--fail-on`) now carries `value => { optional: true }`, which `render()` writes as `[--x[=<x>]]` and which makes `validate_assoc()` pass the bare `true` through; the handler rejects it with exit 1 as the spec requires. `--fail-on` keeps `default` and `options`: the `options` check in `validate_args()` compares loosely, so `true` passes it, and the default is set only when the flag is absent.
+
+Tests: `tests/helpers/wp-cli-dispatch-double.php` repeats those dispatcher checks for an array synopsis; `CliCommandsTest` runs commands through it (`test_every_accepted_spelling_passes_the_wp_cli_flag_check`, `test_extra_spellings_run_under_the_wp_cli_flag_check`, `test_two_spellings_reach_the_handler_under_the_wp_cli_flag_check`, `test_value_flag_without_value_exits_1_under_the_wp_cli_flag_check`); all 13 cases failed before the fix. `test_synopsis_is_generated_from_the_input_schema` now expects the extra spelling entries and the `value` key (requirement unchanged; the synopsis shape changed). For 048: add a real-WP-CLI case for `wp clicktrail doctor --fail-on` with no value (exit 1, empty STDOUT) and `wp clicktrail conversions list --per-page=5 --format=json` (exit 0).
+
 ### Test counts
 
 `tests/unit/CliCommandsTest.php`: 45 test methods, 100 test cases with data sets (all in separate processes, about 11 s). Full suite after this slice: 2031 tests.

@@ -655,23 +655,30 @@ namespace {
 			$map = Commands::command_map();
 
 			$conversions = $map['conversions list']['synopsis'];
-			$this->assertSame( array( 'page', 'limit', 'from', 'to', 'integration', 'event', 'status', 'include-order-id', 'format' ), array_column( $conversions, 'name' ) );
+			$this->assertSame( array( 'page', 'limit', 'from', 'to', 'integration', 'event', 'status', 'include-order-id', 'per-page', 'per_page', 'include_order_id', 'format' ), array_column( $conversions, 'name' ) );
 			foreach ( $conversions as $entry ) {
 				$this->assertTrue( $entry['optional'], $entry['name'] );
-				$this->assertSame( 'include-order-id' === $entry['name'] ? 'flag' : 'assoc', $entry['type'], $entry['name'] );
+				$is_flag = in_array( $entry['name'], array( 'include-order-id', 'include_order_id' ), true );
+				$this->assertSame( $is_flag ? 'flag' : 'assoc', $entry['type'], $entry['name'] );
+				if ( ! $is_flag ) {
+					$this->assertSame( array( 'optional' => true ), $entry['value'], $entry['name'] . ': a bare flag reaches the handler' );
+				}
 				if ( 'format' !== $entry['name'] ) {
 					$this->assertArrayNotHasKey( 'default', $entry, $entry['name'] );
 					$this->assertArrayNotHasKey( 'options', $entry, $entry['name'] );
 				}
 			}
-			$format = $conversions[8];
+			$this->assertSame( 'Same as --limit.', $conversions[8]['description'] );
+			$this->assertSame( 'Same as --limit.', $conversions[9]['description'] );
+			$this->assertSame( 'Same as --include-order-id.', $conversions[10]['description'] );
+			$format = $conversions[11];
 			$this->assertSame( array( 'table', 'json' ), $format['options'] );
 			$this->assertSame( 'table', $format['default'] );
 			$this->assertStringContainsString( '1 to 100', $conversions[1]['description'] );
 			$this->assertStringContainsString( 'attributed, partial, unattributed', $conversions[6]['description'] );
 
-			$this->assertSame( array( 'builder', 'form-id', 'limit', 'format' ), array_column( $map['forms inspect']['synopsis'], 'name' ) );
-			$this->assertSame( array( 'days', 'model', 'event', 'group-by', 'format' ), array_column( $map['attribution summary']['synopsis'], 'name' ) );
+			$this->assertSame( array( 'builder', 'form-id', 'limit', 'form_id', 'format' ), array_column( $map['forms inspect']['synopsis'], 'name' ) );
+			$this->assertSame( array( 'days', 'model', 'event', 'group-by', 'group_by', 'format' ), array_column( $map['attribution summary']['synopsis'], 'name' ) );
 
 			$doctor = $map['doctor']['synopsis'];
 			$this->assertSame( array( 'format', 'fail-on' ), array_column( $doctor, 'name' ) );
@@ -680,9 +687,10 @@ namespace {
 					'type'        => 'assoc',
 					'name'        => 'fail-on',
 					'optional'    => true,
+					'value'       => array( 'optional' => true ),
+					'description' => 'Exit with code 2 when the status is at or above this level. Needs a value.',
 					'default'     => 'critical',
 					'options'     => array( 'critical', 'attention' ),
-					'description' => 'Exit with code 2 when the status is at or above this level.',
 				),
 				$doctor[1]
 			);
@@ -1284,6 +1292,152 @@ namespace {
 			if ( 'status' !== $path || '--format' !== $names ) {
 				$this->assertStringContainsString( 'wp help clicktrail ' . $path, $line );
 			}
+		}
+
+		/**
+		 * Run a command after the flag checks the real WP-CLI dispatcher makes against the registered
+		 * synopsis (`tests/helpers/wp-cli-dispatch-double.php`). A fatal check ends with exit 1 there, as
+		 * `WP_CLI::error()` does; WP-CLI warnings are returned under `wp_cli_warnings`.
+		 *
+		 * @param string              $path       CLI path.
+		 * @param array<string,mixed> $assoc_args Flags as parsed from the command line.
+		 * @return array<string,mixed>
+		 */
+		private function invoke_through_wp_cli( string $path, array $assoc_args ): array {
+			require_once dirname( __DIR__ ) . '/helpers/wp-cli-dispatch-double.php';
+			$map = Commands::command_map();
+			$this->assertArrayHasKey( $path, $map );
+
+			$checked = clicktrail_test_wp_cli_dispatch( $map[ $path ]['synopsis'], $assoc_args );
+			if ( array() !== $checked['fatal'] ) {
+				return array(
+					'exit'            => 1,
+					'exits'           => 1,
+					'stdout'          => '',
+					'stdout_lines'    => array(),
+					'stderr'          => 'Error: Parameter errors: ' . implode( '; ', $checked['fatal'] ),
+					'stderr_lines'    => array( 'Error: Parameter errors: ' . implode( '; ', $checked['fatal'] ) ),
+					'tables'          => array(),
+					'wp_cli_fatal'    => $checked['fatal'],
+					'wp_cli_warnings' => $checked['warning'],
+				);
+			}
+
+			return $this->invoke( $path, array(), $checked['assoc_args'] ) + array(
+				'wp_cli_fatal'    => array(),
+				'wp_cli_warnings' => $checked['warning'],
+			);
+		}
+
+		public function test_every_accepted_spelling_passes_the_wp_cli_flag_check(): void {
+			$this->load_cli();
+			require_once dirname( __DIR__ ) . '/helpers/wp-cli-dispatch-double.php';
+
+			$checked = 0;
+			foreach ( Commands::command_map() as $path => $entry ) {
+				$gated      = 'doctor' === $entry['id'];
+				$properties = $entry['input_schema']['properties'] ?? array();
+				foreach ( $properties as $name => $property ) {
+					$name      = (string) $name;
+					$spellings = array_unique( array( str_replace( '_', '-', $name ), $name ) );
+					if ( isset( Commands::FLAG_ALIASES[ $name ] ) && ! array_key_exists( Commands::FLAG_ALIASES[ $name ], $properties ) ) {
+						$spellings[] = Commands::FLAG_ALIASES[ $name ];
+					}
+					foreach ( $spellings as $spelling ) {
+						$value = 'boolean' === ( $property['type'] ?? '' ) ? true : '1';
+						if ( Commands::input_from_flags( $entry['input_schema'], array( $spelling => $value ), $gated ) instanceof \WP_Error ) {
+							continue;
+						}
+						$result = clicktrail_test_wp_cli_dispatch( $entry['synopsis'], array( $spelling => $value ) );
+						$this->assertSame( array(), $result['fatal'], $path . ' --' . $spelling );
+						++$checked;
+					}
+				}
+			}
+			$this->assertGreaterThan( 20, $checked );
+		}
+
+		/**
+		 * @return array<string,array{0:string,1:array<string,mixed>,2:string,3:array<string,mixed>}>
+		 */
+		public function wp_cli_spelling_cases(): array {
+			return array(
+				'per-page'         => array( 'conversions list', array( 'per-page' => '2' ), 'list-conversions', array( 'per_page' => 2 ) ),
+				'per_page'         => array( 'conversions list', array( 'per_page' => '2' ), 'list-conversions', array( 'per_page' => 2 ) ),
+				'include_order_id' => array( 'conversions list', array( 'include_order_id' => true ), 'list-conversions', array( 'include_order_id' => true ) ),
+				'group_by'         => array( 'attribution summary', array( 'group_by' => 'campaign' ), 'get-attribution-summary', array( 'group_by' => 'campaign' ) ),
+				'form_id'          => array( 'forms inspect', array( 'form_id' => '9' ), 'inspect-form', array( 'form_id' => 9 ) ),
+			);
+		}
+
+		/**
+		 * @dataProvider wp_cli_spelling_cases
+		 *
+		 * @param string              $path  Path.
+		 * @param array<string,mixed> $flags Flags as typed.
+		 * @param string              $id    Operation id.
+		 * @param array<string,mixed> $input Typed input the service must get.
+		 */
+		public function test_extra_spellings_run_under_the_wp_cli_flag_check( string $path, array $flags, string $id, array $input ): void {
+			$this->load_cli();
+			$this->seed();
+			$this->boot();
+
+			$out = $this->invoke_through_wp_cli( $path, $flags + array( 'format' => 'json' ) );
+			$this->assertSame( array(), $out['wp_cli_fatal'] );
+			$this->assertSame( 0, $out['exit'], $out['stderr'] );
+			$this->assertSame( $this->direct( $id, $input ), json_decode( $out['stdout'], true ) );
+			$this->assertNotSame( $this->direct( $id ), json_decode( $out['stdout'], true ), 'the flag reached the service' );
+		}
+
+		public function test_two_spellings_reach_the_handler_under_the_wp_cli_flag_check(): void {
+			$this->load_cli();
+			$wpdb = $this->seed();
+			$this->boot();
+			$wpdb->log = array();
+
+			$out  = $this->invoke_through_wp_cli( 'conversions list', array( 'limit' => '5', 'per-page' => '6' ) );
+			$line = $this->assertErrorExit( $out );
+			$this->assertSame( array(), $out['wp_cli_fatal'], 'WP-CLI accepts both; the handler rejects the pair' );
+			$this->assertStringContainsString( '--limit', $line );
+			$this->assertSame( 0, self::queries( $wpdb ) );
+		}
+
+		/**
+		 * @return array<string,array{0:string,1:array<string,mixed>,2:string}>
+		 */
+		public function bare_value_flag_cases(): array {
+			return array(
+				'doctor fail-on' => array( 'doctor', array( 'fail-on' => true ), '--fail-on' ),
+				'page'           => array( 'conversions list', array( 'page' => true ), '--page' ),
+				'limit'          => array( 'conversions list', array( 'limit' => true ), '--limit' ),
+				'per-page'       => array( 'conversions list', array( 'per-page' => true ), '--limit' ),
+				'format'         => array( 'status', array( 'format' => true ), '--format' ),
+			);
+		}
+
+		/**
+		 * A value flag typed without a value is rejected with exit 1 under the real dispatcher too, not
+		 * dropped with a WP-CLI warning so that the command runs with the default.
+		 *
+		 * @dataProvider bare_value_flag_cases
+		 *
+		 * @param string              $path  Path.
+		 * @param array<string,mixed> $flags Flags as typed.
+		 * @param string              $names Flag the error names.
+		 */
+		public function test_value_flag_without_value_exits_1_under_the_wp_cli_flag_check( string $path, array $flags, string $names ): void {
+			$this->load_cli();
+			$wpdb = 'doctor' === $path ? $this->attention_site() : $this->seed();
+			$this->boot();
+			$wpdb->log = array();
+
+			$out  = $this->invoke_through_wp_cli( $path, $flags );
+			$line = $this->assertErrorExit( $out );
+			$this->assertSame( array(), $out['wp_cli_warnings'], 'WP-CLI does not drop the flag' );
+			$this->assertSame( array(), $out['wp_cli_fatal'], 'the handler rejects it' );
+			$this->assertStringContainsString( $names, $line );
+			$this->assertSame( 0, self::queries( $wpdb ), 'the operation is not run' );
 		}
 
 		public function test_exit_code_1_on_service_invalid_input(): void {

@@ -269,9 +269,17 @@ final class Commands {
 	}
 
 	/**
-	 * WP-CLI synopsis for an input schema: one entry per settable field, then `--format`, then, for a
-	 * gated operation, `--fail-on`. Operation fields carry no `default` or `options`, so WP-CLI injects
-	 * nothing into the input and the service stays the only validator.
+	 * WP-CLI synopsis for an input schema: one entry per settable field, one entry per other accepted
+	 * spelling of a field, then `--format`, then, for a gated operation, `--fail-on`. Operation fields
+	 * carry no `default` or `options`, so WP-CLI injects nothing into the input and the service stays the
+	 * only validator.
+	 *
+	 * WP-CLI rejects a flag that is not in the synopsis before the handler runs
+	 * (`SynopsisValidator::unknown_assoc()`), so every spelling `input_from_flags()` accepts is listed.
+	 * Every value flag is marked `value.optional`: otherwise WP-CLI only warns about a value flag typed
+	 * without a value and drops it (`SynopsisValidator::validate_assoc()`), and the command would run
+	 * with the default (for `--fail-on`, the weaker gate). With it, the bare flag reaches the handler as
+	 * `true` and is rejected with exit 1. Read in WP-CLI v2.12.0.
 	 *
 	 * @param array<string,mixed> $input_schema Input schema.
 	 * @param bool                $gated        Whether the operation is in EXIT_GATE.
@@ -279,36 +287,57 @@ final class Commands {
 	 */
 	public static function synopsis( array $input_schema, bool $gated = false ): array {
 		$synopsis = array();
+		$extra    = array();
 		foreach ( self::fields( $input_schema, $gated ) as $field ) {
-			$synopsis[] = array(
-				'type'        => 'boolean' === $field['type'] ? 'flag' : 'assoc',
-				'name'        => $field['flag'],
-				'optional'    => true,
-				'description' => self::describe( $field['property'] ),
-			);
+			$synopsis[] = self::synopsis_entry( $field['type'], $field['flag'], self::describe( $field['property'] ) );
+			foreach ( $field['spellings'] as $spelling ) {
+				if ( $spelling !== $field['flag'] ) {
+					$extra[] = self::synopsis_entry( $field['type'], $spelling, 'Same as --' . $field['flag'] . '.' );
+				}
+			}
 		}
+		$synopsis = array_merge( $synopsis, $extra );
 
-		$synopsis[] = array(
-			'type'        => 'assoc',
-			'name'        => 'format',
-			'optional'    => true,
-			'default'     => 'table',
-			'options'     => self::FORMATS,
-			'description' => 'Output format.',
+		$synopsis[] = self::synopsis_entry( 'string', 'format', 'Output format.' ) + array(
+			'default' => 'table',
+			'options' => self::FORMATS,
 		);
 
 		if ( $gated ) {
-			$synopsis[] = array(
-				'type'        => 'assoc',
-				'name'        => 'fail-on',
-				'optional'    => true,
-				'default'     => self::FAIL_ON_DEFAULT,
-				'options'     => self::FAIL_ON,
-				'description' => 'Exit with code 2 when the status is at or above this level.',
+			$synopsis[] = self::synopsis_entry( 'string', 'fail-on', 'Exit with code 2 when the status is at or above this level. Needs a value.' ) + array(
+				'default' => self::FAIL_ON_DEFAULT,
+				'options' => self::FAIL_ON,
 			);
 		}
 
 		return $synopsis;
+	}
+
+	/**
+	 * One optional synopsis entry: a `flag` for a boolean, else an `assoc` whose value WP-CLI passes
+	 * through even when missing (see `synopsis()`).
+	 *
+	 * @param string $type        Schema type.
+	 * @param string $name        Flag name.
+	 * @param string $description Help text.
+	 * @return array<string,mixed>
+	 */
+	private static function synopsis_entry( string $type, string $name, string $description ): array {
+		if ( 'boolean' === $type ) {
+			return array(
+				'type'        => 'flag',
+				'name'        => $name,
+				'optional'    => true,
+				'description' => $description,
+			);
+		}
+		return array(
+			'type'        => 'assoc',
+			'name'        => $name,
+			'optional'    => true,
+			'value'       => array( 'optional' => true ),
+			'description' => $description,
+		);
 	}
 
 	/**
