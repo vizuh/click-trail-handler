@@ -113,7 +113,7 @@
                 ...(params && typeof params === 'object' ? params : {}),
                 event: eventName,
                 event_id: eventId,
-                session_id: this.sessionId,
+                session_id: this.currentSessionId(),
                 visitor_id: this.visitorId
             };
             eventData.marketing_trail = this.buildMarketingTrailEnvelope(eventName, eventData, eventId);
@@ -234,7 +234,7 @@
                 event_id: eventId,
                 event_time: Math.floor(Date.now() / 1000),
                 funnel_stage: mapped.funnel_stage,
-                session_id: this.sessionId,
+                session_id: this.currentSessionId(),
                 source_channel: 'web',
                 page_context: {
                     path: window.location.pathname || '/',
@@ -696,6 +696,13 @@
         ensureIdentity() {
             if (!this.sessionId) this.sessionId = this.getOrCreateSessionId();
             if (!this.visitorId) this.visitorId = this.getOrCreateVisitorId();
+        }
+
+        // The attribution script's `ct_session` session (window.ClickTrailSession) is the one ct_page_view and
+        // the PHP form and order readers use; the per-tab ct_session_id stands in only when it is absent.
+        currentSessionId() {
+            const session = window.ClickTrailSession;
+            return (session && typeof session === 'object' && this.safeText(session.session_id, 128)) || this.sessionId;
         }
 
         clearIdentity() {

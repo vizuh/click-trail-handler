@@ -244,6 +244,40 @@ const tests = {
     const click = only(page.pushed('cta_click'), 'cta_click');
     assert.deepStrictEqual(trail(click.marketing_trail), { landing_page: '/supplied/', referrer: 'https://supplied.example.org/' });
   },
+
+  // The session is the attribution script's `ct_session` (window.ClickTrailSession), which
+  // ct_page_view and the PHP form and order readers use (docs/architecture/DATA-MODEL.md).
+  'a lead carries the ct_page_view session id in the dataLayer and in the server copy'() {
+    const page = boot({ url: BASE + '/quote/', referrer: GOOGLE_LANDING, stored: GOOGLE_TOUCH });
+    page.submitLead();
+    const pageView = only(page.pushed('ct_page_view'), 'ct_page_view');
+    const session = page.window.ClickTrailSession;
+    assert.ok(session && session.session_id, 'the attribution script exposes its session');
+    assert.strictEqual(pageView.ct_session_id, session.session_id);
+    assert.strictEqual(only(page.pushed('lead'), 'lead').ct_session_id, pageView.ct_session_id, 'lead dataLayer ct_session_id');
+    assert.strictEqual(only(page.sent, 'server copy').session_id, pageView.ct_session_id, 'lead server copy session_id');
+  },
+
+  'a session the attribution script announces later is used from then on'() {
+    const page = boot({ url: BASE + '/quote/', stored: GOOGLE_TOUCH });
+    page.submitLead();
+    // API.install() replaces the global when attribution runs again (consent granted again, token merge).
+    page.window.ClickTrailSession = { session_id: 'sess-announced-later', session_number: 2 };
+    page.window.document.dispatchEvent({ type: 'wpcf7mailsent', detail: { contactFormId: 13, unitTag: 'wpcf7-f13-p3-o1' } });
+    const leads = page.pushed('lead');
+    assert.strictEqual(leads.length, 2);
+    assert.strictEqual(leads[1].ct_session_id, 'sess-announced-later');
+    assert.strictEqual(page.sent[1].session_id, 'sess-announced-later');
+  },
+
+  'without the attribution script the events script keeps its per-tab ct_session_id'() {
+    const page = boot({ url: BASE + '/quote/', attribution: false });
+    page.submitLead();
+    const perTab = page.window.sessionStorage.getItem('ct_session_id');
+    assert.ok(perTab, 'a per-tab session id was minted');
+    assert.strictEqual(only(page.pushed('lead'), 'lead').ct_session_id, perTab);
+    assert.strictEqual(only(page.sent, 'server copy').session_id, perTab);
+  },
 };
 
 let failed = 0;
