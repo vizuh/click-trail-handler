@@ -131,8 +131,8 @@
       "fixture": "schema6-write-path",
       "actor": "administrator",
       "input": {},
-      "support": "unsupported",
-      "unsupported_reason": "needs schema 7 (045), not merged",
+      "support": "supported",
+      "unsupported_reason": "",
       "expect": {
         "error": null,
         "schema": "clicktrail/conversions.v1",

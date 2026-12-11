@@ -31,7 +31,7 @@ Scenario files are tied to [`agent-operations/*.json`](agent-operations/core.jso
 - every scenario `operation` is an `operations[]` entry with `readonly: true`, and every expected `schema` equals that entry's `schema`;
 - every `input` key is a key of the operation's `input_schema.properties` (values are not range-checked, so clamp cases can pass out-of-range values);
 - every readonly operation of `core.json` is the operation of exactly one scenario file, with a supported case on `wp-minimum` and on `wp-latest`, so an operation added to the core catalog fails the gate until it has a scenario file;
-- a reserved name (`plan-repair`, `run-test`, `apply-repair`) that no provider supplies may appear only in cases marked unsupported with a reason; `repair.json` (044) is read when present;
+- a reserved name that no provider supplies (`run-test`, `apply-repair`) may appear only in cases marked unsupported with a reason; `repair.json` (044) is read too, and supplies `plan-repair`, which is therefore an operation and not reserved (the lab has no `plan-repair` scenario yet);
 - every finding and warning code named in a scenario occurs as a quoted literal under `includes/Services/` (PHPUnit).
 
 The gate fails when `core.json` is missing; it does not pass vacuously.

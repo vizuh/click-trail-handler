@@ -57,6 +57,21 @@ function labWith({ scenario, blueprint, dropScenario, dropBlueprint } = {}) {
 
 const scenario = (id) => clone(committed.scenarios.get(id));
 const blueprint = (id) => clone(committed.blueprints.get(id));
+// The committed lab has no unsupported case since 045 merged; these marks keep the unsupported paths
+// of the evidence and the runner under test.
+const UNSUPPORTED_ID = 'conversions.wp-latest.schema6-write-path';
+const UNSUPPORTED_REASON = 'lab gate: marked unsupported';
+function markUnsupported(conversions) {
+    const k = conversions.cases.find((c) => c.id === UNSUPPORTED_ID);
+    k.support = 'unsupported';
+    k.unsupported_reason = UNSUPPORTED_REASON;
+    return conversions;
+}
+function labWithUnsupported() {
+    const l = lab.loadLab(LAB_DIR);
+    markUnsupported(l.scenarios.get('conversions'));
+    return l;
+}
 const CORE = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/reference/agent-operations/core.json'), 'utf8'));
 
 /* 1. The committed lab is valid -------------------------------------------------------------------- */
@@ -103,15 +118,13 @@ test('spec FR-016 coverage: matrix cases, denial, redaction and clamp cases are 
     assert.deepStrictEqual(all.get('doctor.wp-latest.no-endpoint').expect.findings.count, { 'delivery.endpoint_missing': 1 });
 });
 
-test('the schema-6 write-path case stays unsupported while 045 is not merged (Installer::DB_VERSION 6)', () => {
+test('the schema-6 write-path case is supported now that 045 is merged (Installer::DB_VERSION 7)', () => {
     const installer = fs.readFileSync(path.join(ROOT, 'includes/database/class-installer.php'), 'utf8');
+    assert.match(installer, /function\s+touch_events_provenance_ready\s*\(/, '045 provides the provenance marker the fixture clears');
+    assert.match(installer, /const\s+DB_VERSION\s*=\s*7\s*;/);
     const kase = scenario('conversions').cases.find((k) => k.id === 'conversions.wp-latest.schema6-write-path');
-    if (/function\s+touch_events_provenance_ready\s*\(/.test(installer)) {
-        assert.strictEqual(kase.support, 'supported', '045 is on the base: switch the case to supported');
-    } else {
-        assert.strictEqual(kase.support, 'unsupported');
-        assert.ok(kase.unsupported_reason.includes('045'));
-    }
+    assert.strictEqual(kase.support, 'supported');
+    assert.strictEqual(kase.unsupported_reason, '');
 });
 
 test('fixture names are read from the CT_LAB_FIXTURES line of the mu-plugin', () => {
@@ -224,14 +237,22 @@ test('negative: unsupported without a reason', () => {
 
 test('negative: reserved operation in a supported case; accepted only when unsupported with a reason', () => {
     const s = scenario('status');
-    s.id = 'repair';
-    s.operation = 'plan-repair';
+    s.id = 'run-test';
+    s.operation = 'run-test';
     s.cases = [s.cases[2]];
-    s.cases[0].id = 'repair.wp-latest.anonymous';
-    assertProblem(lab.validateScenario('repair', s, ctx()), '$.cases[0].support', 'plan-repair');
+    s.cases[0].id = 'run-test.wp-latest.anonymous';
+    assertProblem(lab.validateScenario('run-test', s, ctx()), '$.cases[0].support', 'run-test');
     s.cases[0].support = 'unsupported';
-    s.cases[0].unsupported_reason = 'needs 044';
-    assert.deepStrictEqual(lab.validateScenario('repair', s, ctx()), []);
+    s.cases[0].unsupported_reason = 'needs a run-test provider';
+    assert.deepStrictEqual(lab.validateScenario('run-test', s, ctx()), []);
+});
+
+test('plan-repair is a catalog operation (044 repair.json), no longer reserved', () => {
+    assert.ok(catalog.operations.has('plan-repair'));
+    assert.strictEqual(catalog.operations.get('plan-repair').provider, 'repair');
+    assert.strictEqual(catalog.operations.get('plan-repair').readonly, true);
+    assert.ok(!catalog.reserved.has('plan-repair'));
+    assert.ok(catalog.reserved.has('run-test') && catalog.reserved.has('apply-repair'));
 });
 
 test('negative: duplicate case id across files', () => {
@@ -502,14 +523,14 @@ test('renderEvidence: with the list of cases run, a supported case outside it is
     try {
         const old = 'status.wp-latest.empty';
         fs.mkdirSync(path.join(tmp, old, 'out'), { recursive: true });
-        const statusEnvelope = { schema: 'clicktrail/status.v1', status: 'ok', data: { db: { version: 6, expected_version: 6, tables: { touch_events: true } }, site: { multisite: false } }, findings: [], evidence: [{ basis: 'runtime' }, { basis: 'configuration' }], warnings: [], truncated: false };
-        fs.writeFileSync(path.join(tmp, old, 'out', 'result.json'), resultText({ id: old, envelope: statusEnvelope, seed: { db_version: 6, db_expected_version: 6, provenance_ready: null } }));
+        const statusEnvelope = { schema: 'clicktrail/status.v1', status: 'ok', data: { db: { version: 7, expected_version: 7, tables: { touch_events: true } }, site: { multisite: false } }, findings: [], evidence: [{ basis: 'runtime' }, { basis: 'configuration' }], warnings: [], truncated: false };
+        fs.writeFileSync(path.join(tmp, old, 'out', 'result.json'), resultText({ id: old, envelope: statusEnvelope, seed: { db_version: 7, db_expected_version: 7, provenance_ready: true } }));
         assert.ok(lab.renderEvidence(tmp, { lab: committed }).includes(`| ${old} | PASS |`), 'without a list every result file is read');
-        const md = lab.renderEvidence(tmp, { lab: committed, ran: ['status.wp-minimum.empty'] });
+        const md = lab.renderEvidence(tmp, { lab: labWithUnsupported(), ran: ['status.wp-minimum.empty'] });
         assert.ok(md.includes(`| ${old} | NOT RUN |`), md);
         assert.ok(md.includes('| status.wp-minimum.empty | NO RESULT |'), md);
         assert.ok(md.includes('- Cases: 0 pass,'), md);
-        assert.ok(md.includes('| conversions.wp-latest.schema6-write-path | UNSUPPORTED |'), md);
+        assert.ok(md.includes(`| ${UNSUPPORTED_ID} | UNSUPPORTED |`), md);
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -547,12 +568,12 @@ test('renderEvidence: header carries the schema from the seed reports; unsupport
     try {
         const id = 'status.wp-latest.empty';
         fs.mkdirSync(path.join(tmp, id, 'out'), { recursive: true });
-        const statusEnvelope = { schema: 'clicktrail/status.v1', status: 'ok', data: { db: { version: 6, expected_version: 6, tables: { touch_events: true } }, site: { multisite: false } }, findings: [], evidence: [{ basis: 'runtime' }, { basis: 'configuration' }], warnings: [], truncated: false };
-        fs.writeFileSync(path.join(tmp, id, 'out', 'result.json'), resultText({ id, envelope: statusEnvelope, seed: { db_version: 6, db_expected_version: 6, provenance_ready: null } }));
-        const md = lab.renderEvidence(tmp, { commit: 'abc123', dirty: '0', cliVersion: '3.1.68', date: '2027-01-01', lab: committed });
-        assert.ok(md.includes('Schema: 6'), md);
-        assert.ok(md.includes('| status.wp-latest.empty | PASS | 7.2 | 8.3.37 | 1.16.0 | 6 / 6 | null |'), md);
-        assert.ok(md.includes('| conversions.wp-latest.schema6-write-path | UNSUPPORTED |'), md);
+        const statusEnvelope = { schema: 'clicktrail/status.v1', status: 'ok', data: { db: { version: 7, expected_version: 7, tables: { touch_events: true } }, site: { multisite: false } }, findings: [], evidence: [{ basis: 'runtime' }, { basis: 'configuration' }], warnings: [], truncated: false };
+        fs.writeFileSync(path.join(tmp, id, 'out', 'result.json'), resultText({ id, envelope: statusEnvelope, seed: { db_version: 7, db_expected_version: 7, provenance_ready: true } }));
+        const md = lab.renderEvidence(tmp, { commit: 'abc123', dirty: '0', cliVersion: '3.1.68', date: '2027-01-01', lab: labWithUnsupported() });
+        assert.ok(md.includes('Schema: 7'), md);
+        assert.ok(md.includes('| status.wp-latest.empty | PASS | 7.2 | 8.3.37 | 1.16.0 | 7 / 7 | true |'), md);
+        assert.ok(md.includes(`| ${UNSUPPORTED_ID} | UNSUPPORTED |`), md);
         assert.ok(md.includes('| status.wp-minimum.empty | NO RESULT |'), md);
         assert.ok(md.includes('abc123'), md);
     } finally {
@@ -654,6 +675,17 @@ function withRunnerSandbox(fn) {
             canned(id, text) {
                 fs.writeFileSync(path.join(results, `${id}.json`), text);
             },
+            // A copy of the files run.sh and lab.js read, with one case marked unsupported; returns its run.sh.
+            mirrorWithUnsupported() {
+                const repo = path.join(tmp, 'mirror');
+                const labCopy = path.join(repo, 'tools', 'qa', 'playground');
+                fs.cpSync(LAB_DIR, labCopy, { recursive: true });
+                fs.cpSync(path.join(ROOT, 'docs', 'reference', 'agent-operations'), path.join(repo, 'docs', 'reference', 'agent-operations'), { recursive: true });
+                fs.copyFileSync(path.join(ROOT, 'clicutcl.php'), path.join(repo, 'clicutcl.php'));
+                const file = path.join(labCopy, 'scenarios', 'conversions.json');
+                fs.writeFileSync(file, `${JSON.stringify(markUnsupported(JSON.parse(fs.readFileSync(file, 'utf8'))), null, 2)}\n`);
+                return path.join(labCopy, 'run.sh');
+            },
             run(args, { out = path.join(tmp, 'out'), env = {}, script = path.join(LAB_DIR, 'run.sh') } = {}) {
                 const baseEnv = { ...process.env };
                 delete baseEnv.CT_LAB_CLI_VERSION;
@@ -711,17 +743,18 @@ test('runner dry run: a missing result file, a failed boot and a lab error exit 
     withRunnerSandbox((s) => {
         s.canned('form-inspection.wp-minimum.empty', resultText({ id: 'form-inspection.wp-minimum.empty', envelope: { ...clone(FORM_OK), status: 'critical' } }));
         s.canned('status.wp-minimum.empty', resultText({ id: 'status.wp-minimum.empty', labError: 'services_missing' }));
-        const r = s.run(['form-inspection', 'status', 'conversions'], { env: { CT_STUB_FAIL_BOOT: 'status.wp-latest.empty' } });
+        const r = s.run(['form-inspection', 'status', 'conversions'], { env: { CT_STUB_FAIL_BOOT: 'status.wp-latest.empty' }, script: s.mirrorWithUnsupported() });
         assert.strictEqual(r.code, 2, r.stdout + r.stderr);
         const byCase = new Map(r.lines.map((l) => [l.split(' ')[1], l]));
         assert.strictEqual(byCase.get('form-inspection.wp-minimum.empty'), 'FAIL form-inspection.wp-minimum.empty status: expected ok, got "critical"');
         assert.strictEqual(byCase.get('form-inspection.wp-latest.empty'), 'ENV form-inspection.wp-latest.empty result file missing');
         assert.strictEqual(byCase.get('status.wp-minimum.empty'), 'ENV status.wp-minimum.empty lab.error services_missing');
         assert.ok(byCase.get('status.wp-latest.empty').startsWith('ENV status.wp-latest.empty the Playground CLI failed'), byCase.get('status.wp-latest.empty'));
-        assert.strictEqual(byCase.get('conversions.wp-latest.schema6-write-path'), 'UNSUPPORTED conversions.wp-latest.schema6-write-path needs schema 7 (045), not merged');
+        assert.strictEqual(byCase.get(UNSUPPORTED_ID), `UNSUPPORTED ${UNSUPPORTED_ID} ${UNSUPPORTED_REASON}`);
         const expected = ['form-inspection', 'status', 'conversions'].flatMap((id) => scenario(id).cases.map((k) => k.id));
         assert.deepStrictEqual([...byCase.keys()].sort(), expected.sort(), 'every case has exactly one line');
-        assert.ok(!fs.readFileSync(s.log, 'utf8').includes('schema6-write-path'), 'an unsupported case was booted');
+        assert.ok(!fs.readFileSync(s.log, 'utf8').includes(`/${UNSUPPORTED_ID}:/lab`), 'an unsupported case was booted');
+        assert.ok(fs.readFileSync(s.log, 'utf8').includes('/conversions.wp-latest.baseline:/lab'), 'the supported cases of the scenario were booted');
     });
 });
 

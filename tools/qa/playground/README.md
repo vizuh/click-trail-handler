@@ -138,8 +138,8 @@ options, PHP or SQL. Every value is fixed; the operation runs at the fixed insta
 
 `schema6-write-path` sets two options and issues no DDL: the table keeps its columns. It shows the
 column-optional `INSERT` and `SELECT` of spec 045 on SQLite, not an upgrade of a 1.x table (that is 045's
-MariaDB test). It needs 045; until 045 is on the base the fixture answers `fixture_unavailable` and the case
-is committed as unsupported.
+MariaDB test). It needs 045 (`Installer::touch_events_provenance_ready()`); on a base without it the fixture
+answers `fixture_unavailable`. 045 is merged, so the case is supported.
 
 Before any `record()` call and before any operation, the fixture checks `Installer::touch_events_table_ready()`
 and `Conversions_Query::storage_ready()`. If either is not true it writes `lab.error = "storage_not_ready"`
@@ -148,9 +148,8 @@ missing table.
 
 ## Schema version
 
-The status cases pin `db.version` 6, the `Installer::DB_VERSION` of this base. 045 raises it to 7 and adds four
-columns; whether Playground's SQLite driver accepts that DDL is not known. Once 045 is merged the lab can meet
-three states, which the seed report of every result tells apart (`db_version`, `db_expected_version`,
+The status cases pin `db.version` 7, the `Installer::DB_VERSION` of this base (045 raised it from 6 and added
+four columns); whether Playground's SQLite driver accepts that DDL is not known. The lab can meet three states, which the seed report of every result tells apart (`db_version`, `db_expected_version`,
 `touch_events_ready`, `storage_ready`, `provenance_ready`):
 
 | After `Installer::run()` | Stored version | Table ready | Provenance marker | What the lab reports |
@@ -207,9 +206,7 @@ reference store, multisite, anything in a browser.
 
 ## Unsupported cases
 
-| Case | Reason |
-|---|---|
-| `conversions.wp-latest.schema6-write-path` | needs schema 7 (045), not merged |
+None. The runner and the evidence still list a case marked unsupported with its reason, and never boot it.
 
 ## Unverified assumptions
 

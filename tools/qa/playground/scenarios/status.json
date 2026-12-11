@@ -35,11 +35,11 @@
         "data": [
           {
             "path": "db.version",
-            "equals": 6
+            "equals": 7
           },
           {
             "path": "db.expected_version",
-            "equals": 6
+            "equals": 7
           },
           {
             "path": "db.tables.touch_events",
@@ -84,11 +84,11 @@
         "data": [
           {
             "path": "db.version",
-            "equals": 6
+            "equals": 7
           },
           {
             "path": "db.expected_version",
-            "equals": 6
+            "equals": 7
           },
           {
             "path": "db.tables.touch_events",
