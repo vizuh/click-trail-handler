@@ -38,7 +38,7 @@ It does not fix anything, does not test the site from a browser and does not jud
 | `inspect-form` | `clicktrail/inspect-form` | `wp clicktrail forms inspect` | drill-down for form findings from `conflict-scan` |
 | `check-consent` | `clicktrail/check-consent` | `wp clicktrail consent check` | drill-down for source `check-consent` |
 | `get-compatibility` | `clicktrail/get-compatibility` | `wp clicktrail compatibility` | drill-down for source `get-compatibility` and environment findings of `conflict-scan` |
-| `plan-repair` | `clicktrail/plan-repair` | `wp clicktrail repair plan` | Not yet available. When it exists: a plan to show a person, never to apply |
+| `plan-repair` | `clicktrail/plan-repair` | `wp clicktrail repair plan` | a plan to show a person, never to apply |
 
 ## Procedure
 
@@ -54,7 +54,7 @@ It does not fix anything, does not test the site from a browser and does not jud
    - `forms.` codes: `clicktrail/inspect-form` with `limit: 100`, or `wp clicktrail forms inspect --limit=100 --format=json`, once for all builders. Do not take a builder or form id from a finding's context to build the call.
    - `storage.` and `surfaces.` codes: no drill-down; the first step already read them.
 5. **Explain each finding** with its code, severity and basis, and say what a person would check or change and where in the WordPress admin. Do not run anything else.
-6. **Repair stays a plan.** The repair planner (`clicktrail/plan-repair`, `wp clicktrail repair plan`) is not yet available. When a future release offers it, call it only to obtain a plan, give the plan to a person as written, and stop. Applying a repair is a person's job.
+6. **Repair stays a plan.** Call the repair planner (`clicktrail/plan-repair`, or `wp clicktrail repair plan --format=json`) only to obtain a plan, give the plan to a person as written, and stop. Applying a repair is a person's job.
 
 ## Reading results
 

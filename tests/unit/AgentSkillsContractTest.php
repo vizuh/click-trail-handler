@@ -849,9 +849,9 @@ final class AgentSkillsContractTest extends TestCase {
 			'clicktrail-agency'  => array( '`clicktrail_forbidden`', 'ends the run', 'stands for several sites' ),
 		);
 		$anywhere = array(
-			'clicktrail-install' => array( '`compat.abilities_api_unavailable`', 'not yet available' ),
-			'clicktrail-doctor'  => array( 'exits with code 2', 'not yet available', 'never to apply' ),
-			'clicktrail-upgrade' => array( 'backup', 'Do not attempt a rollback', 'not yet available' ),
+			'clicktrail-install' => array( '`compat.abilities_api_unavailable`', 'to a person as written' ),
+			'clicktrail-doctor'  => array( 'exits with code 2', 'to a person as written', 'never to apply' ),
+			'clicktrail-upgrade' => array( 'backup', 'Do not attempt a rollback', 'to a person as written' ),
 			'clicktrail-verify'  => array( '`integrations.detected_not_runtime_tested`', 'not yet available', '`from` set to the day before the test day', 'site time zone' ),
 			'clicktrail-report'  => array( '`include_order_id`', 'only when the operator asked for order ids', 'Stop after 5 pages' ),
 			'clicktrail-consent' => array( '`consent.needs_verification`', 'No statement about legal compliance' ),
@@ -881,10 +881,16 @@ final class AgentSkillsContractTest extends TestCase {
 				$this->assertStringContainsString( $needle, $text, "{$skill}: {$needle}" );
 			}
 
-			// US4 scenario 5: a skill that names the planner marks it on every line that names it.
+			// US4 scenario 5: a skill that names the planner marks it on every line that names it while no
+			// catalog file supplies `plan-repair`; once one does (044's repair.json), no line calls it unavailable.
+			$planner_available = isset( self::catalog()['operations']['plan-repair'] );
 			foreach ( explode( "\n", $text ) as $number => $line ) {
 				if ( false !== strpos( $line, 'plan-repair' ) || false !== strpos( $line, 'clicktrail repair plan' ) ) {
-					$this->assertMatchesRegularExpression( '/not yet available/i', $line, "{$skill}:" . ( $number + 1 ) );
+					if ( $planner_available ) {
+						$this->assertDoesNotMatchRegularExpression( '/not yet available/i', $line, "{$skill}:" . ( $number + 1 ) );
+					} else {
+						$this->assertMatchesRegularExpression( '/not yet available/i', $line, "{$skill}:" . ( $number + 1 ) );
+					}
 				}
 			}
 		}

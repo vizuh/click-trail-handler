@@ -35,7 +35,7 @@ It does not choose settings. Consent mode, destinations, collector addresses, co
 | `list-integrations` | `clicktrail/list-integrations` | `wp clicktrail integrations list` | detected integrations and whether capture is on |
 | `inspect-form` | `clicktrail/inspect-form` | `wp clicktrail forms inspect` | forms that have no attribution fields yet |
 | `check-consent` | `clicktrail/check-consent` | `wp clicktrail consent check` | consent mode and detected consent tools |
-| `plan-repair` | `clicktrail/plan-repair` | `wp clicktrail repair plan` | Not yet available. When it exists: a plan to show a person, never to apply |
+| `plan-repair` | `clicktrail/plan-repair` | `wp clicktrail repair plan` | a plan to show a person, never to apply |
 
 ## Procedure
 
@@ -46,7 +46,7 @@ It does not choose settings. Consent mode, destinations, collector addresses, co
 5. **Forms.** Call `clicktrail/inspect-form` with `limit: 100`, or run `wp clicktrail forms inspect --limit=100 --format=json`, once. List forms whose `state` is `none` or `partial`.
 6. **Consent.** Call `clicktrail/check-consent`, or run `wp clicktrail consent check --format=json`. Quote the configured mode and source and the detected consent tools.
 7. **Decisions for a person.** List what a person decides in ClickTrail's settings in the WordPress admin: whether to turn capture on for each detected integration, whether to add attribution fields to each listed form (ClickTrail offers a field setup screen for the supported builders), the consent mode and source, and any destination. Do not suggest values for collector addresses or container ids.
-8. **Repair stays a plan.** The repair planner (`clicktrail/plan-repair`) is not yet available. When a future release offers it, show its plan to a person as written and stop.
+8. **Repair stays a plan.** If a finding needs a change, you may call the repair planner (`clicktrail/plan-repair`, or `wp clicktrail repair plan --format=json`) to obtain a plan. Show the plan to a person as written and stop. Applying it is a person's job.
 
 ## Reading results
 

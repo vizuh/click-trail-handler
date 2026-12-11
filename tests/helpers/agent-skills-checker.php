@@ -125,16 +125,16 @@ final class Agent_Skills_Checker {
 	 */
 	public const SKILL_OPERATIONS = array(
 		'clicktrail-install' => array(
-			'available' => array( 'get-status', 'get-compatibility', 'list-integrations', 'inspect-form', 'check-consent' ),
-			'planned'   => array( 'plan-repair' ),
+			'available' => array( 'get-status', 'get-compatibility', 'list-integrations', 'inspect-form', 'check-consent', 'plan-repair' ),
+			'planned'   => array(),
 		),
 		'clicktrail-audit'   => array(
 			'available' => array( 'doctor', 'get-status', 'get-compatibility', 'list-integrations', 'get-tracking-health', 'get-delivery-health', 'inspect-form', 'check-consent', 'get-attribution-summary' ),
 			'planned'   => array(),
 		),
 		'clicktrail-doctor'  => array(
-			'available' => array( 'doctor', 'get-status', 'get-tracking-health', 'get-delivery-health', 'list-integrations', 'inspect-form', 'check-consent', 'get-compatibility' ),
-			'planned'   => array( 'plan-repair' ),
+			'available' => array( 'doctor', 'get-status', 'get-tracking-health', 'get-delivery-health', 'list-integrations', 'inspect-form', 'check-consent', 'get-compatibility', 'plan-repair' ),
+			'planned'   => array(),
 		),
 		'clicktrail-verify'  => array(
 			'available' => array( 'get-status', 'get-tracking-health', 'list-conversions', 'get-delivery-health', 'list-integrations' ),
@@ -149,8 +149,8 @@ final class Agent_Skills_Checker {
 			'planned'   => array(),
 		),
 		'clicktrail-upgrade' => array(
-			'available' => array( 'get-status', 'doctor', 'get-compatibility', 'get-delivery-health' ),
-			'planned'   => array( 'plan-repair' ),
+			'available' => array( 'get-status', 'doctor', 'get-compatibility', 'get-delivery-health', 'plan-repair' ),
+			'planned'   => array(),
 		),
 		'clicktrail-woo'     => array(
 			'available' => array( 'get-status', 'get-compatibility', 'list-integrations', 'get-tracking-health', 'list-conversions', 'get-delivery-health' ),

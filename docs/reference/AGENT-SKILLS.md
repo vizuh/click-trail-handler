@@ -11,13 +11,13 @@
 
 | Skill | Available operations | Planned (marked) |
 |---|---|---|
-| `clicktrail-install` | `get-status`, `get-compatibility`, `list-integrations`, `inspect-form`, `check-consent` | `plan-repair` |
+| `clicktrail-install` | `get-status`, `get-compatibility`, `list-integrations`, `inspect-form`, `check-consent`, `plan-repair` | |
 | `clicktrail-audit` | `doctor`, `get-status`, `get-compatibility`, `list-integrations`, `get-tracking-health`, `get-delivery-health`, `inspect-form`, `check-consent`, `get-attribution-summary` | |
-| `clicktrail-doctor` | `doctor`, `get-status`, `get-tracking-health`, `get-delivery-health`, `list-integrations`, `inspect-form`, `check-consent`, `get-compatibility` | `plan-repair` |
+| `clicktrail-doctor` | `doctor`, `get-status`, `get-tracking-health`, `get-delivery-health`, `list-integrations`, `inspect-form`, `check-consent`, `get-compatibility`, `plan-repair` | |
 | `clicktrail-verify` | `get-status`, `get-tracking-health`, `list-conversions`, `get-delivery-health`, `list-integrations` | `run-test` |
 | `clicktrail-report` | `get-status`, `get-attribution-summary`, `list-conversions` | |
 | `clicktrail-consent` | `get-status`, `check-consent`, `get-compatibility`, `get-tracking-health` | |
-| `clicktrail-upgrade` | `get-status`, `doctor`, `get-compatibility`, `get-delivery-health` | `plan-repair` |
+| `clicktrail-upgrade` | `get-status`, `doctor`, `get-compatibility`, `get-delivery-health`, `plan-repair` | |
 | `clicktrail-woo` | `get-status`, `get-compatibility`, `list-integrations`, `get-tracking-health`, `list-conversions`, `get-delivery-health` | |
 | `clicktrail-agency` | `get-status`, `doctor`, `get-compatibility`, `get-attribution-summary` | |
 
@@ -168,5 +168,5 @@ The rules are patterns. They prove that every name and command line in a skill r
 
 - New skill: add `skills/clicktrail-<name>/SKILL.md`, its operation set in `Agent_Skills_Checker::SKILL_OPERATIONS`, its name in the test's skill list and in the README table; run `composer test`.
 - An operation renamed, removed, or given a new CLI path or input: update every skill that names it in the same pull request; the test fails until then.
-- A planned name becomes available (044 adds `repair.json`): the skills stay valid with the marker; 048 removes markers that are no longer true and updates the procedures.
+- A planned name becomes available: the checker accepts the marker on an available name, but `AgentSkillsContractTest` then requires that no line naming the repair planner still calls it "not yet available". `plan-repair` became available with 044's `repair.json`: `clicktrail-install`, `clicktrail-doctor` and `clicktrail-upgrade` list it as an available operation, and their procedures obtain a plan for a person and stop. `run-test` and `apply-repair` stay planned and marked.
 - The version range in the frontmatter follows the release that ships the operations (2.0.0, set in 048).

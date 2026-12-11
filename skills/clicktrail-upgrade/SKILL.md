@@ -34,7 +34,7 @@ It does not take the backup, run the update or roll anything back. Those are a p
 | `doctor` | `clicktrail/run-doctor` | `wp clicktrail doctor` | finding codes before and after |
 | `get-compatibility` | `clicktrail/get-compatibility` | `wp clicktrail compatibility` | WordPress and PHP versions before and after |
 | `get-delivery-health` | `clicktrail/get-delivery-health` | `wp clicktrail delivery health` | queue counts before and after |
-| `plan-repair` | `clicktrail/plan-repair` | `wp clicktrail repair plan` | Not yet available. When it exists: a plan to show a person, never to apply |
+| `plan-repair` | `clicktrail/plan-repair` | `wp clicktrail repair plan` | a plan to show a person, never to apply |
 
 ## Procedure
 
@@ -43,7 +43,7 @@ It does not take the backup, run the update or roll anything back. Those are a p
 3. **Hand over.** Tell the person the snapshot is recorded and that they now take a backup and run the update. Wait until they say it is done.
 4. **After snapshot.** Run step 1 and step 2 again on the same surface. If the plugin version is now outside this skill's range, stop (see Stop conditions).
 5. **Compare.** Report: plugin version before and after; database version against expected version; tables that changed readiness; finding codes added and removed (by code, not message); queue counts before and after.
-6. **New critical finding.** If a critical finding is present after the update and was not before, stop and report it. Do not attempt a rollback. The repair planner (`clicktrail/plan-repair`) is not yet available; when it exists, its plan goes to a person as written.
+6. **New critical finding.** If a critical finding is present after the update and was not before, stop and report it. Do not attempt a rollback. If you call the repair planner (`clicktrail/plan-repair`, or `wp clicktrail repair plan --format=json`), its plan goes to a person as written.
 
 ## Reading results
 
