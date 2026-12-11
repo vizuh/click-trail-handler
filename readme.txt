@@ -1,4 +1,4 @@
-=== ClickTrail: UTM Tracking & Lead Source for Forms & WooCommerce ===
+=== ClickTrail: UTM Tracking & Lead Source for Forms and WooCommerce ===
 Contributors: hugoc
 Author: Vizuh
 Author URI: https://vizuh.com
