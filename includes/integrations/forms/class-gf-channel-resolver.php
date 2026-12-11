@@ -108,18 +108,27 @@ class Gf_Channel_Resolver {
 	);
 
 	/**
+	 * Values of utm_medium that mark a visit as paid.
+	 *
+	 * Mirror of `PAID_MEDIUMS` in `assets/js/clicutcl-attribution.js`.
+	 *
+	 * @var string[]
+	 */
+	private const PAID_MEDIUMS = array( 'cpc', 'ppc', 'paid', 'paidsearch', 'paid_social' );
+
+	/**
 	 * Resolve a channel label from an attribution payload and optional referrer.
 	 *
-	 * Priority order matches the JS classifier except one known difference (#266): the browser has an
-	 * extra step for a paid utm_medium without a click ID and takes 5 paid mediums where this takes 3.
-	 * Order:
+	 * Priority order matches the JS classifier (`resolveChannelLabel`). Order:
 	 *   1. Paid click IDs (Google, Microsoft, LinkedIn, X, Reddit, TikTok,
 	 *      Pinterest, Snapchat) → respective Ads label. `gad_source` counts as
 	 *      Google Ads and `oppref` as `ChatGPT Ads`.
-	 *   2. `fbclid` plus a paid utm_medium (`cpc`, `paid_social`, `paid`) →
-	 *      `Facebook Ads`.
+	 *   2. `fbclid` plus a paid utm_medium (`PAID_MEDIUMS`) → `Facebook Ads`.
 	 *   3. Email-platform signals (`mc_cid`/`mc_eid`, `utm_source` matches
 	 *      `hubspot`/`pardot`/`constantcontact`).
+	 *   3b. A paid utm_medium (`PAID_MEDIUMS`) → `paid_label_from_source()`
+	 *      (ad-network label, else `Paid Search` / `Paid Social`). Wins over the
+	 *      AI-assistant utm_source and the referrer.
 	 *   4. AI assistants from `AI_ASSISTANTS`: first by `utm_source` (works with
 	 *      no referrer), then by referrer host. Checked BEFORE the generic Google
 	 *      check so `gemini.google.com` does not match `Google Organic`.
@@ -178,7 +187,7 @@ class Gf_Channel_Resolver {
 
 		// 2. fbclid only when a paid medium is present.
 		$utm_medium = $this->lower_string( $payload, 'utm_medium', 'ft_medium' );
-		if ( $has( 'fbclid' ) && in_array( $utm_medium, array( 'cpc', 'paid_social', 'paid' ), true ) ) {
+		if ( $has( 'fbclid' ) && in_array( $utm_medium, self::PAID_MEDIUMS, true ) ) {
 			return 'Facebook Ads';
 		}
 
@@ -195,6 +204,12 @@ class Gf_Channel_Resolver {
 		}
 		if ( 'constantcontact' === $utm_source ) {
 			return 'Constant Contact';
+		}
+
+		// Paid medium with no surviving click ID: classify by source before the AI and referrer
+		// blocks, so a paid visit never degrades to an AI or organic label (mirrors JS).
+		if ( in_array( $utm_medium, self::PAID_MEDIUMS, true ) ) {
+			return $this->paid_label_from_source( $utm_source, $utm_medium );
 		}
 
 		// 4. AI assistant named in utm_source: app clicks often arrive with no referrer.
@@ -283,6 +298,48 @@ class Gf_Channel_Resolver {
 
 		// 7. No signal.
 		return 'Unknown';
+	}
+
+	/**
+	 * Ad-network label for a paid visit's utm_source.
+	 *
+	 * Mirror of `paidLabelFromSource()` in `assets/js/clicutcl-attribution.js`: a
+	 * coarse Paid Social / Paid Search fallback so a paid visit never degrades to
+	 * organic.
+	 *
+	 * @param string $source Lowercased utm_source.
+	 * @param string $medium Lowercased utm_medium.
+	 * @return string
+	 */
+	private function paid_label_from_source( string $source, string $medium ): string {
+		if ( in_array( $source, array( 'google', 'google ads', 'googleads', 'youtube', 'gdn' ), true ) ) {
+			return 'Google Ads';
+		}
+		if ( in_array( $source, array( 'bing', 'microsoft', 'msn' ), true ) ) {
+			return 'Microsoft Ads';
+		}
+		if ( in_array( $source, array( 'facebook', 'meta', 'instagram', 'fb', 'ig' ), true ) ) {
+			return 'Facebook Ads';
+		}
+		if ( 'linkedin' === $source ) {
+			return 'LinkedIn Ads';
+		}
+		if ( in_array( $source, array( 'twitter', 'x' ), true ) ) {
+			return 'X Ads';
+		}
+		if ( 'reddit' === $source ) {
+			return 'Reddit Ads';
+		}
+		if ( 'tiktok' === $source ) {
+			return 'TikTok Ads';
+		}
+		if ( 'pinterest' === $source ) {
+			return 'Pinterest Ads';
+		}
+		if ( in_array( $source, array( 'snapchat', 'snap' ), true ) ) {
+			return 'Snapchat Ads';
+		}
+		return 'paid_social' === $medium ? 'Paid Social' : 'Paid Search';
 	}
 
 	/**

@@ -26,57 +26,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 trait Admin_Diagnostics_Ajax_Trait {
 
 	/**
-	 * Handle the AJAX request that records whether PII risk was detected.
-	 *
-	 * @return void
-	 */
-	public function ajax_log_pii_risk() {
-		check_ajax_referer( 'clicutcl_pii_nonce', 'nonce' );
-
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_send_json_error( array( 'message' => __( 'Forbidden', 'click-trail-handler' ) ), 403 );
-		}
-
-		// OPTIMIZATION: Check if already detected to save DB writes.
-		if ( get_option( 'clicutcl_pii_risk_detected' ) ) {
-			wp_send_json_success();
-		}
-
-		$pii_found = isset( $_POST['pii_found'] ) ? filter_var( wp_unslash( $_POST['pii_found'] ), FILTER_VALIDATE_BOOLEAN ) : false;
-
-		if ( $pii_found ) {
-			update_option( 'clicutcl_pii_risk_detected', true, false );
-			wp_send_json_success();
-		}
-		wp_send_json_error();
-	}
-
-	/**
-	 * Render the admin notice warning about detected PII risk.
-	 *
-	 * @return void
-	 */
-	public function display_pii_warning() {
-		if ( get_option( 'clicutcl_pii_risk_detected' ) ) {
-			$diagnostics_url = admin_url( 'admin.php?page=clicutcl-diagnostics' );
-			$settings_url    = admin_url( 'admin.php?page=clicutcl-settings&tab=capture' );
-			?>
-			<div class="notice notice-error is-dismissible">
-				<p><strong><?php esc_html_e( 'ClickTrail Audit detected PII risk on your Thank You page. Your tracking may be deactivated by Google.', 'click-trail-handler' ); ?></strong></p>
-				<p>
-					<a href="<?php echo esc_url( $diagnostics_url ); ?>" class="button button-primary">
-						<?php esc_html_e( 'Open Diagnostics', 'click-trail-handler' ); ?>
-					</a>
-					<a href="<?php echo esc_url( $settings_url ); ?>" class="button button-secondary">
-						<?php esc_html_e( 'Review Tracking Settings', 'click-trail-handler' ); ?>
-					</a>
-				</p>
-			</div>
-			<?php
-		}
-	}
-
-	/**
 	 * Handle the AJAX request that performs a server-side endpoint health check.
 	 *
 	 * @return void

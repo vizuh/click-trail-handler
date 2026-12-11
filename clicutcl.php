@@ -27,6 +27,7 @@ define( 'CLICUTCL_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CLICUTCL_URL', plugin_dir_url( __FILE__ ) );
 define( 'CLICUTCL_BASENAME', plugin_basename( __FILE__ ) );
 define( 'CLICUTCL_PLUGIN_MAIN_FILE', __FILE__ );
+// Unused by the plugin; kept for compatibility because it is a public constant.
 define( 'CLICUTCL_PII_NONCE_ACTION', 'clicutcl_pii_nonce' );
 
 add_action(
