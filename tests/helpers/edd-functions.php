@@ -7,10 +7,12 @@
 
 if ( ! function_exists( 'edd_update_order_meta' ) ) {
 	/**
-	 * Mirror `update_metadata()`: values are unslashed before they are stored.
+	 * Mirror `update_metadata()`: values are unslashed before they are stored, and the order's
+	 * object-cache entry is deleted.
 	 */
 	function edd_update_order_meta( $order_id, $meta_key, $meta_value ) {
 		$GLOBALS['clicktrail_test_edd_meta'][ (int) $order_id ][ (string) $meta_key ] = is_string( $meta_value ) ? stripslashes( $meta_value ) : $meta_value;
+		unset( $GLOBALS['clicktrail_test_cache']['edd_order_meta'][ (int) $order_id ] );
 		return true;
 	}
 }
@@ -18,9 +20,13 @@ if ( ! function_exists( 'edd_update_order_meta' ) ) {
 if ( ! function_exists( 'edd_get_order_meta' ) ) {
 	/**
 	 * Mirror `get_metadata()`: no key returns every key as a list of values.
+	 *
+	 * `$GLOBALS['clicktrail_test_cache']['edd_order_meta'][ $order_id ]`, when a test sets it, is the
+	 * order meta this request already read: `get_metadata()` answers from that object-cache entry
+	 * until `wp_cache_delete()` (or a meta write) removes it.
 	 */
 	function edd_get_order_meta( $order_id, $key = '', $single = false ) {
-		$all = $GLOBALS['clicktrail_test_edd_meta'][ (int) $order_id ] ?? array();
+		$all = $GLOBALS['clicktrail_test_cache']['edd_order_meta'][ (int) $order_id ] ?? $GLOBALS['clicktrail_test_edd_meta'][ (int) $order_id ] ?? array();
 		if ( '' === $key ) {
 			return array_map(
 				static function ( $value ) {
@@ -48,6 +54,7 @@ if ( ! function_exists( 'edd_delete_order_meta' ) ) {
 			return false;
 		}
 		unset( $GLOBALS['clicktrail_test_edd_meta'][ (int) $order_id ][ (string) $meta_key ] );
+		unset( $GLOBALS['clicktrail_test_cache']['edd_order_meta'][ (int) $order_id ] );
 		return true;
 	}
 }
