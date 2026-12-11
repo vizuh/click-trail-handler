@@ -3,7 +3,7 @@
 - **Audience**: site operators, integrators, agent and plugin authors who consume the WordPress Abilities API, contributors and reviewers
 - **Canonical for**: the `clicktrail/*` abilities, their permission rule, the `abilities_enabled` flag, and what enabling them exposes
 - **Update when**: an ability is added or removed, the permission rule, the flag or the registration arguments change, or a WordPress version changes the Abilities API
-- **Last verified against version**: source on branch `claude/agentic-041-abilities-api-registration` (spec 041, after plugin `1.16.0`). Unit doubles only (`tests/unit/AbilitiesRegistrarTest.php`); no real-site run yet (spec 048 owns that)
+- **Last verified against version**: `2.0.0` source, with unit doubles only (`tests/unit/AbilitiesRegistrarTest.php`, `tests/unit/AgentSurfaceParityTest.php`). The real-WordPress check `tools/qa/e2e/agent-surfaces.sh` (spec 048) exists but has not been run: there is no EVIDENCE file for it yet
 
 ## Summary
 
@@ -96,6 +96,10 @@ Read this before turning the flag on.
 | a build with only one of `wp_register_ability()` / `wp_register_ability_category()` | treated as absent |
 
 The hooks are attached at plugin load (through `Services\Surfaces::boot()` in `clicutcl.php`), not on `init`, because core fires `wp_abilities_api_init` the first time the registry is requested, which can be before ClickTrail's `init` callback. See [HOOKS-REFERENCE.md](HOOKS-REFERENCE.md#abilities-api) and [REST-API.md](REST-API.md#core-abilities-api-routes-not-clicktrail-routes).
+
+## Tested facts (unit doubles)
+
+`tests/unit/AgentSurfaceParityTest.php` asserts, for every operation and input vector, that the execute callback returns exactly the `Operations::run()` envelope and the `wp clicktrail` JSON line; that `per_page: 5000` over 120 stored rows returns 100 rows and an `input.clamped` warning through the execute callback, because the input schemas declare no `minimum`, `maximum`, `pattern` or `additionalProperties` and `Operations::run()` clamps; that the flag off (or absent) registers no category and no ability and the flag on registers exactly the catalog; and that without `manage_options` the permission callback returns `false` and execution returns `clicktrail_forbidden`. Whether core's own validator on a real WordPress also accepts `per_page: 5000` is what `tools/qa/e2e/agent-surfaces.sh` checks; it has not run yet.
 
 ## Not verified
 

@@ -140,6 +140,24 @@ one versioned fixture for each form adapter. It verifies
 fixture ownership only. It does not prove that a form hook fired, a provider
 record was written, a cache/AJAX path worked, or a browser completed a submit.
 
+## Agent surfaces
+
+Smoke IDs:
+
+- `agent-cli-commands`
+- `agent-abilities-registration`
+- `agent-abilities-default-off`
+- `agent-repair-plan-readonly`
+
+Registry entries `agent_operations_cli`, `agent_operations_abilities` and `agent_repair_plans`
+(`source_present_runtime_unverified`). Automated: the cross-surface parity gate
+(`tests/unit/AgentSurfaceParityTest.php`: ability, `wp clicktrail --format=json` and `Operations::run()`
+return the same envelope; flag off registers nothing; plan-repair proposes only), the toggle and uninstall
+tests (`AbilitiesExposureToggleTest`, `UninstallAbilitiesFlagTest`, `tools/qa/abilities-exposure-toggle.test.js`),
+and the two real-WordPress checks `tools/qa/e2e/agent-surfaces.sh` and `tools/qa/e2e/upgrade-from-1x.sh`
+(CI jobs `agent-surfaces` and `upgrade-from-1x`; not yet run, no EVIDENCE file). Manual: a browser click on
+the toggle, and any MCP client or other Abilities API consumer (not tested).
+
 ## Manual QA Still Required
 
 The smoke harness does not replace real runtime validation. Releases should still include targeted manual checks for:

@@ -3,7 +3,7 @@
 - **Audience**: site operators, deploy and maintenance scripts, agents with shell access, contributors and reviewers
 - **Canonical for**: the `wp clicktrail` commands, their flags, the two output formats, exit codes and the access rule of the WP-CLI surface
 - **Update when**: a command, flag, bound, output format, exit code, error message class or access rule changes, or the operations catalog gains or loses a CLI path
-- **Last verified against version**: source on branch `claude/agentic-042-wp-cli-commands` (spec 042, after spec 040). Tested with WP-CLI doubles only (PHPUnit, `tests/unit/CliCommandsTest.php`); no real-site run yet. WP-CLI behaviour was read from the WP-CLI v2.12.0 source, not observed.
+- **Last verified against version**: `2.0.0` source. Tested with WP-CLI doubles only (PHPUnit, `tests/unit/CliCommandsTest.php`, `tests/unit/AgentSurfaceParityTest.php`: `--format=json` equals `Operations::run()` and the ability for every operation, `--limit=5000` gives 100 rows and `input.clamped`, exit codes 0, 1 and 2). The real-WordPress check `tools/qa/e2e/agent-surfaces.sh` (spec 048) exists but has not been run, so there is no EVIDENCE file yet. WP-CLI behaviour was read from the WP-CLI v2.12.0 source, not observed.
 
 ## Purpose
 

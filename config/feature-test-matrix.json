@@ -1712,6 +1712,124 @@
           ]
         }
       ]
+    },
+    "agent-cli-commands": {
+      "label": "WP-CLI commands generated from the operations catalog",
+      "expected_behavior": "Every catalog operation has a `wp clicktrail` path; --format=json prints the same envelope as Operations::run(); exit codes 0, 1 and 2 (doctor gate).",
+      "prerequisites": [
+        "A WP-CLI process; an administrator user or operator mode."
+      ],
+      "automated": true,
+      "manual_verification": [
+        "Run `wp clicktrail status --format=json` and `wp clicktrail doctor --format=json; echo $?` on a staging site and compare with docs/reference/WP-CLI.md."
+      ],
+      "evidence": [
+        {
+          "file": "includes/CLI/class-commands.php",
+          "patterns": [
+            "public static function command_map()",
+            "EXIT_GATED"
+          ]
+        },
+        {
+          "file": "tests/unit/AgentSurfaceParityTest.php",
+          "patterns": [
+            "test_ability_cli_and_service_return_the_same_envelope",
+            "test_command_map_has_no_orphan"
+          ]
+        }
+      ]
+    },
+    "agent-abilities-registration": {
+      "label": "Abilities registered from the catalog, read-only",
+      "expected_behavior": "With the flag on and WordPress 6.9+, exactly the catalog operations are registered as clicktrail/* abilities, read-only, show_in_rest true, public false; the execute callback returns the Operations::run() envelope.",
+      "prerequisites": [
+        "WordPress 6.9 or later.",
+        "delivery.agents.abilities_enabled is on."
+      ],
+      "automated": true,
+      "manual_verification": [
+        "On a staging WordPress 6.9+, turn on Settings > Delivery > Automation & agent access and list `/wp-json/wp-abilities/v1/abilities` as an administrator."
+      ],
+      "evidence": [
+        {
+          "file": "includes/Abilities/class-registrar.php",
+          "patterns": [
+            "public static function register_abilities()",
+            "'readonly'    => true"
+          ]
+        },
+        {
+          "file": "tests/unit/AgentSurfaceParityTest.php",
+          "patterns": [
+            "test_flag_on_registers_exactly_the_catalog",
+            "test_ability_args_are_read_only"
+          ]
+        }
+      ]
+    },
+    "agent-abilities-default-off": {
+      "label": "Abilities off by default, one admin switch, reset on preserve-data uninstall",
+      "expected_behavior": "With the flag off or absent nothing is registered; only a settings save by an administrator turns it on; an uninstall that keeps data turns it off.",
+      "prerequisites": [
+        "None."
+      ],
+      "automated": true,
+      "manual_verification": [
+        "Click the toggle in Settings > Delivery > Automation & agent access and confirm the saved value."
+      ],
+      "evidence": [
+        {
+          "file": "includes/tracking/class-settings.php",
+          "patterns": [
+            "'abilities_enabled'             => 0"
+          ]
+        },
+        {
+          "file": "uninstall.php",
+          "patterns": [
+            "['feature_flags']['abilities_enabled'] = 0"
+          ]
+        },
+        {
+          "file": "tests/unit/AgentSurfaceParityTest.php",
+          "patterns": [
+            "test_flag_off_registers_nothing"
+          ]
+        },
+        {
+          "file": "tests/unit/AbilitiesExposureToggleTest.php",
+          "patterns": [
+            "test_unsent_field_keeps_the_stored_value"
+          ]
+        }
+      ]
+    },
+    "agent-repair-plan-readonly": {
+      "label": "Repair plans propose and never apply",
+      "expected_behavior": "plan-repair is a read-only catalog operation on both surfaces; every proposal has applies false and nothing is written.",
+      "prerequisites": [
+        "None."
+      ],
+      "automated": true,
+      "manual_verification": [
+        "Run `wp clicktrail repair plan --format=json` on a staging site and confirm no option changed."
+      ],
+      "evidence": [
+        {
+          "file": "includes/Services/class-repair-operations.php",
+          "patterns": [
+            "plan-repair",
+            "'readonly'"
+          ]
+        },
+        {
+          "file": "tests/unit/AgentSurfaceParityTest.php",
+          "patterns": [
+            "test_plan_repair_is_on_both_surfaces_and_read_only"
+          ]
+        }
+      ]
     }
   }
 }

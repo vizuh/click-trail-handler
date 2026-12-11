@@ -320,6 +320,8 @@ ClickTrail registers no REST route for its abilities. On WordPress 6.9 and later
 - with the flag off, no `clicktrail/*` ability is registered, so these routes list none
 - the flag is set by an administrator in Settings > Delivery > "Automation & agent access" (settings field `delivery.agents.abilities_enabled`, saved through `wp_ajax_clicutcl_save_admin_settings`); it is off by default and an uninstall that preserves data turns it off again
 
+Observed behaviour: none yet. `tools/qa/e2e/agent-surfaces.sh` (spec 048) records the list and run routes as administrator, subscriber and anonymous with the flag off and on; it has not been run, so the lines above are read from source and tested with unit doubles only.
+
 See [ABILITIES.md](ABILITIES.md) for the abilities, the permission rule and what enabling them exposes.
 
 ## Security Controls

@@ -48,6 +48,11 @@ After enabling the plugin, validate:
 6. if sGTM mode is enabled, the Events-tab preview checks can reach the configured loader and collector URLs
 7. if server-side delivery is enabled, `Diagnostics > Endpoint Test` succeeds
 
+From a shell, `wp clicktrail doctor --format=json` runs the same checks in one read-only report and exits 2
+when it finds a critical problem; add `--fail-on=attention` to also stop on anything that needs attention (for
+example in a deploy script after a plugin update). `wp clicktrail status`, `tracking health`, `delivery health`
+and `repair plan` (proposals only) are the narrower commands. See [WP-CLI.md](../reference/WP-CLI.md).
+
 ## Health and Visibility Surfaces
 
 Primary operational surfaces:

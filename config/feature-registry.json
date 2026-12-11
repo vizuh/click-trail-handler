@@ -423,6 +423,44 @@
         "gf-admin-qa-mode",
         "gf-session-storage-fallback"
       ]
+    },
+    "agent_operations_cli": {
+      "label": "WP-CLI read-only operations",
+      "support_level": "source_present_runtime_unverified",
+      "runtime_surface": [
+        "wp_cli"
+      ],
+      "enablement_path": "none",
+      "docs_target": "docs/reference/WP-CLI.md",
+      "smoke_test_ids": [
+        "agent-cli-commands"
+      ]
+    },
+    "agent_operations_abilities": {
+      "label": "Abilities API read-only operations",
+      "support_level": "source_present_runtime_unverified",
+      "runtime_surface": [
+        "abilities_api"
+      ],
+      "enablement_path": "delivery.agents.abilities_enabled",
+      "docs_target": "docs/reference/ABILITIES.md",
+      "smoke_test_ids": [
+        "agent-abilities-registration",
+        "agent-abilities-default-off"
+      ]
+    },
+    "agent_repair_plans": {
+      "label": "Read-only repair plans",
+      "support_level": "source_present_runtime_unverified",
+      "runtime_surface": [
+        "wp_cli",
+        "abilities_api"
+      ],
+      "enablement_path": "none",
+      "docs_target": "docs/reference/REPAIR-PLANS.md",
+      "smoke_test_ids": [
+        "agent-repair-plan-readonly"
+      ]
     }
   }
 }
