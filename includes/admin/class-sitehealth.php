@@ -443,6 +443,8 @@ class SiteHealth {
 	/**
 	 * One-line cookie scope summary, including the fallback reason when `registrable` or `custom` could not be applied.
 	 *
+	 * The domain comes from the home URL host, so every interpolated value is escaped (spec 043 FR-022).
+	 *
 	 * @return string
 	 */
 	private function describe_cookie_scope(): string {
@@ -452,14 +454,14 @@ class SiteHealth {
 
 		if ( '' !== $resolved['domain'] ) {
 			/* translators: 1: requested scope, 2: cookie domain. */
-			return sprintf( __( 'Cookie scope: %1$s (%2$s).', 'click-trail-handler' ), $requested, $resolved['domain'] );
+			return sprintf( __( 'Cookie scope: %1$s (%2$s).', 'click-trail-handler' ), esc_html( $requested ), esc_html( $resolved['domain'] ) );
 		}
 		if ( 'host_scope' === $resolved['reason'] ) {
 			return __( 'Cookie scope: host.', 'click-trail-handler' );
 		}
 
 		/* translators: 1: requested scope, 2: fallback reason code. */
-		return sprintf( __( 'Cookie scope: host (fallback from %1$s: %2$s).', 'click-trail-handler' ), $requested, $resolved['reason'] );
+		return sprintf( __( 'Cookie scope: host (fallback from %1$s: %2$s).', 'click-trail-handler' ), esc_html( $requested ), esc_html( $resolved['reason'] ) );
 	}
 
 	/**
