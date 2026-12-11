@@ -3,6 +3,8 @@
 **Run status: not run.** No EVIDENCE file is committed. The blueprints, the fixture and the 38 scenario
 cases are defined and validated offline (`npm run test:playground`, PHPUnit
 `tests/unit/PlaygroundLabFixturesTest.php`); none has booted on WordPress Playground from this directory.
+The gate also runs `run.sh` with a stub in place of the Playground CLI (canned result files, no WordPress) to
+check its output lines, exit codes, out-directory refusal and evidence file; that is not a lab run.
 Nothing below is a runtime result unless it names a dated probe.
 
 Spec: `specs/047-playground-compatibility-lab/`. Reference (contracts, matrix, storage finding):
@@ -58,7 +60,10 @@ One line per case:
 | `ENV <case> <detail>` | the environment failed: download, boot, a blueprint step, missing result file, `services_missing`, `fixture_unavailable` | 2 |
 
 The run exits with the highest code (2 wins over 1). Per case the output directory holds `<case>/scenario.json`
-(what the fixture reads), `<case>/out/result.json` (what it wrote) and `<case>/playground.log` (CLI output).
+(what the fixture reads), `<case>/out/result.json` (what it wrote) and `<case>/playground.log` (CLI output);
+`cases-run.txt` lists the cases this run booted. A directory inside the repository is refused before anything
+is created, also when it is reached through a symbolic link. Every command the runner starts per case reads
+`/dev/null`, so a CLI that reads standard input cannot swallow the remaining cases.
 
 Environment:
 
@@ -71,7 +76,9 @@ Environment:
 `--evidence <file>` renders an EVIDENCE Markdown file from the result files of the run just made (per case:
 outcome, WordPress, PHP, plugin version, stored and expected schema version, provenance marker; header
 `Schema: <n>` from the seed reports, the commit, whether the working copy was dirty, the CLI version, the
-date). The runner writes nothing inside the repository unless `--evidence` points there.
+date). Only the cases listed in `cases-run.txt` are read: a supported case this run did not boot is
+`NOT RUN`, even when a reused `CT_LAB_OUT` still holds its result file from an earlier run. The runner writes
+nothing inside the repository unless `--evidence` points there.
 
 The working copy is mounted as is, including a dev `vendor/` directory if present (`clicutcl.php` loads
 `vendor/autoload.php` when it exists). Whether that changes a result has not been checked (spec task T017).

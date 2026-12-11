@@ -137,6 +137,14 @@
           {
             "path": "storage_ready",
             "equals": true
+          },
+          {
+            "path": "items.0.key",
+            "equals": "contact-form-7"
+          },
+          {
+            "path": "items.0.state",
+            "equals": "detected_not_runtime_tested"
           }
         ]
       }
@@ -181,6 +189,14 @@
           {
             "path": "runtime_keys_unmatched.0",
             "equals": "calendly"
+          },
+          {
+            "path": "items.0.key",
+            "equals": "contact-form-7"
+          },
+          {
+            "path": "items.0.state",
+            "equals": "runtime_observed"
           }
         ],
         "must_not_contain": [
@@ -222,6 +238,14 @@
           {
             "path": "storage_ready",
             "equals": true
+          },
+          {
+            "path": "items.13.key",
+            "equals": "woocommerce"
+          },
+          {
+            "path": "items.13.state",
+            "equals": "detected_not_runtime_tested"
           }
         ]
       }
@@ -261,6 +285,14 @@
           {
             "path": "runtime_keys_unmatched",
             "type": "array"
+          },
+          {
+            "path": "items.13.key",
+            "equals": "woocommerce"
+          },
+          {
+            "path": "items.13.state",
+            "equals": "runtime_observed"
           }
         ],
         "must_not_contain": [

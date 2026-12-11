@@ -14,7 +14,7 @@
  *   node lab.js case <case-id>           the scenario.json the fixture reads
  *   node lab.js reason <case-id>         unsupported_reason of a case, one line
  *   node lab.js check <case-id> <file>   PASS | FAIL <detail> | ENV <detail>; exit 0 | 1 | 2
- *   node lab.js evidence <out-dir> [--commit <sha>] [--dirty <n>] [--cli <version>] [--date <yyyy-mm-dd>]
+ *   node lab.js evidence <out-dir> [--ran <file>] [--commit <sha>] [--dirty <n>] [--cli <version>] [--date <yyyy-mm-dd>]
  */
 'use strict';
 
@@ -606,6 +606,8 @@ function checkResult(kase, resultText) {
         return env(`result file is not valid JSON (${e.message})`);
     }
     if (!isObject(file) || file.contract !== 1 || !isObject(file.lab)) return env('result file does not follow contract 1');
+    // A lab error raised before the case was read (scenario_invalid, encode_failed) carries no case id.
+    if (file.case !== null && file.case !== undefined && file.case !== kase.id) return env(`result is for case ${JSON.stringify(file.case)}, not ${kase.id}`);
     const labError = file.lab.error;
     if (labError === 'storage_not_ready') {
         const seed = isObject(file.lab.seed) ? file.lab.seed : {};
@@ -683,19 +685,27 @@ const cell = (value) => String(value === undefined || value === null ? '' : valu
 /**
  * EVIDENCE Markdown from the result files of one run (spec US3).
  * @param {string} outDir run output directory (<outDir>/<case-id>/out/result.json)
- * @param {{ commit?: string, dirty?: string, cliVersion?: string, date?: string, lab?: any }} meta
+ * @param {{ commit?: string, dirty?: string, cliVersion?: string, date?: string, lab?: any, ran?: Iterable<string> }} meta
+ *   `ran`: ids of the cases this run booted (run.sh writes them to <outDir>/cases-run.txt). When given,
+ *   a supported case outside it is NOT RUN and its result file, left by an earlier run, is not read.
  * @returns {string}
  */
 function renderEvidence(outDir, meta = {}) {
     const lab = meta.lab || loadLab();
     const rows = [];
     const schemas = new Set();
-    let counts = { pass: 0, fail: 0, env: 0, unsupported: 0, noResult: 0 };
+    const ran = meta.ran === undefined ? null : new Set(meta.ran);
+    const counts = { pass: 0, fail: 0, env: 0, unsupported: 0, noResult: 0 };
     for (const [, scenario] of lab.scenarios) {
         for (const kase of scenario.cases) {
             if (kase.support === 'unsupported') {
                 counts.unsupported += 1;
                 rows.push(`| ${cell(kase.id)} | UNSUPPORTED | | | | | | ${cell(kase.unsupported_reason)} |`);
+                continue;
+            }
+            if (ran && !ran.has(kase.id)) {
+                counts.noResult += 1;
+                rows.push(`| ${cell(kase.id)} | NOT RUN | | | | | | |`);
                 continue;
             }
             const file = path.join(outDir, kase.id, 'out', 'result.json');
@@ -842,11 +852,18 @@ function main(argv) {
         for (let i = 1; i < args.length; i += 2) {
             const key = { '--commit': 'commit', '--dirty': 'dirty', '--cli': 'cliVersion', '--date': 'date' }[args[i]];
             if (key) meta[key] = args[i + 1];
+            if (args[i] === '--ran') {
+                if (!args[i + 1] || !fs.existsSync(args[i + 1])) {
+                    complain(`--ran: no such file ${JSON.stringify(args[i + 1] || '')}`);
+                    return 2;
+                }
+                meta.ran = fs.readFileSync(args[i + 1], 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+            }
         }
         process.stdout.write(renderEvidence(args[0], meta));
         return 0;
     }
-    complain('usage: lab.js validate | cases [scenario-id ...] | case <id> | reason <id> | check <id> <result.json> | evidence <out-dir> [--commit <sha>] [--dirty <n>] [--cli <version>] [--date <yyyy-mm-dd>]');
+    complain('usage: lab.js validate | cases [scenario-id ...] | case <id> | reason <id> | check <id> <result.json> | evidence <out-dir> [--ran <file>] [--commit <sha>] [--dirty <n>] [--cli <version>] [--date <yyyy-mm-dd>]');
     return 2;
 }
 

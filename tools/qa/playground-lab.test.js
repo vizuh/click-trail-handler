@@ -490,6 +490,31 @@ test('checkResult: storage_not_ready fails the case with the versions of the see
     assert.ok(verdict.detail.includes('touch_events_ready false'), verdict.detail);
 });
 
+test('checkResult: storage_not_ready written for another case is an environment failure, not a result of this case', () => {
+    const text = resultText({ id: 'conversions.wp-minimum.baseline', labError: 'storage_not_ready', seed: { db_version: 6, db_expected_version: 6, touch_events_ready: false } });
+    assertOutcome(check({}, text), 'env', 'not conversions.wp-latest.baseline');
+    // A lab error raised before the case was read carries no case id and stays an environment failure.
+    assertOutcome(check({}, resultText({ id: null, labError: 'scenario_invalid' })), 'env', 'scenario_invalid');
+});
+
+test('renderEvidence: with the list of cases run, a supported case outside it is NOT RUN even when an old result file exists', () => {
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ct-lab-gate-'));
+    try {
+        const old = 'status.wp-latest.empty';
+        fs.mkdirSync(path.join(tmp, old, 'out'), { recursive: true });
+        const statusEnvelope = { schema: 'clicktrail/status.v1', status: 'ok', data: { db: { version: 6, expected_version: 6, tables: { touch_events: true } }, site: { multisite: false } }, findings: [], evidence: [{ basis: 'runtime' }, { basis: 'configuration' }], warnings: [], truncated: false };
+        fs.writeFileSync(path.join(tmp, old, 'out', 'result.json'), resultText({ id: old, envelope: statusEnvelope, seed: { db_version: 6, db_expected_version: 6, provenance_ready: null } }));
+        assert.ok(lab.renderEvidence(tmp, { lab: committed }).includes(`| ${old} | PASS |`), 'without a list every result file is read');
+        const md = lab.renderEvidence(tmp, { lab: committed, ran: ['status.wp-minimum.empty'] });
+        assert.ok(md.includes(`| ${old} | NOT RUN |`), md);
+        assert.ok(md.includes('| status.wp-minimum.empty | NO RESULT |'), md);
+        assert.ok(md.includes('- Cases: 0 pass,'), md);
+        assert.ok(md.includes('| conversions.wp-latest.schema6-write-path | UNSUPPORTED |'), md);
+    } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
 test('checkResult: unparsable text and a foreign contract are environment failures', () => {
     assertOutcome(check({}, '{ "contract": 1, '), 'env', 'not valid JSON');
     assertOutcome(check({}, JSON.stringify({ contract: 2, lab: {} })), 'env', 'contract 1');
@@ -577,6 +602,257 @@ test('lab.js uses no child process and no evaluation', () => {
     const source = fs.readFileSync(path.join(LAB_DIR, 'lab.js'), 'utf8');
     assert.ok(!/require\(['"]child_process['"]\)/.test(source), 'child_process');
     assert.ok(!/\beval\s*\(|new Function\s*\(/.test(source), 'eval');
+});
+
+/* 6. Runner dry run with a stub Playground CLI (spec FR-018 to FR-020, SC-004) ------------------------ */
+//
+// run.sh is run for real with an `npx` stub first on PATH: the stub copies a canned result file into the
+// mounted /lab directory instead of booting WordPress. No network; bash and the system tools run.sh uses.
+
+const { spawnSync } = require('child_process');
+const os = require('os');
+
+const REAL_ROOT = fs.realpathSync(ROOT);
+const STUB_NPX = `#!/usr/bin/env bash
+# Stub of the Playground CLI for the lab gate. Like a CLI that reads standard input, it drains it.
+cat >/dev/null
+printf '%s\\n' "$*" >>"$CT_STUB_LOG"
+case_dir=""
+for a in "$@"; do
+	case "$a" in
+		--mount=*:/lab) case_dir="\${a#--mount=}"; case_dir="\${case_dir%:/lab}" ;;
+	esac
+done
+id="$(basename "$case_dir")"
+[ "$id" != "\${CT_STUB_FAIL_BOOT:-}" ] || { echo "boot failed" >&2; exit 1; }
+if [ -f "$CT_STUB_RESULTS/$id.json" ]; then cp "$CT_STUB_RESULTS/$id.json" "$case_dir/out/result.json"; fi
+exit 0
+`;
+
+const FORM_OK = {
+    schema: 'clicktrail/form-inspection.v1',
+    generated_at: '2027-01-01T00:00:00Z',
+    status: 'ok',
+    data: { total_forms: 0, builders: [] },
+    findings: [],
+    evidence: [{ id: 'forms.scan', basis: 'configuration', as_of: null, summary: 'x' }],
+    warnings: [],
+    truncated: false,
+};
+
+function withRunnerSandbox(fn) {
+    const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ct-lab-runner-')));
+    try {
+        const bin = path.join(tmp, 'bin');
+        const results = path.join(tmp, 'results');
+        fs.mkdirSync(bin);
+        fs.mkdirSync(results);
+        fs.writeFileSync(path.join(bin, 'npx'), STUB_NPX, { mode: 0o755 });
+        const sandbox = {
+            tmp,
+            log: path.join(tmp, 'npx.log'),
+            canned(id, text) {
+                fs.writeFileSync(path.join(results, `${id}.json`), text);
+            },
+            run(args, { out = path.join(tmp, 'out'), env = {}, script = path.join(LAB_DIR, 'run.sh') } = {}) {
+                const baseEnv = { ...process.env };
+                delete baseEnv.CT_LAB_CLI_VERSION;
+                delete baseEnv.CT_LAB_PLUGIN;
+                const res = spawnSync('bash', [script, ...args], {
+                    cwd: tmp,
+                    encoding: 'utf8',
+                    timeout: 20000,
+                    env: { ...baseEnv, PATH: `${bin}${path.delimiter}${process.env.PATH}`, TMPDIR: tmp, CT_LAB_OUT: out, CT_STUB_RESULTS: results, CT_STUB_LOG: path.join(tmp, 'npx.log'), ...env },
+                });
+                return { code: res.status, stdout: res.stdout || '', stderr: res.stderr || '', lines: (res.stdout || '').split('\n').filter((l) => /^(PASS|FAIL|ENV|UNSUPPORTED) /.test(l)) };
+            },
+        };
+        fn(sandbox);
+    } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+}
+
+const formOk = (id) => resultText({ id, envelope: clone(FORM_OK) });
+
+test('runner dry run: every case gets a line, exit 0 when all pass, the pinned CLI and the three mounts', () => {
+    withRunnerSandbox((s) => {
+        s.canned('form-inspection.wp-minimum.empty', formOk('form-inspection.wp-minimum.empty'));
+        s.canned('form-inspection.wp-latest.empty', formOk('form-inspection.wp-latest.empty'));
+        const r = s.run(['form-inspection']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        // The stub drains standard input: a CLI that reads it must not swallow the remaining cases.
+        assert.deepStrictEqual(r.lines, ['PASS form-inspection.wp-minimum.empty', 'PASS form-inspection.wp-latest.empty'], r.stdout + r.stderr);
+        const log = fs.readFileSync(s.log, 'utf8');
+        assert.strictEqual(log.trim().split('\n').length, 2, log);
+        assert.ok(log.includes(`@wp-playground/cli@${committed.cliVersion} run-blueprint --blueprint=${LAB_DIR}/blueprints/wp-minimum.json`), log);
+        assert.ok(log.includes(`--mount=${LAB_DIR}/mu:/wordpress/wp-content/mu-plugins`), log);
+        assert.ok(log.includes(':/wordpress/wp-content/plugins/click-trail-handler'), log);
+        const written = JSON.parse(fs.readFileSync(path.join(s.tmp, 'out', 'form-inspection.wp-latest.empty', 'scenario.json'), 'utf8'));
+        assert.deepStrictEqual(Object.keys(written), ['id', 'operation', 'input', 'fixture', 'actor']);
+        assert.strictEqual(written.operation, 'inspect-form');
+    });
+});
+
+test('runner dry run: a failed expectation and storage_not_ready exit 1 with FAIL and the first failed expectation', () => {
+    withRunnerSandbox((s) => {
+        s.canned('form-inspection.wp-minimum.empty', resultText({ id: 'form-inspection.wp-minimum.empty', envelope: { ...clone(FORM_OK), data: { total_forms: 1, builders: [] } } }));
+        s.canned('form-inspection.wp-latest.empty', resultText({ id: 'form-inspection.wp-latest.empty', labError: 'storage_not_ready', seed: { db_version: 6, db_expected_version: 6, touch_events_ready: false } }));
+        const r = s.run(['form-inspection']);
+        assert.strictEqual(r.code, 1, r.stdout + r.stderr);
+        assert.deepStrictEqual(r.lines, [
+            'FAIL form-inspection.wp-minimum.empty data.total_forms: expected 0, got 1',
+            'FAIL form-inspection.wp-latest.empty storage_not_ready (db_version 6, expected 6, touch_events_ready false)',
+        ]);
+    });
+});
+
+test('runner dry run: a missing result file, a failed boot and a lab error exit 2 (2 wins over 1); unsupported cases are listed, not booted', () => {
+    withRunnerSandbox((s) => {
+        s.canned('form-inspection.wp-minimum.empty', resultText({ id: 'form-inspection.wp-minimum.empty', envelope: { ...clone(FORM_OK), status: 'critical' } }));
+        s.canned('status.wp-minimum.empty', resultText({ id: 'status.wp-minimum.empty', labError: 'services_missing' }));
+        const r = s.run(['form-inspection', 'status', 'conversions'], { env: { CT_STUB_FAIL_BOOT: 'status.wp-latest.empty' } });
+        assert.strictEqual(r.code, 2, r.stdout + r.stderr);
+        const byCase = new Map(r.lines.map((l) => [l.split(' ')[1], l]));
+        assert.strictEqual(byCase.get('form-inspection.wp-minimum.empty'), 'FAIL form-inspection.wp-minimum.empty status: expected ok, got "critical"');
+        assert.strictEqual(byCase.get('form-inspection.wp-latest.empty'), 'ENV form-inspection.wp-latest.empty result file missing');
+        assert.strictEqual(byCase.get('status.wp-minimum.empty'), 'ENV status.wp-minimum.empty lab.error services_missing');
+        assert.ok(byCase.get('status.wp-latest.empty').startsWith('ENV status.wp-latest.empty the Playground CLI failed'), byCase.get('status.wp-latest.empty'));
+        assert.strictEqual(byCase.get('conversions.wp-latest.schema6-write-path'), 'UNSUPPORTED conversions.wp-latest.schema6-write-path needs schema 7 (045), not merged');
+        const expected = ['form-inspection', 'status', 'conversions'].flatMap((id) => scenario(id).cases.map((k) => k.id));
+        assert.deepStrictEqual([...byCase.keys()].sort(), expected.sort(), 'every case has exactly one line');
+        assert.ok(!fs.readFileSync(s.log, 'utf8').includes('schema6-write-path'), 'an unsupported case was booted');
+    });
+});
+
+test('runner dry run: an unknown scenario id, a bad CLI version and an out directory inside the repository exit 2 before any boot', () => {
+    withRunnerSandbox((s) => {
+        assert.strictEqual(s.run(['no-such-scenario']).code, 2);
+        assert.strictEqual(s.run(['status'], { env: { CT_LAB_CLI_VERSION: '3' } }).code, 2);
+        assert.strictEqual(s.run(['status'], { out: path.join(REAL_ROOT, 'tools') }).code, 2);
+        assert.ok(!fs.existsSync(s.log), 'the CLI was called');
+    });
+});
+
+test('runner dry run: an out directory that reaches the repository through a symbolic link is refused and nothing is created in the repository', () => {
+    withRunnerSandbox((s) => {
+        const name = `ct-lab-gate-out-${process.pid}`;
+        const inRepo = path.join(REAL_ROOT, name);
+        try {
+            fs.symlinkSync(REAL_ROOT, path.join(s.tmp, 'repo-link'));
+            const viaLink = s.run(['form-inspection'], { out: path.join(s.tmp, 'repo-link', name) });
+            assert.strictEqual(viaLink.code, 2, viaLink.stdout + viaLink.stderr);
+            assert.ok(!fs.existsSync(inRepo), `${name} was created in the repository`);
+
+            // The runner itself reached through a link: the repository's physical path is still refused.
+            const viaLinkedRunner = s.run(['form-inspection'], { out: inRepo, script: path.join(s.tmp, 'repo-link', 'tools', 'qa', 'playground', 'run.sh') });
+            assert.strictEqual(viaLinkedRunner.code, 2, viaLinkedRunner.stdout + viaLinkedRunner.stderr);
+            assert.ok(!fs.existsSync(inRepo), `${name} was created in the repository`);
+            assert.ok(!fs.existsSync(s.log), 'the CLI was called');
+        } finally {
+            fs.rmSync(inRepo, { recursive: true, force: true });
+        }
+    });
+});
+
+test('runner dry run: --evidence reports only the cases of the run just made, not older results in a reused out directory', () => {
+    withRunnerSandbox((s) => {
+        s.canned('form-inspection.wp-minimum.empty', formOk('form-inspection.wp-minimum.empty'));
+        s.canned('form-inspection.wp-latest.empty', formOk('form-inspection.wp-latest.empty'));
+        const first = path.join(s.tmp, 'first.md');
+        assert.strictEqual(s.run(['--evidence', first, 'form-inspection']).code, 0);
+        assert.ok(fs.readFileSync(first, 'utf8').includes('| form-inspection.wp-latest.empty | PASS |'));
+
+        const second = path.join(s.tmp, 'second.md');
+        s.run(['--evidence', second, 'status']);
+        const md = fs.readFileSync(second, 'utf8');
+        assert.ok(!md.includes('| form-inspection.wp-latest.empty | PASS |'), 'a result of an earlier run is reported as this run');
+        assert.ok(md.includes('| form-inspection.wp-latest.empty | NOT RUN |'), md);
+        assert.ok(md.includes('0 pass'), md);
+    });
+});
+
+/* 7. Scenario content behind FR-016 ------------------------------------------------------------------ */
+
+function caseById(id) {
+    for (const s of committed.scenarios.values()) {
+        const k = s.cases.find((c) => c.id === id);
+        if (k) return k;
+    }
+    assert.fail(`missing case ${id}`);
+    return null;
+}
+const dataAssertion = (k, pathName, kind) => (k.expect.data || []).find((d) => d.path === pathName && Object.prototype.hasOwnProperty.call(d, kind));
+function assertData(id, pathName, kind, value) {
+    const hit = dataAssertion(caseById(id), pathName, kind);
+    assert.ok(hit, `${id}: no ${kind} assertion on data.${pathName}`);
+    if (value !== undefined) assert.deepStrictEqual(hit[kind], value, `${id}: data.${pathName}`);
+}
+const findings = (id, list) => ((caseById(id).expect.findings || {})[list] || []);
+
+test('FR-016: integration states on woocommerce and forms-cf7 (detected_not_runtime_tested with empty, runtime_observed with baseline)', () => {
+    for (const [bp, index, key] of [['forms-cf7', 0, 'contact-form-7'], ['woocommerce', 13, 'woocommerce']]) {
+        assertData(`integrations.${bp}.empty`, `items.${index}.key`, 'equals', key);
+        assertData(`integrations.${bp}.empty`, `items.${index}.state`, 'equals', 'detected_not_runtime_tested');
+        assert.ok(findings(`integrations.${bp}.empty`, 'present').includes('integrations.detected_not_runtime_tested'));
+        assertData(`integrations.${bp}.baseline`, `items.${index}.key`, 'equals', key);
+        assertData(`integrations.${bp}.baseline`, `items.${index}.state`, 'equals', 'runtime_observed');
+        assert.strictEqual(caseById(`integrations.${bp}.baseline`).fixture, 'baseline');
+    }
+});
+
+test('FR-016: consent plugin, optimizer and wp-minimum compatibility, form inspection without a builder', () => {
+    assert.ok(findings('consent-check.consent-plugin.default', 'present').includes('consent.disabled_with_cmp_detected'));
+    assertData('consent-check.consent-plugin.default', 'detected_cmps.0.key', 'equals', 'complianz');
+    assert.ok(findings('compatibility.optimizer.empty', 'present').includes('compat.caching_detected'));
+    assert.ok(findings('compatibility.wp-minimum.empty', 'present').includes('compat.abilities_api_unavailable'));
+    assertData('compatibility.wp-minimum.empty', 'abilities_api.available', 'equals', false);
+    for (const id of ['form-inspection.wp-minimum.empty', 'form-inspection.wp-latest.empty']) {
+        assert.ok(['wp-minimum', 'wp-latest'].includes(caseById(id).blueprint));
+        assertData(id, 'total_forms', 'equals', 0);
+    }
+});
+
+test('FR-016: attribution summary totals, by_status, group order, revenue, campaign confinement and the days clamp', () => {
+    const id = 'attribution-summary.wp-latest.baseline';
+    assertData(id, 'totals.conversions', 'equals', 5);
+    for (const status of ['attributed', 'partial', 'unattributed']) assertData(id, `totals.by_status.${status}`, 'equals');
+    assertData(id, 'groups.0.source', 'equals', 'google');
+    assertData(id, 'totals.revenue.0.amount', 'equals', 49.99);
+    const campaign = caseById('attribution-summary.wp-latest.campaign');
+    assert.strictEqual(campaign.input.group_by, 'campaign');
+    assert.deepStrictEqual(campaign.expect.confined.map((c) => c.under), ['groups']);
+    const clamp = caseById('attribution-summary.wp-latest.clamp');
+    assert.strictEqual(clamp.input.days, 365);
+    assert.ok(clamp.expect.warnings.present.includes('input.clamped'));
+    assertData(clamp.id, 'window.days', 'equals', 90);
+});
+
+test('FR-016: doctor sections, endpoint_missing once, endpoint markers absent; conversions clamp and redaction', () => {
+    const empty = caseById('doctor.wp-latest.empty');
+    assert.strictEqual(empty.fixture, 'empty');
+    assertData(empty.id, 'sections', 'length', 7);
+    for (let i = 0; i < 7; i += 1) assertData(empty.id, `sections.${i}.id`, 'equals');
+    assert.strictEqual(caseById('doctor.wp-latest.no-endpoint').fixture, 'delivery-no-endpoint');
+    for (const id of ['doctor.wp-latest.marker-endpoint', 'delivery-health.wp-latest.marker-endpoint']) {
+        const k = caseById(id);
+        assert.strictEqual(k.fixture, 'delivery-marker-endpoint');
+        for (const marker of ['ct-lab-marker-path', 'ct-lab-marker-secret']) assert.ok(k.expect.must_not_contain.includes(marker), `${id}: ${marker}`);
+    }
+    const clamp = caseById('conversions.wp-latest.clamp');
+    assert.ok(clamp.expect.warnings.present.includes('input.clamped'));
+    assertData(clamp.id, 'per_page', 'equals', 100);
+    for (const marker of ['ct-lab-marker-session', 'ct-lab-marker-hashed-email']) assert.ok(caseById('conversions.wp-latest.baseline').expect.must_not_contain.includes(marker));
+});
+
+test('FR-016: tracking health with empty, baseline and on woocommerce; list-conversions with schema6-write-path (rows, interaction and origin unknown)', () => {
+    const fixtures = ['tracking-health.wp-minimum.empty', 'tracking-health.wp-latest.baseline', 'tracking-health.woocommerce.empty'].map((id) => caseById(id).fixture);
+    assert.deepStrictEqual(fixtures, ['empty', 'baseline', 'empty']);
+    const k = caseById('conversions.wp-latest.schema6-write-path');
+    assert.strictEqual(k.fixture, 'schema6-write-path');
+    assert.ok(dataAssertion(k, 'rows', 'length').length > 0);
+    assertData(k.id, 'rows.0.interaction.type', 'equals', 'unknown');
+    assertData(k.id, 'rows.0.origin.type', 'equals', 'unknown');
 });
 
 /* Summary ------------------------------------------------------------------------------------------- */

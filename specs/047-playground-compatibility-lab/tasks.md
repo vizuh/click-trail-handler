@@ -151,3 +151,16 @@ Written by the implementing engineer after the code. Where the code and this spe
 - Q1: the step in `quality-gates.yml` was added without an ADR (spec A6: a test, not a new gate; `REQUIRED_CI_COMMANDS` unchanged). Q2, Q3 and Q5 unchanged.
 - Hand-over to 045 and 048 unchanged (see above).
 
+
+### QA pass (after the implementation)
+
+Bugs found and fixed, each with a test that fails on the implementation commit (checked in a scratch copy with the earlier `run.sh` and `lab.js`):
+
+- `run.sh` ran every command of the per-case loop with the loop's case list as standard input. A Playground CLI (or `npx`) that reads standard input swallowed the remaining cases: only the first case got a line and the run exited 0 (SC-004). Every command in the loop now reads `/dev/null`. Test: the gate's runner dry run, whose stub CLI drains standard input.
+- `CT_LAB_OUT` reaching the repository through a symbolic link was created before the physical check, and a repository reached through a link (the runner started by a linked path, such as `/tmp` on macOS) was not recognised at all, so the runner wrote inside it (FR-020). The repository's physical path is now compared too, and the out directory's deepest existing ancestor is resolved before `mkdir`.
+- `--evidence` read every result file under `CT_LAB_OUT`, so with a reused directory and a subset of scenarios it reported results of an earlier run as this run's (FR-020, SC-006). `run.sh` now writes `cases-run.txt` and passes it to `lab.js evidence --ran`; a supported case outside it is `NOT RUN`.
+- `checkResult()` read `lab.error = storage_not_ready` before checking that the result belongs to the case, so a result file of another case could fail this one. A result for another case is now an environment failure in every branch; a lab error without a case id (raised before the case was read) stays one too.
+
+Tests added: the gate runs `run.sh` with a stub CLI on `PATH` (FR-018, FR-019, FR-020: line formats, exit 0, 1 and 2 with 2 winning, unsupported cases listed and not booted, the pinned CLI and the three mounts, refusals before any boot, evidence of the run just made); FR-016 content checks (integration states, the doctor's sections, clamps, redaction markers, the schema-6 case); `renderEvidence` with a run list. Scenario addition: the `integrations` cases on `woocommerce` and `forms-cf7` assert `items.<n>.key` and `items.<n>.state` (`detected_not_runtime_tested` with `empty`, `runtime_observed` with `baseline`), which FR-016 names and the cases only implied; PHPUnit checks the indexes against `Setup_Detector::detect_forms()` and `Integrations_Service::DETECTOR_PLATFORMS`. PHPUnit also checks the result-file contract of `ct_lab_output()` (FR-011).
+
+Still not testable offline: the fixture's seeding and the operation call (`ct_lab_seed()`, `ct_lab_run()` with `CT_LAB` defined) need WordPress and a database; they are exercised only by a lab run (T017 to T023).

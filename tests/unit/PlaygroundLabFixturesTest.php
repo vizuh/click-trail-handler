@@ -358,6 +358,78 @@ final class PlaygroundLabFixturesTest extends TestCase {
 		}
 	}
 
+	public function test_result_file_follows_contract_1(): void {
+		$GLOBALS['clicktrail_test_wp_version'] = '6.5.15';
+		$seed                                  = array(
+			'fixture'             => 'empty',
+			'db_version'          => 6,
+			'db_expected_version' => 6,
+		);
+		$envelope                              = array( 'schema' => 'clicktrail/status.v1' );
+
+		$ok = ct_lab_output( 'status.wp-minimum.empty', null, $seed, null, $envelope );
+		$this->assertSame( array( 'contract', 'case', 'lab', 'error', 'result' ), array_keys( $ok ) );
+		$this->assertSame( 1, $ok['contract'] );
+		$this->assertSame( 'status.wp-minimum.empty', $ok['case'] );
+		$this->assertSame( array( 'wp', 'php', 'plugin', 'db_engine', 'wpdb_class', 'abilities_api', 'now', 'error', 'seed' ), array_keys( $ok['lab'] ) );
+		$this->assertSame( '6.5.15', $ok['lab']['wp'] );
+		$this->assertSame( PHP_VERSION, $ok['lab']['php'] );
+		$this->assertSame( '2027-01-01T00:00:00Z', $ok['lab']['now'], 'the fixed instant, not the wall clock' );
+		$this->assertSame( function_exists( 'wp_register_ability' ), $ok['lab']['abilities_api'] );
+		$this->assertNull( $ok['lab']['error'] );
+		$this->assertSame( $seed, $ok['lab']['seed'] );
+		$this->assertNull( $ok['error'] );
+		$this->assertSame( $envelope, $ok['result'] );
+
+		$denied = ct_lab_output( 'status.wp-latest.anonymous', null, $seed, array( 'code' => 'clicktrail_forbidden', 'status' => 403 ), null );
+		$this->assertSame( array( 'code' => 'clicktrail_forbidden', 'status' => 403 ), $denied['error'] );
+		$this->assertNull( $denied['result'] );
+
+		// A lab error drops any operation output; the seed report stays for storage_not_ready.
+		$not_ready = ct_lab_output( 'status.wp-latest.empty', 'storage_not_ready', $seed, array( 'code' => 'x' ), $envelope );
+		$this->assertSame( 'storage_not_ready', $not_ready['lab']['error'] );
+		$this->assertSame( $seed, $not_ready['lab']['seed'] );
+		$this->assertNull( $not_ready['error'] );
+		$this->assertNull( $not_ready['result'] );
+
+		// Raised before seeding: no seed report, and no case id when the scenario itself was invalid.
+		$invalid = ct_lab_output( null, 'scenario_invalid', null, null, null );
+		$this->assertNull( $invalid['case'] );
+		$this->assertArrayNotHasKey( 'seed', $invalid['lab'] );
+		$this->assertSame( $invalid, ct_lab_output( null, 'scenario_invalid', null, null, null ), 'deterministic' );
+	}
+
+	public function test_integration_item_indexes_in_scenarios_follow_the_service_candidate_order(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-setup-detector.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/Services/class-integrations-service.php';
+
+		// Integrations_Service::candidates(): mapped form detectors in Setup_Detector order, then WooCommerce.
+		$keys = array();
+		foreach ( \CLICUTCL\Admin\Setup_Detector::detect_forms() as $form ) {
+			$platform = \CLICUTCL\Services\Integrations_Service::DETECTOR_PLATFORMS[ (string) $form['key'] ] ?? '';
+			if ( '' !== $platform ) {
+				$keys[] = $platform;
+			}
+		}
+		$keys[] = 'woocommerce';
+
+		$checked = 0;
+		foreach ( self::scenarios()['integrations']['cases'] as $case ) {
+			foreach ( $case['expect']['data'] ?? array() as $assertion ) {
+				if ( 1 !== preg_match( '/^items\.(\d+)\.(key|state)$/', $assertion['path'], $match ) ) {
+					continue;
+				}
+				if ( 'key' === $match[2] ) {
+					$this->assertSame( $keys[ (int) $match[1] ] ?? null, $assertion['equals'], "{$case['id']}: {$assertion['path']}" );
+				} else {
+					$this->assertContains( $assertion['equals'], \CLICUTCL\Services\Integrations_Service::STATES, "{$case['id']}: {$assertion['path']}" );
+				}
+				++$checked;
+			}
+		}
+		$this->assertSame( 8, $checked, 'woocommerce and forms-cf7, empty and baseline: key and state each' );
+	}
+
 	public function test_fixture_source_has_no_sql_eval_hook_or_suppression(): void {
 		$source = self::source();
 		// The suppression tag is split so that this list is not itself counted by the quality ratchet.
