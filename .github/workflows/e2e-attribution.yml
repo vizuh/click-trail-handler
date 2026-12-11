@@ -34,3 +34,47 @@ jobs:
       # Asserts what is stored and dispatched; see tools/qa/e2e/README.md.
       - name: Run attribution round trip
         run: PATH="$RUNNER_TEMP/e2e-venv/bin:$PATH" CT_E2E_OUT="$RUNNER_TEMP/e2e-evidence" tools/qa/e2e/ci.sh
+
+  agent-surfaces:
+    name: Agent surfaces (WP-CLI commands, abilities, flag default)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Throwaway WordPress pod: every `wp clicktrail` command, the abilities WordPress registers with
+      # the flag off / on / off, core REST as administrator, subscriber and anonymous, and the
+      # per_page 5000 clamp through WP_Ability::execute(). See tools/qa/e2e/README.md "Agent surfaces".
+      - name: Run agent surfaces check
+        run: CT_E2E_OUT="$RUNNER_TEMP/agent-surfaces" tools/qa/e2e/agent-surfaces.sh
+
+  upgrade-from-1x:
+    name: Upgrade from the published 1.x version to this checkout
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Playwright and Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/e2e-venv"
+          "$RUNNER_TEMP/e2e-venv/bin/pip" install --quiet playwright==1.59.0
+          "$RUNNER_TEMP/e2e-venv/bin/python" -m playwright install --with-deps chromium
+
+      # Installs the baseline from WordPress.org, records a conversion, swaps in this checkout without an
+      # activation step, and checks schema, row counts, options, the Conversions screen and the log.
+      # See tools/qa/e2e/README.md "Upgrade from 1.x".
+      - name: Run upgrade check
+        run: PATH="$RUNNER_TEMP/e2e-venv/bin:$PATH" CT_E2E_OUT="$RUNNER_TEMP/upgrade" tools/qa/e2e/upgrade-from-1x.sh
