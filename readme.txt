@@ -5,7 +5,7 @@ Author URI: https://vizuh.com
 Tags: utm, utm tracking, gclid, lead source, attribution
 Requires at least: 6.5
 Tested up to: 7.2
-Stable tag: 1.16.0
+Stable tag: 2.0.0
 Requires PHP: 8.1
 WC requires at least: 10.4.2
 License: GPLv2 or later
@@ -227,6 +227,28 @@ Yes, for the page cache: fields are rendered empty and filled in the browser, so
 
 ClickTrail does not change GA4 reports and it does not install the Google tag. It saves the UTMs and click IDs on the form entry or the WooCommerce order. When Events is on, it can push that campaign context to the `dataLayer` for Google Tag Manager. A tag in GTM still has to send the values to GA4.
 
+= Can I check ClickTrail from WP-CLI? =
+
+Yes. These commands only read; none of them changes a setting or sends data anywhere:
+
+* `wp clicktrail status`
+* `wp clicktrail doctor`
+* `wp clicktrail integrations list`
+* `wp clicktrail tracking health`
+* `wp clicktrail attribution summary`
+* `wp clicktrail conversions list`
+* `wp clicktrail delivery health`
+* `wp clicktrail forms inspect`
+* `wp clicktrail consent check`
+* `wp clicktrail compatibility`
+* `wp clicktrail repair plan` (proposals only; nothing is applied)
+
+They need an administrator: run them as the server operator, or pass `--user=<administrator>`. Add `--format=json` for one JSON document. Exit codes: 0 success, 1 error, 2 when `wp clicktrail doctor` finds a critical problem (or, with `--fail-on=attention`, anything that needs attention). Full reference: https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/WP-CLI.md
+
+= Can scripts or agents read ClickTrail remotely? =
+
+On WordPress 6.9 and later, yes, once an administrator turns on Settings > Delivery > "Automation & agent access". It is off by default; while it is off nothing is registered. When on, the same read-only operations are registered as WordPress abilities in the core REST API: logged-in users can see that they exist, and only administrators can run them (for example with an Application Password). Data they return leaves your site for whatever tool reads it; conversion lists and attribution summaries can point to an order, so do not let third-party agents request order numbers. Treat stored campaign values as data, not instructions. Nothing can be changed through these operations. Details: https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/ABILITIES.md
+
 == Screenshots ==
 
 1. Settings overview: setup checklist, status summary, and capture controls.
@@ -236,6 +258,18 @@ ClickTrail does not change GA4 reports and it does not install the Google tag. I
 5. Diagnostics: queue, dispatch, and error status with endpoint test and conflict scan.
 
 == Changelog ==
+
+= 2.0.0 =
+* Behaviour change: `lifecycle/update` now honours "Enable lifecycle endpoint". With the setting off, a request with a valid lifecycle token is refused with 403 `lifecycle_disabled`; a CRM that posts updates to a site with the setting off stops working until the setting is turned on. No other setting changes.
+* New: read-only WP-CLI commands (`wp clicktrail status`, `doctor`, `conversions list` and more) with JSON output and exit codes for scripts and deploys. See the FAQ.
+* New: on WordPress 6.9 and later, the same read-only operations can be offered as WordPress abilities. Off by default; an administrator turns them on under Settings > Delivery > "Automation & agent access", which explains what that opens.
+* New: repair plans. `wp clicktrail repair plan` lists what to change to fix a finding (setting, screen, value now and after, risks); it only proposes, nothing is applied.
+* Changed: Site Health shows more ClickTrail checks. Five existing tests that were counted but hidden are now listed, five new tests (capture evidence, form fields, integrations, consent, pending deliveries) change the status count and the dashboard "Site Health Status" widget, and the cache test also reports NitroPack, SiteGround Optimizer and W3 Total Cache. Site Health > Info gains a ClickTrail section.
+* New: conversions record how the visitor interacted (browser, crawler or link preview, API client) and where the conversion came from (form, checkout, REST, booking), with how each value was established. Stored data is updated to schema 7; conversions keep being recorded during the update. Back up large sites first.
+* New: ClickTrail > Conversions lists the conversions ClickTrail recorded, with first and last touch, filters and a CSV export.
+* New: WooCommerce order attribution coverage on the dashboard and in Diagnostics, and the orders list `Source` column shows the first-touch channel.
+* Security: lifecycle token callers are rate limited per IP, and a lifecycle update without `event_id` no longer derives its ID from the request body.
+* Fix: form adapters load reliably, the Conflict Scan and setup wizard share one cache plugin list, and many smaller fixes; see the full changelog.
 
 = 1.15.0 =
 * New: CookieYes is a consent source of its own. The consent bridge reads the Advertisement and Analytics categories on load and on every change, and only once the visitor has answered the banner. Sites saved as "ClickTrail banner" because of the old CookieYes suggestion keep that setting: choose CookieYes (or Auto-detect) under Privacy & consent.
@@ -265,6 +299,9 @@ ClickTrail does not change GA4 reports and it does not install the Google tag. I
 Older releases: see the [full changelog](https://github.com/vizuh/click-trail-handler/blob/main/changelog.txt). The entries below are historical release notes. They do not replace the current source/evidence status in `docs/reference/INTEGRATIONS.md` and `docs/guides/SECURITY-PRIVACY.md`; earlier claims may describe intended behavior that still requires current runtime verification. In particular, older wording that calls platform-named server paths “first-class native delivery adapters” predates the current evidence classification: those paths are configured-endpoint relays whose provider authentication, acceptance, and runtime delivery remain unverified.
 
 == Upgrade Notice ==
+
+= 2.0.0 =
+Behaviour change: lifecycle/update returns 403 until "Enable lifecycle endpoint" is on. Adds read-only WP-CLI commands; Site Health shows additional ClickTrail checks. Remote (REST) access is off by default. Updates the conversions table to schema 7; back up large sites first.
 
 = 1.15.0 =
 CookieYes and WP Consent API are now consent sources. If Consent source is saved as ClickTrail banner on a CookieYes site, switch it to CookieYes or Auto-detect. AI assistant visits are labelled from utm_source.

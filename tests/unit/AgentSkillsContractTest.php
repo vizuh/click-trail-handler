@@ -489,6 +489,19 @@ final class AgentSkillsContractTest extends TestCase {
 	}
 
 	/**
+	 * Spec 048 FR-027: the lower bound of each skill's `clicktrail-version` range is not above the
+	 * plugin version, so no skill asks for a ClickTrail that this checkout is not.
+	 */
+	public function test_version_range_lower_bound_is_not_above_the_plugin_version(): void {
+		$this->assertSame( 1, preg_match( "/define\(\s*'CLICUTCL_VERSION',\s*'([^']+)'\s*\)/", self::read( 'clicutcl.php' ), $m ) );
+		$plugin = $m[1];
+		foreach ( self::SKILLS as $skill ) {
+			$this->assertSame( 1, preg_match( '/^\s*clicktrail-version:\s*"?>=\s*(\d+\.\d+\.\d+)/m', self::read( 'skills/' . $skill . '/SKILL.md' ), $range ), $skill . ' declares a clicktrail-version lower bound' );
+			$this->assertTrue( version_compare( $range[1], $plugin, '<=' ), "{$skill} needs ClickTrail {$range[1]}, the plugin is {$plugin}" );
+		}
+	}
+
+	/**
 	 * Sorted copy.
 	 *
 	 * @param string[] $list List.
