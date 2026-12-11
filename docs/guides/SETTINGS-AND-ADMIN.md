@@ -302,6 +302,7 @@ Relevant feature flags now include:
 - `connector_native`
 - `diagnostics_v2`
 - `lifecycle_ingestion`
+- `abilities_enabled` (default 0, no admin control yet): registers the read-only `clicktrail/*` abilities on WordPress 6.9 and later; see [ABILITIES.md](../reference/ABILITIES.md)
 
 Relevant destination keys now include:
 
