@@ -8,7 +8,6 @@
 declare(strict_types=1);
 
 if ( ! class_exists( 'WC_Order' ) ) {
-	// phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound
 	class WC_Order {
 		/** @var array<string,string> */
 		public array $meta = array();
@@ -19,9 +18,14 @@ if ( ! class_exists( 'WC_Order' ) ) {
 	}
 }
 
-foreach ( array( 'esc_html', 'esc_url' ) as $clicutcl_fn ) {
-	if ( ! function_exists( $clicutcl_fn ) ) {
-		eval( 'function ' . $clicutcl_fn . '( $v ) { return htmlspecialchars( (string) $v, ENT_QUOTES ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+if ( ! function_exists( 'esc_html' ) ) {
+	function esc_html( $v ) {
+		return htmlspecialchars( (string) $v, ENT_QUOTES );
+	}
+}
+if ( ! function_exists( 'esc_url' ) ) {
+	function esc_url( $v ) {
+		return htmlspecialchars( (string) $v, ENT_QUOTES );
 	}
 }
 if ( ! function_exists( 'esc_html__' ) ) {
