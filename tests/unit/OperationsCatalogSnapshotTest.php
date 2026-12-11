@@ -45,6 +45,7 @@ final class OperationsCatalogSnapshotTest extends TestCase {
 		'inspect-form'            => array( 'builders[].forms[].title' ),
 		'get-delivery-health'     => array( 'last_error.message' ),
 		'list-integrations'       => array( 'runtime_keys_unmatched[]' ),
+		'plan-repair'             => array( 'proposals[].target.label' ),
 	);
 
 	/**
@@ -63,6 +64,8 @@ final class OperationsCatalogSnapshotTest extends TestCase {
 		'check-consent'           => array( 'consent_mode.gcm_analytics_key', 'detected_cmps[].label' ), // Key; plugin-owned label.
 		'get-compatibility'       => array( 'wordpress.version', 'wordpress.minimum', 'php.version', 'php.minimum', 'caching[]', 'call_tracking[]' ), // Versions; plugin-owned labels.
 		'doctor'                  => array( 'sections[].schema' ), // Schema id.
+		// Spec 044: codes and key paths from the rule table; plugin-owned translated text for the reviewer; set/unset, booleans or ct_* key lists.
+		'plan-repair'             => array( 'proposals[].id', 'proposals[].finding_code', 'proposals[].summary', 'proposals[].target.path', 'proposals[].target.admin.field_label', 'proposals[].diff.changes[].key', 'proposals[].diff.changes[].before', 'proposals[].diff.changes[].after', 'proposals[].risks[].text', 'proposals[].how_to_apply', 'proposals[].manual_steps[].text', 'unplanned[].finding_code' ),
 	);
 
 	private const INPUT_KEYWORDS  = array( 'type', 'properties', 'enum', 'default', 'description', 'format' );
@@ -284,8 +287,9 @@ final class OperationsCatalogSnapshotTest extends TestCase {
 		$this->assertSame( 2, $GLOBALS['ct_fake_repair_calls'] );
 
 		Operations::reset();
-		$this->assertSame( array_keys( Operations::all() ), array_column( Core_Operations::operations(), 'id' ) );
-		$this->assertCount( 3, Operations::reserved() );
+		// Spec 044 ships the repair provider, so the default list is core plus `plan-repair`.
+		$this->assertSame( array_keys( Operations::all() ), array_merge( array_column( Core_Operations::operations(), 'id' ), array( 'plan-repair' ) ) );
+		$this->assertSame( array( 'run-test', 'apply-repair' ), array_column( Operations::reserved(), 'id' ) );
 	}
 
 	public function test_use_providers_is_called_only_from_tests(): void {
