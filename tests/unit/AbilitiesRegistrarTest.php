@@ -297,11 +297,11 @@ final class AbilitiesRegistrarTest extends TestCase {
 
 		$names = array_column( $GLOBALS['clicktrail_test_abilities'], 0 );
 		$this->assertSame( $this->snapshot_ability_names(), $names );
-		$this->assertCount( 10, $names );
+		$this->assertCount( 11, $names );
 		$this->assertContains( 'clicktrail/run-doctor', $names );
 		$this->assertContains( 'clicktrail/get-tracking-health', $names );
 		$this->assertContains( 'clicktrail/get-attribution-summary', $names );
-		$this->assertNotContains( 'clicktrail/plan-repair', $names );
+		$this->assertContains( 'clicktrail/plan-repair', $names );
 		$this->assertNotContains( 'clicktrail/run-test', $names );
 		$this->assertNotContains( 'clicktrail/apply-repair', $names );
 	}
@@ -514,7 +514,7 @@ final class AbilitiesRegistrarTest extends TestCase {
 		$this->register_and_fire();
 
 		$catalog = Operations::all();
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $catalog as $id => $operation ) {
 			$args  = $this->abilities()[ $operation['ability'] ];
 			$input = 'list-conversions' === $id ? array( 'per_page' => 5 ) : array();
@@ -717,7 +717,7 @@ final class AbilitiesRegistrarTest extends TestCase {
 		$this->enable_abilities();
 		$this->register_and_fire();
 
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			$allowed = call_user_func( $args['permission_callback'], array() );
 			$this->assertNotInstanceOf( WP_Error::class, $allowed, $name );
@@ -750,7 +750,7 @@ final class AbilitiesRegistrarTest extends TestCase {
 		$this->register_and_fire();
 		$GLOBALS['clicktrail_test_current_user_can'] = false;
 
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			$result = call_user_func( $args['execute_callback'], array() );
 			$this->assertInstanceOf( WP_Error::class, $result, $name );
@@ -783,7 +783,7 @@ final class AbilitiesRegistrarTest extends TestCase {
 		$this->assertTrue( Access::from_runtime()->is_operator() );
 
 		$this->register_and_fire();
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			$this->assertFalse( call_user_func( $args['permission_callback'], array() ), $name );
 			$result = call_user_func( $args['execute_callback'], array() );
@@ -850,7 +850,7 @@ final class AbilitiesRegistrarTest extends TestCase {
 		$this->register_and_fire();
 
 		$this->assertCount( 1, $GLOBALS['clicktrail_test_ability_categories'] );
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			$this->assertTrue( $args['meta']['show_in_rest'], $name );
 			$this->assertFalse( $args['meta']['public'], $name );

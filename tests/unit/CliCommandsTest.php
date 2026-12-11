@@ -561,8 +561,8 @@ namespace {
 			foreach ( $snapshot as $path => $id ) {
 				$this->assertSame( $id, $map[ $path ]['id'], $path );
 			}
-			$this->assertFalse( $map['repair plan']['available'] );
-			$this->assertCount( 10, array_filter( array_column( $map, 'available' ) ) );
+			$this->assertTrue( $map['repair plan']['available'] );
+			$this->assertCount( 11, array_filter( array_column( $map, 'available' ) ) );
 		}
 
 		public function test_registration_order_is_root_groups_leaves(): void {
@@ -819,7 +819,7 @@ namespace {
 			$this->boot();
 
 			$paths = $this->available_paths();
-			$this->assertCount( 10, $paths );
+			$this->assertCount( 11, $paths );
 			foreach ( $paths as $path => $id ) {
 				$out = $this->invoke( $path, array(), array( 'format' => 'json' ) );
 
@@ -1263,7 +1263,7 @@ namespace {
 				'positional'       => array( 'status', array( 'foo' ), array(), 'positional arguments', 'foo' ),
 				'format csv'       => array( 'status', array(), array( 'format' => 'csv' ), '--format', 'csv' ),
 				'format bare'      => array( 'status', array(), array( 'format' => true ), '--format', null ),
-				'flag on reserved' => array( 'repair plan', array(), array( 'codes' => 'a' ), '--codes', null ),
+				'codes on repair'  => array( 'repair plan', array(), array( 'codes' => 'a' ), '--codes', null ),
 			);
 		}
 

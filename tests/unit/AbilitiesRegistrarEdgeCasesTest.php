@@ -282,7 +282,7 @@ final class AbilitiesRegistrarEdgeCasesTest extends TestCase {
 			}
 		);
 		$this->assertSame( array(), $errors );
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 	}
 
 	// ----- Empty site, no optional plugins (no WooCommerce, no form builders, no tables) -----
@@ -295,7 +295,7 @@ final class AbilitiesRegistrarEdgeCasesTest extends TestCase {
 		$GLOBALS['clicktrail_test_current_user_can'] = true;
 		$this->register_and_fire();
 
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			foreach ( array( null, array() ) as $input ) {
 				$result = call_user_func( $args['execute_callback'], $input );
@@ -384,7 +384,7 @@ final class AbilitiesRegistrarEdgeCasesTest extends TestCase {
 		$GLOBALS['clicktrail_test_current_user_can'] = true;
 		$this->register_and_fire();
 
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			$result = call_user_func( $args['execute_callback'], $input );
 			if ( $result instanceof WP_Error ) {
@@ -542,7 +542,7 @@ final class AbilitiesRegistrarEdgeCasesTest extends TestCase {
 		$this->enable_abilities();
 		$this->fire( 'wp_abilities_api_categories_init' );
 		$this->fire( 'wp_abilities_api_init' );
-		$this->assertCount( 10, $this->abilities() );
+		$this->assertCount( 11, $this->abilities() );
 		foreach ( $this->abilities() as $name => $args ) {
 			$this->assertFalse( call_user_func( $args['permission_callback'] ), $name );
 		}
