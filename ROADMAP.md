@@ -2,7 +2,7 @@
 
 Product plan for free and Pro development. Covers features, UI/UX, security, data accuracy, and code quality goals.
 
-Last updated: 2026-08-22 (feature roadmap overlay added; future items remain unshipped)
+Last updated: 2026-12-11 (growth decisions A–E recorded; free Conversions screen implemented; M12 narrowed to advanced reporting)
 
 > **Canonical roadmap visibility:** the product passport, evidence states, full 12-month calendar roadmap, unresolved decisions, and release gates live in [docs/MASTER-SPECIFICATION.md](docs/MASTER-SPECIFICATION.md). This file remains the detailed free/Pro implementation backlog and dependency list.
 
@@ -19,6 +19,52 @@ Every item on this roadmap is evaluated against five criteria before shipping:
 - **Data accuracy** — does the feature write what it claims to write, and is it verifiable in diagnostics?
 
 Clean, lean code is a constraint on all of the above, not a separate goal. If an implementation requires a comment to justify its complexity, it should be simplified first.
+
+---
+
+## Decisions recorded 2026-12-11 (growth execution)
+
+These decisions change the M12 boundary. They were made by the maintainer in the 2026-12-11 growth plan and are
+implemented on branch `claude/focused-lamport-r5dknl` (pending review; not released).
+
+| ID | Decision | Effect on this roadmap |
+|---|---|---|
+| A | **Basic operational visibility is free.** Site owners must be able to see recent attributed conversions without Pro. | `ClickTrail > Conversions` (list, filters, pagination, CSV export, guided empty states) ships in free. This no longer waits for M12. |
+| B | **Advanced reporting stays behind M12.** | Revenue-by-channel, FT vs LT comparison charts, conversion rates, cohorts, LTV and any dashboard remain under "Pro — Features §1" and the M12 data-quality gate. The free screen shows rows, not aggregates. |
+| C | **Existing integrations first.** | Verify and document current adapters (L0–L4 matrix in `docs/reference/INTEGRATION-VERIFICATION-MATRIX.md`) before adding providers. No new integration without demand evidence. |
+| D | **No mandatory cloud or Apointoo dependency.** | Every free feature works on a single WordPress site with no external account. |
+| E | **Privacy is never paywalled.** | Consent gates, retention, erasure and redaction stay free. |
+
+Evidence levels used below: **Implemented** (code and unit tests on a branch or release), **Runtime-verified** (exercised
+in a real WordPress with evidence under `tools/qa/e2e/`), **Planned**.
+
+| Item | State |
+|---|---|
+| Free Conversions screen + CSV export | Implemented; runtime-verified locally (`tools/qa/e2e/EVIDENCE-2026-12-11-conversions.md`); not yet in CI; unreleased |
+| Touch-events schema v6 (`intake`, `integration`, `landing_path`) | Implemented; upgrade from v5 runtime-verified locally |
+| Review request after first trusted attributed conversion | Implemented; runtime-verified locally (show, dismiss, capability) |
+| Setup wizard completion fixes (save before success, link to Conversions, form-field tip) | Implemented; unit-tested; wizard step 2 answers still unused (Planned: remove or wire) |
+| WordPress.org tag `utm` replaces `woocommerce` | Implemented in `readme.txt`; takes effect only with the next release (see experiment below) |
+| HandL read-only detection and migration assistant | Planned; spec in `docs/guides/HANDL-MIGRATION-SPEC.md` |
+| Offline conversion contract (lifecycle endpoint) | Partially implemented (endpoint exists); contract review in `docs/reference/LIFECYCLE-CONTRACT-REVIEW.md` |
+
+### Tag experiment (WordPress.org discovery)
+
+- Change: `Tags: utm, utm tracking, gclid, lead source, attribution` (dropped `woocommerce`).
+- Baseline (api.wordpress.org `query_plugins` search, fetched 2026-12-11 about 01:09 UTC, top 200, ClickTrail 1.15.0 live):
+  `utm` #43, `utm tracking` #25, `gclid` #23, `fbclid` #12, `lead source` #15, `lead attribution` #25,
+  `woocommerce attribution` #76, `contact form 7 utm` #49, `elementor utm` #34, `utm grabber` and `conversion tracking`
+  not in the top 200. API search is not identical to the website UI or Google.
+- Measure: repeat the same API queries 14 and 28 days after the release that carries the tag.
+- Rollback criterion: restore `woocommerce` if `woocommerce attribution` drops out of the top 100 **and** `utm` does not
+  improve, or if WooCommerce-sourced installs visibly fall. Install counts are too small (10) for strong conclusions.
+- Risk: WooCommerce users who browse by the tag lose one discovery path.
+
+### Unattributed conversions are not listed
+
+Form adapters skip dispatch when attribution is empty, so form submissions with no campaign data never reach
+`touch_events` and do not appear on the Conversions screen. Changing that is a separate decision (storage growth,
+consent semantics); it is not part of decision A.
 
 ---
 
@@ -45,7 +91,7 @@ master specification remains the evidence and release-gate source of truth.
 | M9 — May 2027 | **Generic collector contract**: first staged runtime-tested delivery path with canonical mapping, auth, consent denial, redaction, retry, idempotency, and response handling | One delivery path can graduate from source-present to runtime-contract-tested | Generic adapter, fixture harness, evidence ledger, release docs | Versioned fixture + staged endpoint evidence; public wording updated only for the tested contract | Future / Cost decision needed |
 | M10 — Jun 2027 | **sGTM staging contract**: test ClickTrail → staging tagging server → owned destination flow | sGTM users receive an evidence-backed setup path, without ClickTrail becoming a host | sGTM adapter/preview, staging fixture, diagnostics, runbook | DNS/SSL/CORS/CSP/auth/consent/dedup/retry and response evidence; no secure/reliable guarantee | Future / Infrastructure decision needed |
 | M11 — Jul 2027 | **Receipts and customer attribution foundation**: delivery receipts and Woo customer-level first-touch linkage; demand-led provider contract only where paid need repeats | Agencies can hand off event status and renewal attribution as observed records | Queue receipts, Woo customer meta, touch-events store, retention/erase tests | Receipt rows and renewal paths verified; storage/erasure impact measured; no Pro dashboard implied | Future |
-| M12 — Aug 2027 | **Read-only reporting/re-audit decision**: evaluate touch-event data quality, scope a Pro report, and decide which provider/reach pages may publish | Product direction follows observed data quality, not competitor feature count | Touch-events queries, report scope, evidence ledger, competitor/content docs | Annual audit; report scope and publish/no-publish decisions recorded; no dashboard launch unless data and ownership gates pass | Future / Decision needed |
+| M12 — Aug 2027 | **Advanced reporting/re-audit decision** (basic row-level visibility moved to free by decision A, 2026-12-11): evaluate touch-event data quality, scope a Pro report, and decide which provider/reach pages may publish | Product direction follows observed data quality, not competitor feature count | Touch-events queries, report scope, evidence ledger, competitor/content docs | Annual audit; report scope and publish/no-publish decisions recorded; no dashboard launch unless data and ownership gates pass | Future / Decision needed |
 
 ### UTM Identify and deterministic suggestion contract
 
@@ -182,10 +228,11 @@ CI runs PHPCS on every push. Outstanding findings should be resolved to zero war
 These items must be in place before any Pro reporting or agency feature can ship. They have no user-visible surface in free but must be collecting data before Pro launches, otherwise early Pro users see empty dashboards.
 
 ### Touch-events table
-**Status:** Source-present in 1.9.0; runtime data quality remains unverified.
+**Status:** Source-present in 1.9.0; schema v6 (2026-12-11) adds `intake`, `integration`, `landing_path`. Local runtime
+evidence in `tools/qa/e2e/EVIDENCE-2026-12-11-conversions.md`; production data quality remains unverified.
 
 `{prefix}clicutcl_touch_events` provides the queryable storage prerequisite for
-future reporting. Collection does not authorize a dashboard. M7 consent and
+future reporting and now backs the free Conversions list (decision A). Collection does not authorize a dashboard. M7 consent and
 erasure behavior, staging inserts, retention growth, and M12 data-quality review
 must pass before a reporting surface is approved.
 
@@ -202,7 +249,8 @@ Add a receipt row to the queue when a server-side event is dispatched: event ID,
 Ordered by dependency. Earlier items must ship before later ones.
 
 ### 1. Attribution reporting dashboard
-**Status:** Decision deferred to M12.
+**Status:** Decision deferred to M12 (decision B, 2026-12-11). The free Conversions list is not this feature: it shows
+rows and a CSV, no aggregates, charts or rates.
 
 Depends on: verified touch-events data quality and explicit product ownership.
 

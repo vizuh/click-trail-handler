@@ -218,10 +218,11 @@ Retention: rows not in the dead-letter state are deleted after `clicutcl_queue_r
 
 Added in `1.9.0`. This is a separate, permanent table from `wp_clicutcl_events` above (which
 remains the JSON-blob admin Logs / GDPR source) -- it is the structured, queryable touch-event
-log the Pro reporting layer will read from. Written by `Dispatcher::dispatch()` (via
+log. Since schema 6 it backs the free `ClickTrail > Conversions` list (decision A, 2026-12-11);
+advanced Pro reporting remains future work. Written by `Dispatcher::dispatch()` (via
 `CLICUTCL\Database\Touch_Events_Store`) for every event source -- browser events, WooCommerce
 purchases and milestones, form submissions, webhooks, and lifecycle updates -- regardless of
-whether server-side delivery is configured or enabled. No free-tier UI reads this table yet.
+whether server-side delivery is configured or enabled.
 
 Consent gating: when marketing consent is required and not granted (per the same
 `Dispatcher::consent_allows()` gate used for delivery), the write is skipped entirely rather
@@ -247,6 +248,21 @@ Columns:
 - `order_id`
 - `amount`, `currency`
 - `created_at` -- the event's own occurrence time (`event_time`/`timestamp`), not insert time
+- `intake` (schema 6) -- set by the server from the code path that dispatched the event, never
+  from the payload: `server` (form adapters, WooCommerce, EDD, Ultimate Member, `Dispatcher::dispatch()`
+  default), `webhook` (signed provider webhooks), `lifecycle` (`/lifecycle/update`), `browser`
+  (`/events/batch`), `unknown`. NULL on rows written before schema 6. The Conversions list trusts
+  only `server` and `webhook`, plus pre-6 `form_submission` / `purchase` rows with NULL intake,
+  because browser-route events can be posted by anyone and their `source_channel` is payload-controlled.
+- `integration` (schema 6) -- the adapter platform key (`contact-form-7`, `gravityforms`,
+  `woocommerce`, `edd`, `ultimate-member`, the webhook provider key, ...): caller value, else
+  `form.platform`, else `meta.platform`; `sanitize_key`, at most 40 characters; NULL when unknown
+- `landing_path` (schema 6) -- the path only (no scheme, host, query string or fragment) of the
+  last-touch landing page, else first-touch; at most 255 characters. Query strings are dropped
+  because they can carry click IDs and personal data.
+
+Index `blog_event_created (blog_id, event_name, created_at)` was added in schema 6 for the
+Conversions list.
 
 Retention: 90 days by default (same cookie-duration-based retention as `wp_clicutcl_events`),
 cleaned up by the existing `clicutcl_daily_cleanup` cron in `includes/utils/class-cleanup.php`.
