@@ -109,6 +109,9 @@
                                     },
                                     "lifecycle_ingestion": {
                                         "type": "boolean"
+                                    },
+                                    "abilities_enabled": {
+                                        "type": "boolean"
                                     }
                                 }
                             },

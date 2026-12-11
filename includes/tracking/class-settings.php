@@ -70,6 +70,7 @@ class Settings {
 				'connector_native'              => 1,
 				'diagnostics_v2'                => 1,
 				'lifecycle_ingestion'           => 1,
+				'abilities_enabled'             => 0,
 			),
 			'form_capture'    => array(
 				'contact-form-7'  => 1,

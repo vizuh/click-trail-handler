@@ -161,7 +161,7 @@ final class OperationsCatalogSnapshotTest extends TestCase {
 				return false;
 			}
 			if ( is_array( $value ) ) {
-				if ( 2 === count( $value ) && isset( $value[0], $value[1] ) && is_string( $value[0] ) && class_exists( $value[0] ) ) {
+				if ( 2 === count( $value ) && isset( $value[0], $value[1] ) && is_string( $value[0] ) && is_string( $value[1] ) && class_exists( $value[0] ) && method_exists( $value[0], $value[1] ) ) {
 					return false;
 				}
 				foreach ( $value as $item ) {

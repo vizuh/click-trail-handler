@@ -27,7 +27,8 @@ final class SurfacesBootTest extends TestCase {
 
 		Surfaces::boot();
 
-		$this->assertFalse( class_exists( 'CLICUTCL\\Abilities\\Registrar', false ) );
+		// The Abilities surface ships in spec 041 and is inert without the Abilities API (WordPress < 6.9).
+		$this->assertFalse( function_exists( 'wp_register_ability' ) );
 		$this->assertFalse( class_exists( 'CLICUTCL\\CLI\\Commands', false ) );
 		$this->assertSame( array(), $GLOBALS['ct_services_hooks'] );
 		$this->assertSame( array(), $GLOBALS['ct_services_option_reads'] );
