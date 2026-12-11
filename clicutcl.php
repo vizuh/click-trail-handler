@@ -1,14 +1,14 @@
 <?php
 /**
- * Plugin Name: ClickTrail – UTM, Click ID & Ad Tracking (with Consent)
+ * Plugin Name: ClickTrail: UTM Tracking & Lead Source for Forms & WooCommerce
  * Plugin URI:  https://github.com/vizuh/click-trail-handler
- * Description: Consent-aware marketing attribution for WordPress. Captures UTMs, click IDs, and referrers, enriches WooCommerce orders and forms, collects browser events, and supports optional server-side delivery.
+ * Description: See where your leads and orders came from. Saves the UTMs, ad click IDs and referrer a visitor arrived with on form entries and WooCommerce orders. Consent-aware, with optional dataLayer events and server-side delivery.
  * Version:     1.16.0
  * Author:      Vizuh
  * Author URI:  https://vizuh.com
  * License:     GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
- * Source:      https://github.com/vizuh/click-trail
+ * Source:      https://github.com/vizuh/click-trail-handler
  * Text Domain: click-trail-handler
  * Domain Path: /languages
  * Requires at least: 6.5
