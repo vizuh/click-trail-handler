@@ -229,12 +229,18 @@ class Installer {
 
 	/**
 	 * Whether this request may run a schema upgrade on a site already at TOUCH_EVENTS_MIN_DB_VERSION:
-	 * WP-CLI, cron, or a wp-admin request that is not admin-ajax.php (which visitors call).
+	 * WP-CLI, cron, or a wp-admin request that is neither admin-ajax.php nor admin-post.php. Visitors
+	 * call both: front-end forms post to admin-post.php (`admin_post_nopriv_*`), and is_admin() is
+	 * true there as it is for admin-ajax.php.
 	 *
 	 * @return bool
 	 */
 	private static function is_upgrade_context(): bool {
-		return ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() || ( is_admin() && ! wp_doing_ajax() );
+		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() ) {
+			return true;
+		}
+		$pagenow = isset( $GLOBALS['pagenow'] ) && is_string( $GLOBALS['pagenow'] ) ? $GLOBALS['pagenow'] : '';
+		return is_admin() && ! wp_doing_ajax() && 'admin-post.php' !== $pagenow;
 	}
 
 	/**

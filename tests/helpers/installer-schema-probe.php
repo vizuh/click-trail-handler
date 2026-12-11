@@ -11,7 +11,7 @@
  * - call      string    `run` or `maybe_upgrade`.
  * - options   object    Stored options before the call.
  * - columns   string[]  Columns SHOW COLUMNS reports for the touch events table.
- * - context   object    `admin`, `ajax`, `cron`, `cli` booleans.
+ * - context   object    `admin`, `ajax`, `cron`, `cli` booleans; `pagenow` string (WordPress's $pagenow).
  *
  * Output (JSON on STDOUT): `options`, `transients`, `dbdelta` (number of calls).
  *
@@ -35,6 +35,9 @@ $GLOBALS['probe_options']    = (array) $clicktrail_probe['options'];
 $GLOBALS['probe_transients'] = array();
 $GLOBALS['probe_context']    = (array) $clicktrail_probe['context'];
 $GLOBALS['probe_dbdelta']    = 0;
+if ( isset( $clicktrail_probe['context']['pagenow'] ) ) {
+	$GLOBALS['pagenow'] = (string) $clicktrail_probe['context']['pagenow'];
+}
 
 function get_option( $option, $default = false ) {
 	return array_key_exists( $option, $GLOBALS['probe_options'] ) ? $GLOBALS['probe_options'][ $option ] : $default;

@@ -443,29 +443,32 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 	}
 
 	/**
-	 * @return array<string,array{int,array<string,bool>,bool}>
+	 * @return array<string,array{int,array<string,bool|string>,bool}>
 	 */
 	public static function upgradeContextProvider(): array {
 		return array(
-			'schema 6, front end'                => array( 6, array(), false ),
-			'schema 6, REST (front end context)' => array( 6, array(), false ),
-			'schema 6, admin-ajax.php'           => array( 6, array( 'admin' => true, 'ajax' => true ), false ),
-			'schema 6, front-end ajax flag'      => array( 6, array( 'ajax' => true ), false ),
-			'schema 6, wp-admin screen'          => array( 6, array( 'admin' => true ), true ),
-			'schema 6, cron'                     => array( 6, array( 'cron' => true ), true ),
-			'schema 6, WP-CLI'                   => array( 6, array( 'cli' => true ), true ),
-			'schema 5, front end'                => array( 5, array(), true ),
-			'never installed, front end'         => array( 0, array(), true ),
-			'schema 7, wp-admin screen'          => array( 7, array( 'admin' => true ), false ),
+			'schema 6, front end'                     => array( 6, array(), false ),
+			'schema 6, REST (front end context)'      => array( 6, array(), false ),
+			'schema 6, admin-ajax.php'                => array( 6, array( 'admin' => true, 'ajax' => true ), false ),
+			'schema 6, front-end ajax flag'           => array( 6, array( 'ajax' => true ), false ),
+			'schema 6, admin-post.php (visitor form)' => array( 6, array( 'admin' => true, 'pagenow' => 'admin-post.php' ), false ),
+			'schema 6, wp-admin screen'               => array( 6, array( 'admin' => true ), true ),
+			'schema 6, wp-admin screen (pagenow)'     => array( 6, array( 'admin' => true, 'pagenow' => 'index.php' ), true ),
+			'schema 5, admin-post.php'                => array( 5, array( 'admin' => true, 'pagenow' => 'admin-post.php' ), true ),
+			'schema 6, cron'                          => array( 6, array( 'cron' => true ), true ),
+			'schema 6, WP-CLI'                        => array( 6, array( 'cli' => true ), true ),
+			'schema 5, front end'                     => array( 5, array(), true ),
+			'never installed, front end'              => array( 0, array(), true ),
+			'schema 7, wp-admin screen'               => array( 7, array( 'admin' => true ), false ),
 		);
 	}
 
 	/**
 	 * @dataProvider upgradeContextProvider
 	 *
-	 * @param int                $version Stored version.
-	 * @param array<string,bool> $context Request context.
-	 * @param bool               $runs    Whether create_tables() runs.
+	 * @param int                       $version Stored version.
+	 * @param array<string,bool|string> $context Request context.
+	 * @param bool                      $runs    Whether create_tables() runs.
 	 */
 	public function test_maybe_upgrade_runs_on_a_schema_6_site_only_in_admin_cron_or_cli( int $version, array $context, bool $runs ): void {
 		$options = $version > 0 ? array( 'clicutcl_db_version' => $version ) : array();
