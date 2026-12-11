@@ -131,11 +131,12 @@ You do not need everything on day one. A forms or WooCommerce setup works withou
    * turn on the richer WooCommerce `dataLayer` contract only if you want `event_id` and consent-aware `user_data` in GTM
    * add a GTM container ID only if your site does not already load GTM
    * switch to **sGTM compatibility mode** when you want a tagging-server URL, first-party script delivery or a custom loader path, then run the preview checks before rollout
-7. In **Delivery**:
+7. In **Privacy**:
+   * if consent is required, turn on consent mode and choose the consent source and mode before going live
+8. In **Delivery**:
    * leave server-side delivery off until you have a collector, sGTM or advertising endpoint
    * if you use it, set the adapter, endpoint and timeout here
-   * if consent is required, choose the consent source and mode before going live
-8. Open **ClickTrail > Diagnostics** and run the checks that apply, especially Endpoint Test, Conflict Scan and Woo Order Trace Lookup.
+9. Open **ClickTrail > Diagnostics** and run the checks that apply, especially Endpoint Test, Conflict Scan and Woo Order Trace Lookup.
 
 = How to verify your setup =
 
@@ -303,8 +304,9 @@ On WordPress 6.9 and later, yes, once an administrator turns on ClickTrail > Set
 * New: the notification email can show where the lead came from. Add a hidden `ct_source_summary` field and it reads like `Google Ads / spring-sale / /landing`; `ct_channel` holds the channel alone.
 * New: Everest Forms, JetFormBuilder and Kadence Blocks Forms (Advanced Form block) integrations. Built from each plugin's source and unit-tested; not yet run on a live site.
 * New: choose when a WooCommerce or Easy Digital Downloads purchase counts, under Events > Purchase counts when: when the order is paid (the default on new installs) or when the thank-you page loads (existing sites keep this until they change it). Unit-tested; not yet run on a test site or with a real payment gateway.
-* New: a UTM link builder on the Capture tab shows how ClickTrail's server classifies a click on your link before you publish it. For a paid medium such as `cpc` with no click ID it can show Unknown while the visitor's browser stores an ad channel. Nothing is stored or sent.
+* New: **ClickTrail > Link Builder** tags a campaign link and shows the channel ClickTrail will file a click on it under, before you publish it. It warns when that channel would be Unknown. Nothing is stored or sent.
 * New: with the WP Consent API, ClickTrail lists its cookies under the service ClickTrail and follows a decision made for that service.
+* Changed: the ClickTrail menu opens on Conversions, and its screens are reorganized. Link Builder has its own page, consent settings have their own Privacy tab, the setup checklist folds away under the status summary, and Diagnostics groups its tools under Health, Check attribution, Debug, and Backup and data. No setting changes.
 * Changed: the setup wizard saves before it shows success, names the form plugins that still need `ct_*` fields, and ends on the Conversions screen.
 * Fix: a search crawler or link preview that opens the order-received page or the EDD receipt no longer uses up the buyer's purchase event.
 * Fix: the Diagnostics Conflict Scan no longer stops with a PHP error on sites with Gravity Forms, Formidable Forms or Forminator, and no longer flags correctly set-up Gravity Forms and WPForms fields.

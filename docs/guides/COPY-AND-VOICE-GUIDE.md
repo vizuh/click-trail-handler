@@ -257,7 +257,10 @@ Open questions for the maintainer:
 ## 9. In-product copy audit
 
 An audit of the strings in `includes/`, `assets/js/` and `clicutcl.php` (1,046 translatable
-strings) on 2026-12-11. None of these rewrites is applied yet. Applying them changes translatable
+strings) on 2026-12-11. The 2.0.0 admin reorganization applied row 23, rewrote all tab intros (row 22;
+the new text is in `Admin::get_settings_app_tabs()`) and replaced the text of row 33 ("Most sites only need the
+server-side transport card. Consent settings are on the Privacy tab.", because consent moved to its own Privacy
+tab); the other rows are not applied yet. Applying them changes translatable
 strings: the pt_BR and de_DE files in `languages/` (`.po`, `.mo`, `.json`) then show English for
 those strings until they are retranslated, and the `.pot` must be regenerated. Do this in its own
 pull request.

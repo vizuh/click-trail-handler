@@ -51,6 +51,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/admin/class-conversions-list-table.php` (`WP_List_Table` for the Conversions screen)
 - `includes/admin/class-conversions-query.php` (touch-events SQL, trust and status rules, CSV row building)
 - `includes/admin/class-review-request.php` (one-time review request after the first trusted attributed conversion)
+- `includes/admin/class-utm-link-builder.php` (UTM link builder logic for the ClickTrail > Link Builder screen; #261)
 - `includes/admin/class-form-field-connector.php` (one-click `ct_*` field setup for Gravity Forms, WPForms Pro, Formidable, Forminator; #247)
 - `includes/admin/class-sitehealth.php`
 - `includes/admin/class-clicutcl-woocommerce-admin.php`
@@ -164,7 +165,7 @@ Outside the plugin zip (excluded by `.distignore`):
 - `assets/js/admin-diagnostics.js`
 - `assets/js/admin-sitehealth.js`
 - `assets/css/admin.css`
-- `assets/css/admin-refresh.css`: compiled visual layer for Settings, Logs, and Diagnostics (source in `tools/admin-css/`)
+- `assets/css/admin-refresh.css`: compiled visual layer for Settings, Link Builder, Conversions, Logs, and Diagnostics (source in `tools/admin-css/`)
 - `assets/fonts/urbanist-latin-var.woff2` and `assets/fonts/OFL.txt`: bundled admin font
 
 ### Branding
