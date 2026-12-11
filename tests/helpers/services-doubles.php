@@ -357,7 +357,7 @@ namespace {
 			$GLOBALS['clicktrail_test_cron'] = array( 'clicutcl_dispatch_queue' => self::NOW + 60 );
 			$GLOBALS['clicktrail_test_options'] = array_merge(
 				array(
-					'clicutcl_db_version'                => 6,
+					'clicutcl_db_version'                => 7,
 					'clicutcl_events_table_ready'        => 1,
 					'clicutcl_queue_table_ready'         => 1,
 					'clicutcl_queue_table_checked_at'    => time(),

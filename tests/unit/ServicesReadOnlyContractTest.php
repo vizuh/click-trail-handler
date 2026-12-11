@@ -1153,7 +1153,7 @@ final class ServicesReadOnlyContractTest extends TestCase {
 		$this->assertSame(
 			array(
 				'version'  => 5,
-				'expected' => 6,
+				'expected' => 7,
 			),
 			self::with_code( $envelope, 'storage.db_version_behind' )[0]['context']
 		);

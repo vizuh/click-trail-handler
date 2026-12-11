@@ -181,7 +181,7 @@ final class ReviewRequestTest extends TestCase {
 		$db              = new ReviewRequestWpdbDouble();
 		$db->answer      = '1';
 		$GLOBALS['wpdb'] = $db;
-		$GLOBALS['clicktrail_test_options'][ \CLICUTCL\Database\Installer::DB_VERSION_OPTION ] = \CLICUTCL\Database\Installer::DB_VERSION - 1;
+		$GLOBALS['clicktrail_test_options'][ \CLICUTCL\Database\Installer::DB_VERSION_OPTION ] = \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION - 1;
 
 		$this->assertFalse( Review_Request::is_eligible() );
 		$this->assertSame( array(), $db->queries );
