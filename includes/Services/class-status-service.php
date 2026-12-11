@@ -65,7 +65,7 @@ final class Status_Service {
 			'touch_events'  => Installer::touch_events_table_ready(),
 			'whatsapp_refs' => self::ready_option( self::READY_OPTIONS['whatsapp_refs'] ),
 		);
-		$tracking    = Tracking_Settings::get();
+		$tracking    = Tracking_Settings::get_for_admin();
 		$flags       = array();
 		$defaults    = Tracking_Settings::defaults();
 		$attribution = get_option( Attribution_Settings::OPTION_NAME, array() );

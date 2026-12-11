@@ -32,9 +32,11 @@ final class Redactor {
 	private const EMAIL = '/[A-Za-z0-9._%+\-]+(?:@|%40)[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/i';
 
 	/**
-	 * Unicode format characters: bidi controls, marks, zero-width characters and the BOM.
+	 * Unicode format characters (general category Cf): bidi controls and marks, zero-width characters,
+	 * the BOM, soft hyphens, invisible operators and the tag block U+E0000 to U+E007F, which can carry
+	 * text a reader does not see.
 	 */
-	private const FORMAT_CHARS = '/[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200E}\x{200F}\x{061C}\x{200B}-\x{200D}\x{2060}\x{FEFF}]/u';
+	private const FORMAT_CHARS = '/\p{Cf}/u';
 
 	/**
 	 * Host of a URL, lowercased, without credentials, port or path. '' when the URL has no valid host.
@@ -60,7 +62,8 @@ final class Redactor {
 	/**
 	 * Free-form error text: markup stripped, sensitive runs replaced with `[redacted]`, cut to `$max`.
 	 *
-	 * Replaced, in this order: URLs, query strings, e-mail addresses, IPv6 and IPv4 literals, absolute
+	 * Replaced, in this order: URLs, query strings, e-mail addresses, IPv6 literals (IPv4-mapped ones
+	 * first), IPv4 literals, absolute
 	 * filesystem paths, quoted substrings longer than 8 characters, token-like runs (24 or more of
 	 * `[A-Za-z0-9_-]`) and phone-like runs (7 or more digits with `+ ( ) - .` and spaces).
 	 *
@@ -76,6 +79,7 @@ final class Redactor {
 			'/\?[A-Za-z0-9_.%\-\[\]]+=\S*/',
 			'/(?<![\w.\-])[A-Za-z0-9_.%\-\[\]]+=[^\s&]*(?:&[A-Za-z0-9_.%\-\[\]]+=[^\s&]*)+/',
 			self::EMAIL,
+			'/(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,6}(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/',
 			'/(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}(?![\w:])/',
 			'/(?<![\w:])(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?(?![\w:])/',
 			'/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/',

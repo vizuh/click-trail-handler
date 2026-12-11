@@ -64,7 +64,7 @@ A statement backed only by a setting or by plugin detection is never reported as
 
 ## Operations
 
-All ten operations are read-only, need `manage_options` and have both an ability name (041) and a CLI path under `wp clicktrail` (042). Inputs are validated and clamped by `Operations::run()` only; the services trust what they get.
+All ten operations are read-only, need `manage_options` and have both an ability name (041) and a CLI path under `wp clicktrail` (042). Inputs are validated and clamped by `Operations::run()` only; the services trust what they get. An integer input may arrive as an int, an integral float or a digit string with an optional sign (WP-CLI passes strings); a whole number of any size is clamped, never rejected, and anything else (a fraction, `1e3`, hex, an empty string) is `clicktrail_invalid_input`.
 
 | id | ability | cli | schema | inputs | bounds |
 |---|---|---|---|---|---|
@@ -167,12 +167,12 @@ Order in `Operations::run()`: access, then unknown or unavailable id, then capab
 `Redactor::text( $value, $max = 128 )` is for stored attribution values, form titles and labels:
 
 1. invalid UTF-8 dropped, tags stripped;
-2. C0 and C1 control characters, bidi controls (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C) and zero-width characters (U+200B to U+200D, U+2060, U+FEFF) removed; tabs and line breaks become a space;
+2. C0 and C1 control characters and every Unicode format character (general category Cf) removed: bidi controls (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), zero-width characters (U+200B to U+200D, U+2060, U+FEFF), the soft hyphen, invisible operators and the tag block U+E0000 to U+E007F, which can carry text a reader does not see; tabs and line breaks become a space;
 3. whitespace collapsed and trimmed;
 4. replaced with `[redacted]`: e-mail addresses (also percent-encoded), phone-like runs (7 to 15 digits starting with `+` or broken by spaces, parentheses, dots or hyphens, not date-shaped), token-like runs (24 or more of `[A-Za-z0-9_-]` holding a 20-character separator-free segment that mixes letters and digits);
 5. cut to `$max` characters without leaving half a marker.
 
-`Redactor::error_text( $value, $max = 200 )` is for exception messages and stored delivery errors. Steps 1 to 3, then `[redacted]` for URLs, query strings, e-mail addresses, IPv6 and IPv4 literals, absolute filesystem paths, quoted substrings longer than 8 characters, token-like runs (any 24 or more of `[A-Za-z0-9_-]`) and phone-like runs (7 or more digits). Short numbers such as an HTTP status or `port 443` survive.
+`Redactor::error_text( $value, $max = 200 )` is for exception messages and stored delivery errors. Steps 1 to 3, then `[redacted]` for URLs, query strings, e-mail addresses, IPv6 literals (IPv4-mapped forms such as `::ffff:192.0.2.1` included), IPv4 literals, absolute filesystem paths, quoted substrings longer than 8 characters, token-like runs (any 24 or more of `[A-Za-z0-9_-]`) and phone-like runs (7 or more digits). Short numbers such as an HTTP status or `port 443` survive.
 
 `Redactor::key()` lowercases and keeps `[a-z0-9_-]`; `Redactor::host()` returns only the host of a URL (a delivery endpoint appears only as its host).
 

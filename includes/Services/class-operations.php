@@ -295,11 +295,7 @@ final class Operations {
 			$type  = (string) ( $property['type'] ?? 'string' );
 
 			if ( 'integer' === $type ) {
-				if ( is_string( $value ) && 1 === preg_match( '/^-?\d{1,9}$/', trim( $value ) ) ) {
-					$value = (int) trim( $value );
-				} elseif ( is_float( $value ) && floor( $value ) === $value && abs( $value ) < 1e9 ) {
-					$value = (int) $value;
-				}
+				$value = self::to_integer( $value );
 				if ( ! is_int( $value ) ) {
 					return self::invalid( $name );
 				}
@@ -348,6 +344,39 @@ final class Operations {
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * An integer input as an int, or null when it is not a whole number.
+	 *
+	 * Accepts ints, integral finite floats and digit strings with an optional sign (WP-CLI passes every
+	 * value as a string). A whole number beyond the int range saturates at PHP_INT_MAX / PHP_INT_MIN, so
+	 * an out-of-range number is clamped by the rules, never rejected (FR-021).
+	 *
+	 * @param mixed $value Raw value.
+	 * @return int|null
+	 */
+	private static function to_integer( $value ): ?int {
+		if ( is_int( $value ) ) {
+			return $value;
+		}
+		if ( is_float( $value ) ) {
+			if ( ! is_finite( $value ) || floor( $value ) !== $value ) {
+				return null;
+			}
+			if ( $value >= (float) PHP_INT_MAX ) {
+				return PHP_INT_MAX;
+			}
+			return $value <= (float) PHP_INT_MIN ? PHP_INT_MIN : (int) $value;
+		}
+		if ( ! is_string( $value ) || 1 !== preg_match( '/^([+-]?)0*(\d+)$/', trim( $value ), $parts ) ) {
+			return null;
+		}
+		$negative = '-' === $parts[1];
+		if ( strlen( $parts[2] ) > 18 ) {
+			return $negative ? PHP_INT_MIN : PHP_INT_MAX;
+		}
+		return $negative ? - (int) $parts[2] : (int) $parts[2];
 	}
 
 	/**
