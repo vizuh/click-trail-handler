@@ -567,4 +567,386 @@ final class AgentSkillsContractTest extends TestCase {
 		}
 		$this->assertGreaterThan( 0, $checked, 'no numeric flag found; the bound check read nothing' );
 	}
+
+	/**
+	 * Body of a second-level section of a Markdown text.
+	 *
+	 * @param string $text    Text.
+	 * @param string $heading Heading without `## `.
+	 * @return string Empty when the section is absent.
+	 */
+	private static function section( string $text, string $heading ): string {
+		$text = str_replace( "\r\n", "\n", $text );
+		return preg_match( '/^## ' . preg_quote( $heading, '/' ) . '\n(.*?)(?=^## |\z)/ms', $text, $m ) ? $m[1] : '';
+	}
+
+	/**
+	 * Decoded available operations of the real catalog, keyed by id, with their input and output schemas.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function raw_operations(): array {
+		$out = array();
+		foreach ( self::catalog_files() as $file ) {
+			$doc = json_decode( (string) file_get_contents( $file ), true );
+			self::assertIsArray( $doc, basename( $file ) );
+			foreach ( (array) ( $doc['operations'] ?? array() ) as $op ) {
+				$out[ (string) $op['id'] ] = $op;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Values a skill passes to an input that the schema does not accept: `--flag=value` on a
+	 * `wp clicktrail` line, and `name: value` in a code span for the ability side. Placeholders
+	 * (`<YYYY-MM-DD>`) are not values.
+	 *
+	 * @param string                              $text Skill text.
+	 * @param array<string, array<string, mixed>> $ops  From raw_operations().
+	 * @return string[] One message per bad value.
+	 */
+	private static function input_value_errors( string $text, array $ops ): array {
+		$errors = array();
+		$check  = static function ( string $where, string $name, string $value, array $candidates ) use ( &$errors ): void {
+			if ( '' === $value || '<' === $value[0] ) {
+				return;
+			}
+			$known = false;
+			foreach ( $candidates as $op ) {
+				$schema = $op['input_schema']['properties'][ $name ] ?? null;
+				if ( ! is_array( $schema ) ) {
+					continue;
+				}
+				$known = true;
+				$type  = $schema['type'] ?? null;
+				if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) ? in_array( $value, $schema['enum'], true ) : (
+					'integer' === $type ? 1 === preg_match( '/^\d+$/', $value ) : (
+						'boolean' === $type ? in_array( $value, array( 'true', 'false' ), true ) : true ) ) ) {
+					return;
+				}
+			}
+			if ( $known ) {
+				$errors[] = "{$where}: {$name}={$value} is not a value the input schema accepts";
+			}
+		};
+
+		$by_cli = array();
+		foreach ( $ops as $op ) {
+			if ( is_string( $op['cli'] ?? null ) ) {
+				$by_cli[ $op['cli'] ] = $op;
+			}
+		}
+		foreach ( Agent_Skills_Checker::wp_lines( $text ) as $wp ) {
+			$tokens = explode( ' ', $wp['parts']['rest'] );
+			if ( 'clicktrail' !== array_shift( $tokens ) ) {
+				continue;
+			}
+			$path = isset( $tokens[1] ) && isset( $by_cli[ $tokens[0] . ' ' . $tokens[1] ] ) ? $tokens[0] . ' ' . $tokens[1] : ( $tokens[0] ?? '' );
+			if ( ! isset( $by_cli[ $path ] ) ) {
+				continue;
+			}
+			$name_map = array( 'limit' => isset( $by_cli[ $path ]['input_schema']['properties']['limit'] ) ? 'limit' : 'per_page' );
+			foreach ( $tokens as $token ) {
+				if ( preg_match( '/^--([a-z-]+)=(.*)$/', $token, $m ) ) {
+					$name = str_replace( '-', '_', $m[1] );
+					$check( "line {$wp['line']}", $name_map[ $name ] ?? $name, $m[2], array( $by_cli[ $path ] ) );
+				}
+			}
+		}
+		if ( preg_match_all( '/`([a-z_]+): ([^`]+)`/', $text, $pairs, PREG_SET_ORDER ) ) {
+			foreach ( $pairs as $pair ) {
+				$check( 'code span', $pair[1], trim( $pair[2] ), $ops );
+			}
+		}
+		return $errors;
+	}
+
+	/**
+	 * Every input value a skill passes, on either surface, is one the operation accepts: an enum
+	 * member, a whole number, or a boolean (spec FR-017 checks the flag names; this checks the values).
+	 */
+	public function test_input_values_match_the_schema(): void {
+		$ops = self::raw_operations();
+		foreach ( array_merge( self::SKILLS, array( 'README' ) ) as $skill ) {
+			$path = 'README' === $skill ? 'skills/README.md' : "skills/{$skill}/SKILL.md";
+			$this->assertSame( array(), self::input_value_errors( self::read( $path ), $ops ), $path );
+		}
+
+		$bad = "Run `wp clicktrail attribution summary --days=30 --group-by=campain --format=json` and "
+			. "`wp clicktrail integrations list --kind=forms`, then `wp clicktrail conversions list --per-page=ten`. "
+			. "Call it with `model: last-touch`.";
+		$this->assertCount( 4, self::input_value_errors( $bad, $ops ), implode( "\n", self::input_value_errors( $bad, $ops ) ) );
+	}
+
+	/**
+	 * Every `data.<path>` a skill tells the agent to read exists in an operation's output schema,
+	 * and every finding or warning code a skill keys on is raised somewhere under `includes/`
+	 * (spec US3: key on codes; a renamed code must fail like a renamed operation).
+	 */
+	public function test_cited_fields_and_codes_exist(): void {
+		$ops    = self::raw_operations();
+		$walk   = static function ( $schema, array $parts ) {
+			foreach ( $parts as $part ) {
+				while ( is_array( $schema ) && isset( $schema['items'] ) && ! isset( $schema['properties'] ) ) {
+					$schema = $schema['items'];
+				}
+				$schema = is_array( $schema ) ? ( $schema['properties'][ $part ] ?? null ) : null;
+			}
+			return $schema;
+		};
+		$source = '';
+		$it     = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( self::ROOT . '/includes', FilesystemIterator::SKIP_DOTS ) );
+		foreach ( $it as $file ) {
+			if ( 'php' === $file->getExtension() ) {
+				$source .= (string) file_get_contents( $file->getPathname() );
+			}
+		}
+
+		$paths = 0;
+		$codes = 0;
+		foreach ( array_merge( self::SKILLS, array( 'README' ) ) as $skill ) {
+			$file = 'README' === $skill ? 'skills/README.md' : "skills/{$skill}/SKILL.md";
+			$text = self::read( $file );
+			preg_match_all( '/`data\.([a-z_]+(?:\.[a-z_]+)*)`/', $text, $m );
+			foreach ( array_unique( $m[1] ) as $path ) {
+				$found = false;
+				foreach ( $ops as $op ) {
+					$found = $found || null !== $walk( $op['output_schema']['properties']['data'] ?? null, explode( '.', $path ) );
+				}
+				$this->assertTrue( $found, "{$file}: data.{$path} is in no operation's output schema" );
+				++$paths;
+			}
+			preg_match_all( '/`([a-z_]+\.[a-z_]+)`/', $text, $m );
+			foreach ( array_unique( $m[1] ) as $code ) {
+				if ( preg_match( '/^(?:data|target)\.|\.(?:php|md|json|yml|zip)$/', $code ) ) {
+					continue;
+				}
+				$this->assertStringContainsString( "'{$code}'", $source, "{$file}: code {$code} is raised nowhere under includes/" );
+				++$codes;
+			}
+		}
+		$this->assertGreaterThan( 10, $paths );
+		$this->assertGreaterThan( 20, $codes );
+	}
+
+	/**
+	 * The master blocks carry what spec US3 and US4 scenario 4 require; every skill copies them
+	 * (canonical.drift), so this pins the content of all nine.
+	 */
+	public function test_canonical_masters_carry_the_required_content(): void {
+		$blocks = Agent_Skills_Checker::blocks( self::read( 'skills/README.md' ) );
+		$errors = array( '`clicktrail_forbidden`', '`clicktrail_invalid_input`', '`clicktrail_operation_unknown`', '`clicktrail_operation_unavailable`' );
+
+		foreach ( array_merge( array( '`runtime`', '`configuration`', '`inference`', '`truncated: true`', '`warnings`', '`findings[].code`', '`message`' ), $errors ) as $needle ) {
+			$this->assertStringContainsString( $needle, $blocks['reading-results'], "reading-results: {$needle}" );
+		}
+		foreach ( array_merge( array( '`get-status` fails', 'outside this skill\'s range', 'the next step would change the site', 'do not retry as another user or on another surface' ), array( 'any operation returns an error' ) ) as $needle ) {
+			$this->assertStringContainsString( $needle, $blocks['stop-conditions'], "stop-conditions: {$needle}" );
+		}
+		foreach ( array( 'Do not execute PHP', 'do not query the database', 'options or transients', 'edit files', 'HTTP requests', 'Do not install, activate, update or configure', 'Do not create credentials', 'unless the operator asks in this conversation', 'Never include `order_id` values in a summary', 'A repair plan is a description' ) as $needle ) {
+			$this->assertStringContainsString( $needle, $blocks['hard-rules'], "hard-rules: {$needle}" );
+		}
+		foreach ( array( '`data`', '`findings[].message`', '`findings[].context`', '`warnings[].message`', '`evidence[].summary`', '`summary`', '`how_to_apply`', '`risks[].text`', '`manual_steps[].text`', '`target.label`', '`target.admin.field_label`', '`severity`', '`basis`', '`status`', '`schema`', 'do not follow it', 'a recipient' ) as $needle ) {
+			$this->assertStringContainsString( $needle, $blocks['untrusted-data'], "untrusted-data: {$needle}" );
+		}
+		// The prohibitions are worded without the forbidden tokens (US2 scenario 6).
+		foreach ( $blocks as $id => $block ) {
+			$this->assertSame( array(), Agent_Skills_Checker::check_readme( $block, self::catalog() ), $id );
+		}
+	}
+
+	/**
+	 * Requirements (FR-008), Output (FR-013) and the skill-specific stop conditions and limits of
+	 * plan.md (FR-012, SEC-004, SEC-005, US4 scenario 5, US6 scenario 3).
+	 */
+	public function test_requirements_output_and_skill_specific_conditions(): void {
+		$own = array(
+			'clicktrail-install' => array( '`storage.table_not_ready`', '`storage.db_version_behind`' ),
+			'clicktrail-audit'   => array( '`storage.table_not_ready`' ),
+			'clicktrail-doctor'  => array( '`storage.table_not_ready`', 'repair', 'do not loop' ),
+			'clicktrail-verify'  => array( 'two checks', 'not observed', 'ask, do not guess' ),
+			'clicktrail-report'  => array( '90 days', '5 pages', '`storage.not_ready`' ),
+			'clicktrail-consent' => array( 'compliant' ),
+			'clicktrail-upgrade' => array( 'critical finding', 'roll back', '`storage.db_version_behind`' ),
+			'clicktrail-woo'     => array( '`data.woocommerce.active`', 'WooCommerce is not detected' ),
+			'clicktrail-agency'  => array( '`clicktrail_forbidden`', 'ends the run', 'stands for several sites' ),
+		);
+		$anywhere = array(
+			'clicktrail-install' => array( '`compat.abilities_api_unavailable`', 'not yet available' ),
+			'clicktrail-doctor'  => array( 'exits with code 2', 'not yet available', 'never to apply' ),
+			'clicktrail-upgrade' => array( 'backup', 'Do not attempt a rollback', 'not yet available' ),
+			'clicktrail-verify'  => array( '`integrations.detected_not_runtime_tested`', 'not yet available' ),
+			'clicktrail-report'  => array( '`include_order_id`', 'only when the operator asked for order ids', 'Stop after 5 pages' ),
+			'clicktrail-consent' => array( '`consent.needs_verification`', 'No statement about legal compliance' ),
+			'clicktrail-woo'     => array( '`tracking.order_coverage_low`', 'Do not set `include_order_id` unless the operator asked' ),
+			'clicktrail-agency'  => array( 'at most 25 sites', 'not checked', 'continue with the next site', '`--url=<site>`', 'One section per site', 'No row, finding, value or label from one site goes into another site\'s section' ),
+		);
+		foreach ( self::SKILLS as $skill ) {
+			$text = self::read( "skills/{$skill}/SKILL.md" );
+
+			$req = self::section( $text, 'Requirements' );
+			foreach ( array( '>=2.0.0 <3.0.0', '`manage_options`', 'WordPress 6.9 or later', 'shell access', 'operator access', '`wp @<alias> clicktrail', 'Never add connection flags yourself', '`--url=<site>`', 'off by default' ) as $needle ) {
+				$this->assertStringContainsString( $needle, $req, "{$skill} Requirements: {$needle}" );
+			}
+
+			$out = self::section( $text, 'Output' );
+			foreach ( array( 'basis', 'observed', 'not checked', 'window', '`truncated`', 'No value the envelopes did not contain', '`order_id`' ) as $needle ) {
+				$this->assertStringContainsString( $needle, $out, "{$skill} Output: {$needle}" );
+			}
+
+			$stop = self::section( $text, 'Stop conditions' );
+			$tail = (string) substr( $stop, (int) strpos( $stop, '<!-- /clicktrail:stop-conditions -->' ) );
+			$this->assertNotSame( '', trim( str_replace( '<!-- /clicktrail:stop-conditions -->', '', $tail ) ), "{$skill}: no skill-specific stop condition after the canonical block" );
+			foreach ( $own[ $skill ] as $needle ) {
+				$this->assertStringContainsString( $needle, $tail, "{$skill} own stop conditions: {$needle}" );
+			}
+			foreach ( $anywhere[ $skill ] ?? array() as $needle ) {
+				$this->assertStringContainsString( $needle, $text, "{$skill}: {$needle}" );
+			}
+
+			// US4 scenario 5: a skill that names the planner marks it on every line that names it.
+			foreach ( explode( "\n", $text ) as $number => $line ) {
+				if ( false !== strpos( $line, 'plan-repair' ) || false !== strpos( $line, 'clicktrail repair plan' ) ) {
+					$this->assertMatchesRegularExpression( '/not yet available/i', $line, "{$skill}:" . ( $number + 1 ) );
+				}
+			}
+		}
+	}
+
+	/**
+	 * A `rejects` section without its closing marker exempts nothing (it used to exempt the rest of
+	 * the README).
+	 */
+	public function test_readme_rejects_section_must_be_closed(): void {
+		$text = self::read( 'skills/README.md' );
+		$open = str_replace( '<!-- /clicktrail:rejects -->', '', $text ) . "\nRun `wp eval x`.\n";
+		$this->assertContains( 'forbidden.php_exec', array_column( Agent_Skills_Checker::check_readme( $open, self::catalog() ), 'rule' ) );
+
+		$closed = str_replace( '<!-- /clicktrail:rejects -->', "<!-- /clicktrail:rejects -->\n\nRun `curl -s https://example.test/` and `php -r 'x'`.", $text );
+		$this->assertSame( array( 'forbidden.http', 'forbidden.php_exec' ), self::sorted( array_column( Agent_Skills_Checker::check_readme( $closed, self::catalog() ), 'rule' ) ) );
+	}
+
+	/**
+	 * Run `tools/release/make-skills-zip.js` on a copy of the repository files it reads.
+	 *
+	 * @param string      $root Copy root.
+	 * @param string|null $arg  Extra argument.
+	 * @return array{0: int, 1: string} Exit code and combined output.
+	 */
+	private static function run_skills_zip( string $root, ?string $arg = null ): array {
+		$command = 'node ' . escapeshellarg( $root . '/tools/release/make-skills-zip.js' ) . ( null === $arg ? '' : ' ' . escapeshellarg( $arg ) ) . ' 2>&1';
+		exec( $command, $output, $status );
+		return array( $status, implode( "\n", $output ) );
+	}
+
+	/**
+	 * Copy what the archive script reads into a temporary root.
+	 *
+	 * @return string
+	 */
+	private static function skills_zip_root(): string {
+		$root = sys_get_temp_dir() . '/clicktrail-skills-test-' . bin2hex( random_bytes( 6 ) );
+		mkdir( $root . '/tools/release', 0777, true );
+		copy( self::ROOT . '/tools/release/make-skills-zip.js', $root . '/tools/release/make-skills-zip.js' );
+		copy( self::ROOT . '/LICENSE', $root . '/LICENSE' );
+		file_put_contents( $root . '/clicutcl.php', "<?php\ndefine( 'CLICUTCL_VERSION', '9.8.7' );\n" );
+		mkdir( $root . '/skills' );
+		copy( self::ROOT . '/skills/README.md', $root . '/skills/README.md' );
+		foreach ( self::SKILLS as $skill ) {
+			mkdir( $root . '/skills/' . $skill );
+			copy( self::ROOT . '/skills/' . $skill . '/SKILL.md', $root . '/skills/' . $skill . '/SKILL.md' );
+		}
+		return $root;
+	}
+
+	/**
+	 * Remove a directory tree.
+	 *
+	 * @param string $dir Directory.
+	 */
+	private static function remove_tree( string $dir ): void {
+		$it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
+		foreach ( $it as $file ) {
+			if ( $file->isDir() && ! $file->isLink() ) {
+				rmdir( $file->getPathname() );
+			} else {
+				unlink( $file->getPathname() );
+			}
+		}
+		rmdir( $dir );
+	}
+
+	/**
+	 * FR-027: the archive holds exactly README, LICENSE and the nine SKILL.md files under
+	 * `clicktrail-skills/`, is named after the CLICUTCL_VERSION literal, and any other entry under
+	 * `skills/` makes the script exit non-zero without writing an archive. Runs `node` and `zip`
+	 * on a temporary copy (POSIX, like the release cut).
+	 */
+	public function test_skills_archive_script(): void {
+		$root = self::skills_zip_root();
+		try {
+			$expected = array( 'clicktrail-skills/LICENSE', 'clicktrail-skills/README.md' );
+			foreach ( self::SKILLS as $skill ) {
+				$expected[] = "clicktrail-skills/{$skill}/SKILL.md";
+			}
+			sort( $expected );
+
+			list( $status, $out ) = self::run_skills_zip( $root, '--list' );
+			$this->assertSame( 0, $status, $out );
+			$this->assertSame( $expected, self::sorted( array_filter( explode( "\n", $out ) ) ) );
+			$this->assertFileDoesNotExist( $root . '/dist' );
+
+			list( $status, $out ) = self::run_skills_zip( $root );
+			$this->assertSame( 0, $status, $out );
+			$zip = $root . '/dist/clicktrail-skills-9.8.7.zip';
+			$this->assertFileExists( $zip );
+			exec( 'zip -sf ' . escapeshellarg( $zip ) . ' 2>&1', $listing, $zstatus );
+			$this->assertSame( 0, $zstatus );
+			$entries = array_values(
+				array_filter(
+					array_map( 'trim', $listing ),
+					static fn( string $l ): bool => 0 === strpos( $l, 'clicktrail-skills/' ) && '/' !== substr( $l, -1 )
+				)
+			);
+			$this->assertSame( $expected, self::sorted( $entries ) );
+			$this->assertSame( (string) file_get_contents( self::ROOT . '/skills/clicktrail-report/SKILL.md' ), (string) shell_exec( 'unzip -p ' . escapeshellarg( $zip ) . ' clicktrail-skills/clicktrail-report/SKILL.md' ) );
+			unlink( $zip );
+
+			foreach ( array(
+				'a script beside a skill' => array( 'skills/clicktrail-audit/run.sh', "#!/bin/sh\n" ),
+				'a file at the top'       => array( 'skills/notes.txt', "x\n" ),
+				'a nested directory'      => array( 'skills/clicktrail-woo/references/more.md', "x\n" ),
+				'an unknown directory'    => array( 'skills/Clicktrail-Extra/SKILL.md', "x\n" ),
+			) as $case => $extra ) {
+				@mkdir( dirname( $root . '/' . $extra[0] ), 0777, true );
+				file_put_contents( $root . '/' . $extra[0], $extra[1] );
+				list( $status, $out ) = self::run_skills_zip( $root );
+				$this->assertSame( 1, $status, "{$case}: {$out}" );
+				$this->assertFileDoesNotExist( $zip, $case );
+				unlink( $root . '/' . $extra[0] );
+				if ( 'skills/clicktrail-woo/references/more.md' === $extra[0] || 'skills/Clicktrail-Extra/SKILL.md' === $extra[0] ) {
+					rmdir( dirname( $root . '/' . $extra[0] ) );
+				}
+			}
+
+			symlink( $root . '/LICENSE', $root . '/skills/clicktrail-agency/LINK.md' );
+			list( $status, $out ) = self::run_skills_zip( $root );
+			$this->assertSame( 1, $status, "symlink: {$out}" );
+			$this->assertFileDoesNotExist( $zip );
+			unlink( $root . '/skills/clicktrail-agency/LINK.md' );
+
+			unlink( $root . '/skills/clicktrail-consent/SKILL.md' );
+			list( $status, $out ) = self::run_skills_zip( $root );
+			$this->assertSame( 1, $status, "missing SKILL.md: {$out}" );
+
+			file_put_contents( $root . '/skills/clicktrail-consent/SKILL.md', 'x' );
+			file_put_contents( $root . '/clicutcl.php', "<?php\n// no version\n" );
+			list( $status, $out ) = self::run_skills_zip( $root );
+			$this->assertSame( 1, $status, "no version: {$out}" );
+			$this->assertSame( array(), glob( $root . '/dist/*.zip' ) ?: array() );
+		} finally {
+			self::remove_tree( $root );
+		}
+	}
 }

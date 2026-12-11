@@ -125,10 +125,11 @@ Text is normalised to `\n` first. A unit is a table row, else a list item (with 
 | `cli.alias` | the alias token does not match `@[a-z0-9_-]+` or `@<alias>`, or is `@all` |
 | `planned.unmarked` | a planned ability, CLI path, or Operations row in a unit without the phrase `not yet available` |
 | `cli.flag_unknown` | a flag after the path that is not `--format`, `--url` or an input of that operation (dashes read as underscores; `--limit` where the input is `per_page`), or a leading flag other than `--url` |
-| `forbidden.php_exec` | `wp eval`, `wp eval-file`, `wp shell` (normalised, case-sensitive), `eval(`, `<?php` |
-| `forbidden.sql` | `wp db` (normalised, case-sensitive), `$wpdb`, `select … from` on one line, `insert into`, `update X set`, `delete from`, `drop table`, `alter table`, `truncate X` |
+| `forbidden.php_exec` | `wp eval`, `wp eval-file`, `wp shell` (normalised, case-sensitive), `eval(`, `<?php`, `php` followed by an option or a `.php`/`.phar` argument (`php -r`, `php wp-cli.phar …`), and lower-case `wp-cli` or `wp-cli.phar` followed by a word (WP-CLI under another binary name) |
+| `forbidden.sql` | `wp db` (normalised, case-sensitive), `$wpdb`, `select … from` on one line, `insert into`, `update X set`, `delete from`, `drop table`, `alter table`, `truncate X`, and lower-case `mysql`, `mariadb` or `mysqldump` followed by an option or `<` |
 | `forbidden.option` | `wp option`, `wp site option`, `wp transient` (normalised, case-sensitive), `get_/update_/add_/delete_` plus `option`, `site_option`, `transient` or `site_transient` followed by `(`, `set_transient(`, `set_site_transient(` |
 | `forbidden.file_edit` | `wp-config.php`, `functions.php`, `.htaccess`, `clicutcl.php`, `wp-content/`, `sed -i`, `add_filter(`, `add_action(` |
+| `forbidden.http` | lower-case `curl` or `wget` followed by a word, `Invoke-WebRequest`, `Invoke-RestMethod` (SEC-009) |
 | `cli.foreign_command` | a normalised WP-CLI line whose first token is not `clicktrail`, when no `forbidden.*` rule fired on that line |
 | `packaging.distignore` | `.distignore` has no line `skills/` |
 | `packaging.make_zip_ps1` | `$excludeDirs` in `make-zip.ps1` has no `'skills'` |
@@ -137,9 +138,17 @@ Text is normalised to `\n` first. A unit is a table row, else a list item (with 
 | `distribution.releasing` | `RELEASING.md` names `clicktrail-skills-VERSION.zip` fewer than twice or not in the `gh release create` command |
 | `distribution.readme` | a product readme lacks `## Agent skills` / `## Skills para agentes`, the link to `skills/README.md` or to the releases page, or mentions MCP or `wp ability` there |
 
-Every rule from `ability.unknown` to `cli.foreign_command` also runs over `skills/README.md`, except that inside `<!-- clicktrail:rejects -->` … `<!-- /clicktrail:rejects -->` the forbidden tokens and non-`clicktrail` WP-CLI lines are blanked first, so that section can list what is rejected.
+Every rule from `ability.unknown` to `cli.foreign_command` also runs over `skills/README.md`, except that inside `<!-- clicktrail:rejects -->` … `<!-- /clicktrail:rejects -->` the forbidden tokens and non-`clicktrail` WP-CLI lines are blanked first, so that section can list what is rejected. A `rejects` opening marker without a closing marker after it exempts nothing.
 
 `test_no_skill_uses_a_flag_above_bounds` also checks numeric flag values against the operation's bound: the property's `maximum`, else the "1 to N" its description states (040 input schemas carry no `maximum`). `--per-page`/`--limit` and `--page` at most 100, `--days` at most 90.
+
+Further test-only checks (no rule id, they read the real files):
+
+- `test_input_values_match_the_schema`: every `--flag=value` on a `wp clicktrail` line and every `` `name: value` `` code span is a value the input schema accepts (an enum member, a whole number, `true`/`false`); placeholders such as `<YYYY-MM-DD>` are skipped.
+- `test_cited_fields_and_codes_exist`: every `` `data.<path>` `` a skill cites exists in an operation's `output_schema`, and every finding or warning code it keys on (`` `prefix.name` ``) is a string literal somewhere under `includes/`. A renamed code or field fails like a renamed operation.
+- `test_canonical_masters_carry_the_required_content`: the four master blocks name what spec US3 and US4 require (basis values, the four error codes, the untrusted fields of SEC-006, the hard rules of SEC-005 and SEC-007 to SEC-009).
+- `test_requirements_output_and_skill_specific_conditions`: Requirements (FR-008), Output (FR-013) and each skill's own stop conditions and limits from plan.md (FR-012).
+- `test_skills_archive_script`: runs `node tools/release/make-skills-zip.js` (and `zip`) on a temporary copy and checks the archive name, its exact entries and the refusals (FR-027). The suite therefore needs `node` and `zip` on `PATH`, as the release cut does.
 
 ## Writing skills without false positives
 

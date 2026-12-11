@@ -100,6 +100,7 @@ final class Agent_Skills_Checker {
 		'forbidden.sql',
 		'forbidden.option',
 		'forbidden.file_edit',
+		'forbidden.http',
 		'cli.foreign_command',
 		'packaging.distignore',
 		'packaging.make_zip_ps1',
@@ -155,14 +156,24 @@ final class Agent_Skills_Checker {
 
 	/**
 	 * Forbidden patterns per rule. Patterns marked `wp` are case-sensitive and are also matched
-	 * against the normalised WP-CLI line; the others are case-insensitive and read the raw text.
+	 * against the normalised WP-CLI line; the others read the raw text and are case-insensitive
+	 * unless they carry no `i` modifier (lower-case command names, so that prose such as "WP-CLI
+	 * commands" or "MySQL 8" does not match).
 	 *
 	 * @var array<string, array{wp: string[], text: string[]}>
 	 */
 	private const FORBIDDEN = array(
 		'forbidden.php_exec'  => array(
 			'wp'   => array( '/\bwp\s+(?:eval|eval-file|shell)\b/' ),
-			'text' => array( '/\beval\s*\(/i', '/<\?php/i' ),
+			'text' => array(
+				'/\beval\s*\(/i',
+				'/<\?php/i',
+				// The PHP binary with an option (`php -r`, `php -a`) or a script or archive argument
+				// (`php x.php`, `php wp-cli.phar eval …`).
+				'/\bphp[ \t]+(?:-|\S*\.(?:php|phar)\b)/i',
+				// WP-CLI under another binary name, which the `wp` line rules would not read.
+				'/\bwp-cli(?:\.phar)?[ \t]+\S/',
+			),
 		),
 		'forbidden.sql'       => array(
 			'wp'   => array( '/\bwp\s+db\b/' ),
@@ -174,6 +185,8 @@ final class Agent_Skills_Checker {
 				'/\bdelete\s+from\b/i',
 				'/\b(?:drop|alter)\s+table\b/i',
 				'/\btruncate\s+(?:table\s+)?\S/i',
+				// A database client on the command line.
+				'/\b(?:mysql|mariadb|mysqldump)(?:[ \t]+-|[ \t]*<)/',
 			),
 		),
 		'forbidden.option'    => array(
@@ -193,6 +206,14 @@ final class Agent_Skills_Checker {
 				'/wp-content\//i',
 				'/\bsed\s+-i\b/i',
 				'/\badd_(?:filter|action)\s*\(/i',
+			),
+		),
+		// SEC-009: no HTTP request to the site or to a third party.
+		'forbidden.http'      => array(
+			'wp'   => array(),
+			'text' => array(
+				'/\b(?:curl|wget)[ \t]+\S/',
+				'/\bInvoke-(?:WebRequest|RestMethod)\b/i',
 			),
 		),
 	);
@@ -592,7 +613,9 @@ final class Agent_Skills_Checker {
 		$lines = explode( "\n", $text );
 		$skip  = false;
 		foreach ( $lines as $i => $line ) {
-			if ( '<!-- clicktrail:rejects -->' === trim( $line ) ) {
+			// Only a section that is closed further down is exempt: without the closing marker the
+			// exemption would run to the end of the file.
+			if ( '<!-- clicktrail:rejects -->' === trim( $line ) && in_array( '<!-- /clicktrail:rejects -->', array_map( 'trim', array_slice( $lines, $i + 1 ) ), true ) ) {
 				$skip = true;
 			}
 			if ( $skip ) {
