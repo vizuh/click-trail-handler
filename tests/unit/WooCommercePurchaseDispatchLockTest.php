@@ -210,6 +210,12 @@ namespace {
 	 * the instance back, mirroring how two requests each hydrate their own
 	 * order object from storage. Only the order object API is exposed: posts
 	 * storage and HPOS look identical to the integration.
+	 *
+	 * `$GLOBALS['clicktrail_test_woo_request_cache'][ $id ]`, when a test sets it,
+	 * is the order meta this request already read. WooCommerce keeps that copy
+	 * for the request (the HPOS order cache, or the order meta cache on posts
+	 * storage), so a second `wc_get_order()` returns it, not a marker another
+	 * request saved since. Only `read_meta_data( true )` reads storage again.
 	 */
 	final class ClickTrail_Test_Order {
 		/**
@@ -227,13 +233,32 @@ namespace {
 		private array $meta;
 
 		/**
-		 * Hydrate from the shared database.
+		 * Hydrate from this request's cache when a test set one, else from the shared database.
 		 *
 		 * @param int $id Order ID.
 		 */
 		public function __construct( int $id ) {
 			$this->id   = $id;
-			$this->meta = $GLOBALS['clicktrail_test_woo_db'][ $id ];
+			$this->meta = $GLOBALS['clicktrail_test_woo_request_cache'][ $id ] ?? $GLOBALS['clicktrail_test_woo_db'][ $id ];
+		}
+
+		/**
+		 * Mirror `WC_Data::read_meta_data()`: a forced read goes to storage and refreshes the request cache.
+		 *
+		 * @param bool $force_read Whether to skip this request's cache.
+		 * @return void
+		 */
+		public function read_meta_data( $force_read = false ): void {
+			$cached = isset( $GLOBALS['clicktrail_test_woo_request_cache'][ $this->id ] );
+			if ( $cached && ! $force_read ) {
+				$this->meta = $GLOBALS['clicktrail_test_woo_request_cache'][ $this->id ];
+				return;
+			}
+
+			$this->meta = $GLOBALS['clicktrail_test_woo_db'][ $this->id ] ?? array();
+			if ( $cached ) {
+				$GLOBALS['clicktrail_test_woo_request_cache'][ $this->id ] = $this->meta;
+			}
 		}
 
 		public function get_id() {
@@ -369,6 +394,7 @@ namespace {
 				$GLOBALS['clicktrail_test_post_meta_calls'],
 				$GLOBALS['clicktrail_test_woo_saves'],
 				$GLOBALS['clicktrail_test_woo_db'],
+				$GLOBALS['clicktrail_test_woo_request_cache'],
 				$GLOBALS['clicktrail_test_woo_created'],
 				$GLOBALS['clicktrail_test_woo_paid'],
 				$GLOBALS['clicktrail_test_woo_status'],
@@ -670,6 +696,53 @@ namespace {
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
 			$this->assertSame( 'yes', self::marker() );
 			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'], 'The lock is released on the early return.' );
+		}
+
+		/**
+		 * This request read the order, then another request saved the purchase marker.
+		 *
+		 * @param string              $marker Marker the other request saved.
+		 * @param array<string,mixed> $both   Meta in storage and in this request's copy alike.
+		 */
+		private static function given_a_request_copy_older_than_the_marker( string $marker, array $both = array() ): void {
+			$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]            = array_merge( $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ], $both );
+			$GLOBALS['clicktrail_test_woo_request_cache'][ self::ORDER_ID ] = $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ];
+			$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::PURCHASE_MARKER_META_KEY ] = $marker;
+		}
+
+		public function test_legacy_reload_after_the_claim_reads_the_marker_from_storage(): void {
+			self::given_a_request_copy_older_than_the_marker( 'yes' );
+
+			$output = $this->thank_you_load();
+
+			$this->assertSame( 0, self::purchase_pushes( $output ), 'No second dataLayer purchase.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', self::marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'], 'The lock is released on the early return.' );
+		}
+
+		public function test_paid_mode_thank_you_reload_after_the_claim_reads_the_marker_from_storage(): void {
+			self::paid_mode();
+			self::given_a_request_copy_older_than_the_marker( 'yes' );
+
+			$output = $this->thank_you_load();
+
+			$this->assertSame( 0, self::purchase_pushes( $output ), 'No second dataLayer purchase.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', self::marker() );
+		}
+
+		public function test_paid_status_hook_reload_after_the_claim_reads_the_marker_from_storage(): void {
+			self::paid_mode();
+			// The `order_paid` milestone is already counted, so nothing saves this request's older copy back first
+			// (the double's `save()` writes its whole snapshot; WooCommerce writes changed meta only).
+			self::given_a_request_copy_older_than_the_marker( 'server', array( WooCommerce::MILESTONE_META_PREFIX . 'order_paid' => '2026-10-31 00:00:00' ) );
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+
+			$this->assertSame( array(), self::dispatched_names(), 'No second server purchase.' );
+			$this->assertSame( 'server', self::marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
 		}
 
 		public function test_lock_held_by_another_request_skips_dispatch_without_marking(): void {

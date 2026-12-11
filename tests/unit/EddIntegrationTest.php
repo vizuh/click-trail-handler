@@ -525,6 +525,50 @@ namespace {
 			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'], 'The lock is released on the early return.' );
 		}
 
+		/**
+		 * This request read the order meta, then another request saved the purchase marker.
+		 *
+		 * @param string $marker Marker the other request saved.
+		 */
+		private function given_a_request_copy_older_than_the_marker( string $marker ): void {
+			$GLOBALS['clicktrail_test_cache']['edd_order_meta'][ self::ORDER_ID ] = $this->meta();
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::SENT_META_KEY ] = $marker;
+		}
+
+		public function test_receipt_reads_the_marker_from_storage_after_the_claim(): void {
+			$this->given_a_request_copy_older_than_the_marker( 'yes' );
+
+			$output = $this->receipt();
+
+			$this->assertSame( 0, self::purchase_pushes( $output ), 'No second dataLayer purchase.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', $this->marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'], 'The lock is released on the early return.' );
+		}
+
+		public function test_paid_mode_receipt_reads_the_marker_from_storage_after_the_claim(): void {
+			self::paid_mode();
+			$this->given_a_request_copy_older_than_the_marker( 'yes' );
+
+			$output = $this->receipt();
+
+			$this->assertSame( 0, self::purchase_pushes( $output ), 'No second dataLayer purchase.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		public function test_status_hook_reads_the_marker_from_storage_after_the_claim(): void {
+			self::paid_mode();
+			self::stored_order();
+			$this->given_a_request_copy_older_than_the_marker( 'server' );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server purchase.' );
+			$this->assertSame( 'server', $this->marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
+		}
+
 		public function test_lock_held_by_another_request_skips_without_marking(): void {
 			$rival = 'other-request|' . time();
 			$GLOBALS['clicktrail_test_options'][ self::LOCK_KEY ] = $rival;

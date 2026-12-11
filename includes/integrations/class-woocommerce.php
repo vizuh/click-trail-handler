@@ -495,15 +495,23 @@ class WooCommerce {
 	}
 
 	/**
-	 * Load the order again so a marker written by another request since this one hydrated it is seen.
+	 * Load the order again and read its meta from the data store, so a marker another request saved since
+	 * this one first read the order is seen.
+	 *
+	 * `wc_get_order()` alone can return what this request read first: with HPOS it answers from the request's
+	 * order cache, and on posts storage the new order reads its meta through the request's meta cache.
+	 * `read_meta_data( true )` skips that cache. WooCommerce's opt-in HPOS datastore caching
+	 * (`woocommerce_hpos_datastore_caching_enabled`) can still answer the read from its own cache.
 	 *
 	 * @param \WC_Order $order Order instance.
 	 * @return \WC_Order
 	 */
 	private function reload_order( $order ) {
 		$fresh = wc_get_order( (int) $order->get_id() );
+		$fresh = $fresh ? $fresh : $order;
+		$fresh->read_meta_data( true );
 
-		return $fresh ? $fresh : $order;
+		return $fresh;
 	}
 
 	/**

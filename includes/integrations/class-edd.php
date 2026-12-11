@@ -171,7 +171,7 @@ class Edd {
 
 		// The marker is a read-then-write: two concurrent receipt loads both pass it.
 		// Claim the order atomically before building or emitting anything.
-		$lock = Claim_Lock::acquire( self::PURCHASE_LOCK_PREFIX . $order_id, self::PURCHASE_LOCK_TTL );
+		$lock = $this->claim_purchase( $order_id );
 		if ( '' === $lock ) {
 			return;
 		}
@@ -235,7 +235,7 @@ class Edd {
 			return;
 		}
 
-		$lock = Claim_Lock::acquire( self::PURCHASE_LOCK_PREFIX . $order_id, self::PURCHASE_LOCK_TTL );
+		$lock = $this->claim_purchase( $order_id );
 		if ( '' === $lock ) {
 			return;
 		}
@@ -293,7 +293,7 @@ class Edd {
 			return;
 		}
 
-		$lock = Claim_Lock::acquire( self::PURCHASE_LOCK_PREFIX . $order_id, self::PURCHASE_LOCK_TTL );
+		$lock = $this->claim_purchase( $order_id );
 		if ( '' === $lock ) {
 			// The receipt (or a concurrent transition) holds the claim and dispatches.
 			return;
@@ -498,6 +498,25 @@ class Edd {
 		$created = '' === trim( $date_created ) ? false : strtotime( $date_created . ' UTC' );
 
 		return false !== $created && $created >= time() - ( Edd_Order_Privacy::retention_days() * DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Claim the order's purchase and, once claimed, drop this request's cached order meta.
+	 *
+	 * The marker checks after the claim must see a marker another request saved since this one first read
+	 * the order. `edd_get_order_meta()` reads through `get_metadata()`, which answers from the order's
+	 * `edd_order_meta` object-cache entry once this request has read any of its meta.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return string Lock token, or '' when another request holds the claim.
+	 */
+	private function claim_purchase( int $order_id ): string {
+		$lock = Claim_Lock::acquire( self::PURCHASE_LOCK_PREFIX . $order_id, self::PURCHASE_LOCK_TTL );
+		if ( '' !== $lock ) {
+			wp_cache_delete( $order_id, 'edd_order_meta' );
+		}
+
+		return $lock;
 	}
 
 	/**
