@@ -151,10 +151,13 @@ class Dispatcher {
 	/**
 	 * Dispatch event through adapter.
 	 *
-	 * @param Event $event Event.
+	 * @param Event  $event       Event.
+	 * @param string $intake      Route that received the event, recorded on the touch row
+	 *                            (`server` for events ClickTrail's own hooks built).
+	 * @param string $integration Integration key when the caller knows it.
 	 * @return Adapter_Result
 	 */
-	public static function dispatch( Event $event ) {
+	public static function dispatch( Event $event, string $intake = 'server', string $integration = '' ) {
 		// Structured touch-events write: fires for every event source (browser,
 		// WooCommerce, forms, webhooks, lifecycle) regardless of whether
 		// server-side delivery is configured -- most free users never
@@ -164,7 +167,9 @@ class Dispatcher {
 		\CLICUTCL\Database\Touch_Events_Store::record(
 			$event->to_array(),
 			self::consent_allows( $event ),
-			function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1
+			function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 1,
+			$intake,
+			$integration
 		);
 
 		if ( ! self::is_enabled() ) {
@@ -347,10 +352,14 @@ class Dispatcher {
 	/**
 	 * Dispatch canonical event v2 payload through the existing adapter pipeline.
 	 *
-	 * @param array $event_v2 Canonical event v2 payload.
+	 * @param array  $event_v2    Canonical event v2 payload.
+	 * @param string $intake      Route that received it: `browser`, `webhook` or `lifecycle`.
+	 *                            Unknown callers default to `unknown`, which the Conversions
+	 *                            screen does not list.
+	 * @param string $integration Integration key (e.g. the webhook provider).
 	 * @return Adapter_Result
 	 */
-	public static function dispatch_from_v2( array $event_v2 ) {
+	public static function dispatch_from_v2( array $event_v2, string $intake = 'unknown', string $integration = '' ) {
 		$event_name = isset( $event_v2['event_name'] ) ? sanitize_key( (string) $event_v2['event_name'] ) : '';
 		$event_id   = isset( $event_v2['event_id'] ) ? sanitize_text_field( (string) $event_v2['event_id'] ) : '';
 		if ( ! $event_name || ! $event_id ) {
@@ -389,7 +398,7 @@ class Dispatcher {
 		}
 
 		$event = new Event( $legacy );
-		return self::dispatch( $event );
+		return self::dispatch( $event, $intake, $integration );
 	}
 
 	/**

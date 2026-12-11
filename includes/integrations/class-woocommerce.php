@@ -975,6 +975,7 @@ class WooCommerce {
 		}
 
 		return array(
+			'platform'            => 'woocommerce',
 			'customer_id'         => $customer_id,
 			'customer_created_at' => sanitize_text_field( (string) $customer_created_at ),
 			'order_created_at'    => sanitize_text_field( (string) $created_at ),
