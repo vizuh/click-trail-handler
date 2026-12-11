@@ -129,6 +129,12 @@ if ( class_exists( 'CLICUTCL\\Core\\Storage\\Option_Cache' ) ) {
 	CLICUTCL\Core\Storage\Option_Cache::register_hooks();
 }
 
+// Agent and CLI surfaces (spec 040). Registered at plugin load, not in Core::run() (init priority 20),
+// because the Abilities API init hooks may fire before that. No surface ships yet, so this is a no-op.
+if ( class_exists( 'CLICUTCL\\Services\\Surfaces' ) ) {
+	CLICUTCL\Services\Surfaces::boot();
+}
+
 // Include Core Class.
 require_once CLICUTCL_DIR . 'includes/class-clicutcl-core.php';
 // require_once CLICUTCL_DIR . 'includes/clicutcl-attribution-functions.php'; // Moved to CLICUTCL\Utils\Attribution.
