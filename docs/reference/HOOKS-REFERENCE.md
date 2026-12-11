@@ -935,3 +935,12 @@ removes it.
 
 `clicutcl_dispatch_in_environment` applies equally to initial and queued sends:
 local/development environments block delivery unless explicitly overridden.
+
+## WordPress core hooks ClickTrail attaches to
+
+Core hooks, not ClickTrail hooks: listed so the places where plugin state leaves ClickTrail's own screens are on record. ClickTrail adds no filter or action of its own for them.
+
+### Site Health
+
+- `site_status_tests` (filter, priority 10) → `SiteHealth::add_tests`: adds the ClickTrail direct tests. Five of them render the read-only services of `CLICUTCL\Services` (`clicutcl_capture_evidence`, `clicutcl_form_mapping`, `clicutcl_integration_evidence`, `clicutcl_consent_verification`, `clicutcl_delivery_backlog`); `clicutcl_form_mapping` sets `skip_cron`. See `docs/guides/OPERATIONS-RUNBOOK.md`, "Site Health tests".
+- `debug_information` (filter, priority 10) → `SiteHealth::add_debug_information`: adds the `clicktrail` section to Tools > Site Health > Info for a caller that passes `Services\Access` (`manage_options`, or the WP-CLI runtime) and returns `$info` unchanged otherwise (also when it is not an array). At most 30 fields; the endpoint host and the last delivery error are marked `private`, so "Copy site info to clipboard" leaves them out.

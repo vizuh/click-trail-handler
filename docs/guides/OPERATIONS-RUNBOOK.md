@@ -77,6 +77,44 @@ Settings also exposes:
 - read-only setup checklist
 - sGTM preview checks and destination template hints in the Events tab
 
+### Site Health tests
+
+Tools > Site Health lists every ClickTrail test with a "ClickTrail" badge. Five older tests (caching, FlyingPress, admin heartbeat, attribution cookie, conversion semantics) returned no `test` key before this release, so WordPress counted them in the weekly check behind the dashboard "Site Health Status" widget but did not list them; they are now listed.
+
+Five tests render the read-only services (`docs/reference/APPLICATION-SERVICES.md`) and read nothing else. Each description ends with one of two sentences:
+
+- "Seen on this site.": the statement rests on something ClickTrail stored here (a conversion, an order count, a queue row).
+- "Based on settings and installed plugins; not yet seen on this site.": the statement rests on settings and detected plugins only. An active form plugin with capture switched on is not proof that a submission was captured.
+
+| Test | Reads | Status | Next step |
+|---|---|---|---|
+| `clicutcl_capture_evidence` | tracking health | `good` when a stored conversion carries campaign data (a source with a medium or campaign) or a recent WooCommerce order carries a first-touch source or click ID; `good` with "No conversions recorded yet" on a site without conversions; `recommended` when conversion storage is not ready, or when conversions are stored and none carries campaign data | Submit a test conversion from a tagged URL and open ClickTrail > Conversions |
+| `clicutcl_form_mapping` | form inspection | `recommended` when a supported builder has ClickTrail capture off or a form has no `ct_*` field; `good` for partly connected forms, connected forms or no supported builder | Connect the fields in Settings > Forms > Form field setup or in Diagnostics |
+| `clicutcl_integration_evidence` | integrations | `recommended` when an integration is detected with capture off; `good` with "detected, not runtime-tested" when it is on but no conversion from it is stored | Submit a test conversion and check ClickTrail > Conversions |
+| `clicutcl_consent_verification` | consent check | `recommended` when the consent source does not match the detected consent plugin, or a consent plugin is active with Consent Mode off; otherwise `good`, with "needs verification" while Consent Mode is on | Verify in a browser with consent denied and granted |
+| `clicutcl_delivery_backlog` | delivery health | `good` while server-side delivery is off; `recommended` when the queue table is not ready, deliveries are due past the retry interval, the endpoint is empty, no scheduler runs the queue, or rows failed after all retries | Check WP-Cron and the queue in Diagnostics |
+
+- "No conversions recorded yet" is `good` on purpose: a fresh install or a quiet site has nothing to fix. The test turns `recommended` only when a conversion is stored and none carries campaign data. This state needs `data.conversions_seen` in the tracking-health envelope; until the service reports it, a site with storage ready and no attributed conversion shows "No stored conversion carries campaign data yet" (`recommended`), whether or not any conversion exists.
+- Capture evidence cannot tell a click ID from UTM parameters: no separate click-ID signal is stored with conversions, so "campaign data" means a source with a medium or campaign. The WooCommerce order count combines first-touch source and click ID. A click-ID-specific check needs a stored signal of its own.
+- The admin heartbeat and attribution cookie tests are informational and `good` in every state. The weekly cron check never carries a cookie, an administrator rarely arrives from a tagged link, and the heartbeat only records that a ClickTrail admin screen was opened, so a `recommended` there could not be cleared. Capture evidence and order coverage are the signals for missing attribution.
+- Counts: the Status tab gains the five tests; the weekly check gains four of them (`clicutcl_form_mapping` sets `skip_cron` because it reads every form of each builder). The cookie and heartbeat tests no longer count as recommended.
+- The caching test reads the same detection as the conflict scan, so it now also names NitroPack, SiteGround Optimizer and W3 Total Cache. Without the compatibility service it reads `Setup_Detector::detect_caching()` directly.
+- A test whose service fails shows "ClickTrail check could not run" (`recommended`) and no error text; the other tests still run.
+
+Checked with PHPUnit and seeded service results only (`tests/unit/SiteHealthServiceTestsTest.php`); not run on a live site.
+
+### Site Health > Info
+
+Tools > Site Health > Info has a "ClickTrail" section for administrators (`manage_options`); other users and requests do not get it. It is built from the status, compatibility and delivery-health services, at most 30 fields:
+
+- version, database schema (`6 (expected 6)`), table readiness, feature flags that are on, client-side fallback, Consent Mode, cross-domain links, WhatsApp attribution, GTM mode, surfaces that failed to register (count)
+- Abilities API, caching and optimization plugins, FlyingPress, call tracking, WooCommerce (with HPOS state), Action Scheduler, persistent object cache
+- server-side delivery on/off, adapter, endpoint host (private), queue counts, oldest due delivery (seconds), scheduler, last error code and time, last error message (private)
+
+The two private fields are shown on the screen but left out of "Copy site info to clipboard". The section holds no credential or credential length, no URL path or query string, no visitor, session, event, order or user identifier, no IP address, e-mail address or phone number, no form title and no stored source, medium, campaign or landing path. The copied report uses a locale-independent form of each value (`true`, `false`, numbers, keys), so it reads the same on a translated site.
+
+Checked with PHPUnit, seeded results and the marker site of the services tests (`tests/unit/SiteHealthDebugInformationTest.php`); not run on a live site.
+
 ## Queue Behavior
 
 Queue class:

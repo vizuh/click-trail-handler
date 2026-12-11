@@ -206,14 +206,14 @@ Description, fixed sentence: "Campaign data means a source with a medium or camp
 
 ### Test: `clicutcl_form_mapping` (Form_Inspection_Service)
 
-Reads `data.total_forms` (int), `data.builders[]` (`label` string, `capture_enabled` bool, `forms[].state` string), `truncated` (bool). Considered codes: `forms.standard_fields_missing` (medium), `forms.capture_disabled` (medium), `forms.standard_fields_partial` (low), `forms.more_findings` (info).
+Reads `data.total_forms` (int), `data.builders[]` (`label` string, `capture_enabled` bool, `forms[].state` string), `truncated` (bool). Considered codes: `forms.no_attribution_fields` (medium), `integrations.detected_capture_off` (medium), `forms.attribution_fields_partial` (low), `forms.more_findings` (info).
 
 | State (first match) | Status | Label |
 |---|---|---|
 | no builder in `data.builders` | good | No supported form builder is active |
-| `forms.capture_disabled` present | recommended | A form builder is active with ClickTrail capture off |
-| `forms.standard_fields_missing` present | recommended | Some forms have no attribution fields |
-| `forms.standard_fields_partial` present | good | Some forms have only part of the attribution fields |
+| `integrations.detected_capture_off` present | recommended | A form builder is active with ClickTrail capture off |
+| `forms.no_attribution_fields` present | recommended | Some forms have no attribution fields |
+| `forms.attribution_fields_partial` present | good | Some forms have only part of the attribution fields |
 | otherwise | good | Forms carry the attribution fields |
 
 Basis: always configuration (a field in a form definition is not a captured submission). Description: counts of forms by `state` (`connected`, `partial`, `none`) computed from `data.builders[].forms[]`, the count in `forms.more_findings.context.count` when present, and "Only the first forms were inspected." when `truncated`. No title, no form id.
@@ -247,12 +247,12 @@ Basis: always configuration. Description names mode, source and up to 5 CMP labe
 
 ### Test: `clicutcl_delivery_backlog` (Delivery_Health_Service)
 
-Reads `data.enabled` (bool), `data.queue.ready` (bool), `data.queue.pending`, `.failed`, `.due_now` (int), `data.queue.overdue_seconds` (?int), `data.queue.max_attempts_allowed` (int), `data.scheduler.cron_scheduled`, `.action_scheduler` (bool). Never reads `data.endpoint_host`, `data.adapter` or `data.last_error`. Considered codes: `delivery.queue_table_not_ready` (critical when enabled), `delivery.pending_past_retry_interval` (high), `delivery.endpoint_missing` (high), `delivery.failed_rows_present` (medium), `delivery.scheduler_missing` (medium).
+Reads `data.enabled` (bool), `data.queue.ready` (bool), `data.queue.pending`, `.failed`, `.due_now` (int), `data.queue.overdue_seconds` (?int), `data.queue.max_attempts_allowed` (int), `data.scheduler.cron_scheduled`, `.action_scheduler` (bool). Never reads `data.endpoint_host`, `data.adapter` or `data.last_error`. Considered codes: `storage.table_not_ready` with context `table: queue` (high when enabled, info otherwise, as built by 040), `delivery.pending_past_retry_interval` (high), `delivery.endpoint_missing` (high), `delivery.failed_rows_present` (medium), `delivery.scheduler_missing` (medium).
 
 | State (first match) | Status | Label | Basis |
 |---|---|---|---|
 | `enabled` false | good | Server-side delivery is off | configuration |
-| `delivery.queue_table_not_ready` | by rule | The delivery queue table is not ready | runtime |
+| `storage.table_not_ready` | by rule | The delivery queue table is not ready | runtime |
 | `delivery.pending_past_retry_interval` | recommended | Pending deliveries are past the retry interval | runtime |
 | `delivery.endpoint_missing` | recommended | Server-side delivery is on without an endpoint | configuration |
 | `delivery.scheduler_missing` | recommended | No scheduler is set to run the delivery queue | runtime |
