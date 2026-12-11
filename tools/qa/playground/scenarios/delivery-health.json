@@ -1,0 +1,136 @@
+{
+  "contract": 1,
+  "id": "delivery-health",
+  "operation": "get-delivery-health",
+  "cases": [
+    {
+      "id": "delivery-health.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/delivery-health.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "delivery.endpoint_missing",
+            "storage.table_not_ready"
+          ]
+        },
+        "data": [
+          {
+            "path": "enabled",
+            "equals": false
+          },
+          {
+            "path": "endpoint_host",
+            "equals": ""
+          },
+          {
+            "path": "queue.ready",
+            "equals": true
+          },
+          {
+            "path": "queue.pending",
+            "equals": 0
+          },
+          {
+            "path": "last_error",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "delivery-health.wp-latest.no-endpoint",
+      "blueprint": "wp-latest",
+      "fixture": "delivery-no-endpoint",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/delivery-health.v1",
+        "status": [
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "delivery.endpoint_missing"
+          ],
+          "absent": [
+            "storage.table_not_ready"
+          ],
+          "count": {
+            "delivery.endpoint_missing": 1
+          }
+        },
+        "data": [
+          {
+            "path": "enabled",
+            "equals": true
+          },
+          {
+            "path": "endpoint_host",
+            "equals": ""
+          },
+          {
+            "path": "queue.ready",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "delivery-health.wp-latest.marker-endpoint",
+      "blueprint": "wp-latest",
+      "fixture": "delivery-marker-endpoint",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/delivery-health.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "delivery.endpoint_missing",
+            "storage.table_not_ready"
+          ]
+        },
+        "data": [
+          {
+            "path": "enabled",
+            "equals": true
+          },
+          {
+            "path": "endpoint_host",
+            "equals": "capture.invalid"
+          },
+          {
+            "path": "adapter",
+            "equals": "generic"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-path",
+          "ct-lab-marker-secret"
+        ]
+      }
+    }
+  ]
+}

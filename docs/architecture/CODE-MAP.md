@@ -55,7 +55,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/admin/class-sitehealth.php`
 - `includes/admin/class-clicutcl-woocommerce-admin.php`
 - `includes/admin/traits/trait-admin-pages.php`
-- `includes/admin/traits/trait-admin-diagnostics-ajax.php`
+- `includes/admin/traits/trait-admin-diagnostics-ajax.php` (the Conflict Scan AJAX handler and HTML renderer; the scan itself delegates to `Services\Conflict_Scan`)
 
 ### API
 
@@ -83,6 +83,34 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/Intelligence/class-form-readiness-analyzer.php`: pure M5 form-presence comparator; contract-only, with no live form lookup or persistence
 - `includes/Intelligence/class-woo-readiness-analyzer.php`: pure M6-A Woo evidence classifier; 16 synthetic scenarios, no WordPress/Woo runtime dependency
 - `includes/Intelligence/class-order-attribution-coverage.php`: read-only WooCommerce order attribution counts for the last 7 and 30 days (`wc_get_orders` count queries on HPOS, a count-only `WP_Query` on legacy post storage, 5-minute transient); feeds the dashboard widget, Diagnostics and a Site Health test
+
+### Application services
+
+`includes/Services/` (namespace `CLICUTCL\Services`, spec 040): read-only building blocks for the agent and CLI surfaces. Nothing here is exposed to a visitor or registered as a hook.
+
+- `includes/Services/class-result.php`: `Result`, the envelope every service returns (`schema`, `generated_at`, `status`, `data`, `findings`, `evidence`, `warnings`, `truncated`)
+- `includes/Services/class-access.php`: `Access`, the permission gate (`manage_options`; the operator mode for WP-CLI without a user)
+- `includes/Services/class-redactor.php`: `Redactor`, bounding and redaction of error text, visitor text, hosts and keys
+- `includes/Services/class-conflict-scan.php`: `Conflict_Scan`, the Conflict Scan moved out of the diagnostics trait; `legacy_report()` feeds the Diagnostics screen (findings now carry a stable `code`), `build()` returns the envelope
+- `includes/Services/class-surfaces.php`: `Surfaces::boot()`, the seam `clicutcl.php` calls at load; it calls `register()` on the abilities registrar and the WP-CLI command class
+- `includes/Services/class-status-service.php`, `class-integrations-service.php`, `class-tracking-health-service.php`, `class-attribution-summary-service.php`, `class-conversions-service.php`, `class-delivery-health-service.php`, `class-form-inspection-service.php`, `class-consent-check-service.php`, `class-compatibility-service.php`: the nine read-only services; each has `build( $input, $now )`, `input_schema()` and `output_schema()` and reuses `Conversions_Query`, `Setup_Detector`, `Form_Field_Connector`, `Order_Attribution_Coverage` and `Queue` without new SQL
+- `includes/Services/class-doctor-service.php`: `Doctor_Service`, seven sections merged into one envelope (findings carry `source`)
+- `includes/Services/class-operations.php`: `Operations`, the catalog (`all`, `get`, `reserved`, `export`) and `run()`, the single place that checks access, validates and clamps input and calls a service
+- `includes/Services/class-core-operations.php`: `Core_Operations`, the ten core operation definitions (id, ability name, CLI path, schemas)
+- `includes/Services/class-repair-operations.php`: `Repair_Operations`, the provider that supplies `plan-repair` (spec 044)
+- `includes/Services/class-repair-planner.php`: `Repair_Planner`, builds repair proposals with a before/after diff; writes nothing ([REPAIR-PLANS.md](../reference/REPAIR-PLANS.md))
+- `docs/reference/agent-operations/core.json`, `repair.json`: the exported catalogs; contract in [APPLICATION-SERVICES.md](../reference/APPLICATION-SERVICES.md)
+
+`includes/Abilities/class-registrar.php` (spec 041): `Registrar`, registers the `clicktrail` category and one ability per catalog operation with the WordPress Abilities API (6.9+), only when `feature_flags.abilities_enabled` is on ([ABILITIES.md](../reference/ABILITIES.md)).
+
+`includes/CLI/class-commands.php` (spec 042): `Commands`, the `wp clicktrail` commands, one per catalog operation, with JSON output and exit codes 0 / 1 / 2 ([WP-CLI.md](../reference/WP-CLI.md)).
+
+`includes/tracking/class-interaction-classifier.php` (spec 045): classifies the interaction type and conversion origin stored with each conversion.
+
+Outside the plugin zip (excluded by `.distignore`):
+
+- `skills/`: the `clicktrail-*` agent skills and their README ([AGENT-SKILLS.md](../reference/AGENT-SKILLS.md))
+- `tools/qa/playground/`: the WordPress Playground compatibility lab ([COMPATIBILITY-LAB.md](../reference/COMPATIBILITY-LAB.md))
 
 ### Server-side delivery
 

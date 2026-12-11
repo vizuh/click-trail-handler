@@ -98,7 +98,7 @@ Marcadores de mídia paga também são capturados como campos do toque, mas nunc
 - **Campos extras capturados**: `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbc`, `fbp`, `_ttp`, `li_gc`, `ga_client_id`, `ga_session_id`
 - **Cache e minificação**: as quatro tags de script do ClickTrail (`clicutcl-consent-bridge-js`, `clicutcl-attribution-js`, `clicutcl-consent-js`, `clicutcl-events-js`) têm `nowprocket data-no-optimize="1" data-no-defer="1" data-noptimize="1" data-cfasync="false"`, e os scripts entram nos filtros de exclusão de WP Rocket, LiteSpeed Cache, Autoptimize, Perfmatters, SiteGround Speed Optimizer e da minificação do FlyingPress; o NitroPack recebe `data-nitropack-exclude="true"` quando ativo. O FlyingPress não documenta filtro de delay nem de defer: adicione `clicutcl` e `clicktrail-consent-mode` às exclusões de Delay JavaScript dele (o Site Health avisa quando o FlyingPress está ativo). Sem essas exclusões, um recurso de Delay JavaScript só roda os scripts na primeira interação, tarde demais para registrar a visita de entrada. Para conferir: veja o código-fonte da página, confirme os atributos em cada tag `clicutcl-*.js` e confirme que `window.ClickTrail` existe antes de enviar um formulário. Testado com testes unitários, ainda não com os plugins de otimização instalados. Todos os nomes de filtro estão na [referência de integrações](docs/reference/INTEGRATIONS.md).
 
-A versão mais recente é a 1.15.0, no GitHub e no WordPress.org. A `main` está na 1.16.0, ainda não lançada, mais o que está em Unreleased no [changelog](changelog.txt), incluindo a tela Conversions.
+A versão atual é a 2.0.0, no GitHub e no WordPress.org. O histórico está no [changelog](changelog.txt).
 
 ## Instalação
 
@@ -156,11 +156,28 @@ Cada plugin de formulário marca um campo do ClickTrail de um jeito. Use qualque
 | SureForms | Campo de texto com o rótulo `ct_<chave>`, oculto por CSS (o campo Hidden é só do Pro). |
 | Ninja Forms | Nada a fazer; a atribuição fica guardada junto com o envio. |
 
+O cartão Automação e acesso de agentes também fica na aba `Delivery` (Entrega). Ele é independente do envio server-side: ligar ou desligar o acesso remoto somente leitura não envia dados a nenhum collector, e o WP-CLI não precisa de configuração.
+
 ## Tutoriais
 
 - [Atribuição em formulários](docs/tutorials/01-lead-form-attribution.md)
 - [Atribuição de pedidos WooCommerce](docs/tutorials/02-woocommerce-order-attribution.md)
 - [Consentimento e eventos no navegador](docs/tutorials/03-consent-and-events.md)
+
+## Acesso de agentes e automação
+
+A partir da 2.0.0, scripts e agentes podem ler o estado do ClickTrail por onze operações somente leitura (status, doctor, saúde do rastreamento e do envio, verificação de consentimento, integrações, inspeção de formulários, resumo de atribuição, lista de conversões, compatibilidade, plano de reparo). Todas exigem um administrador (`manage_options`), e nenhuma altera o site.
+
+- **WP-CLI**: comandos `wp clicktrail` com saída JSON (`--format=json`) e códigos de saída 0 / 1 / 2, por exemplo `wp clicktrail doctor --fail-on=attention`. Veja [docs/reference/WP-CLI.md](docs/reference/WP-CLI.md).
+- **Abilities API do WordPress (WordPress 6.9+)**: abilities somente leitura, registradas só depois que um administrador liga **ClickTrail > Configurações > Entrega > Automação e acesso de agentes** (em inglês, Automation & agent access). O acesso remoto vem desligado, também depois de uma atualização. No WordPress 6.5 a 6.8 o ClickTrail não adiciona nada para isso. Veja [docs/reference/ABILITIES.md](docs/reference/ABILITIES.md).
+- **Planos de reparo**: propostas com um diff antes/depois; nada é aplicado. Uma pessoa faz cada mudança, em geral nas telas de administração do ClickTrail; algumas propostas apontam para um construtor de formulários, outro plugin ou o código do site, e algumas indicam uma chave de opção que ainda não tem controle no admin.
+- **Site Health**: verificações adicionais do ClickTrail e uma seção ClickTrail em Ferramentas > Saúde do site > Informações.
+
+Os dados que um agente lê saem do site para o host do agente e para o provedor do modelo. A lista de conversões e o resumo de atribuição são dados próximos de dados pessoais. Essas superfícies foram testadas com dublês de teste (unit doubles); ainda não rodaram em um site real, e a exposição por adaptadores MCP ou `wp ability run` segue não testada. Detalhes (em inglês): [docs/guides/SECURITY-PRIVACY.md](docs/guides/SECURITY-PRIVACY.md#agent-and-automation-access).
+
+## Skills para agentes
+
+O ClickTrail tem skills para agentes: arquivos de instrucoes que dizem a um agente de IA como verificar um site com as operacoes somente leitura do ClickTrail (status, doctor, resumo de atribuicao e as demais) via WP-CLI ou a Abilities API do WordPress. Eles nao contem codigo, mandam o agente usar apenas operacoes somente leitura e nao alteram o site; qualquer mudanca fica com uma pessoa. Eles nao fazem parte do zip do plugin. Leia [skills/README.md](skills/README.md) no repositorio ou baixe `clicktrail-skills-<versao>.zip` na [pagina de releases do GitHub](https://github.com/vizuh/click-trail-handler/releases) (a partir da 2.0.0).
 
 ## Documentação do repositório
 

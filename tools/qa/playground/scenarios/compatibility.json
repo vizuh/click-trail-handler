@@ -1,0 +1,152 @@
+{
+  "contract": 1,
+  "id": "compatibility",
+  "operation": "get-compatibility",
+  "cases": [
+    {
+      "id": "compatibility.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/compatibility.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "compat.abilities_api_unavailable"
+          ],
+          "absent": [
+            "compat.caching_detected"
+          ]
+        },
+        "data": [
+          {
+            "path": "abilities_api.available",
+            "equals": false
+          },
+          {
+            "path": "wordpress.minimum",
+            "equals": "6.5"
+          },
+          {
+            "path": "php.minimum",
+            "equals": "8.1"
+          },
+          {
+            "path": "wp_cli.runtime",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "compatibility.wp-latest.empty",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/compatibility.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "compat.abilities_api_unavailable",
+            "compat.caching_detected"
+          ]
+        },
+        "data": [
+          {
+            "path": "abilities_api.available",
+            "equals": true
+          },
+          {
+            "path": "caching",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "compatibility.optimizer.empty",
+      "blueprint": "optimizer",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/compatibility.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "compat.caching_detected"
+          ],
+          "absent": []
+        },
+        "evidence": {
+          "include": [
+            "inference"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "caching",
+            "type": "array"
+          },
+          {
+            "path": "caching.0",
+            "equals": "Autoptimize"
+          }
+        ]
+      }
+    },
+    {
+      "id": "compatibility.woocommerce.empty",
+      "blueprint": "woocommerce",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/compatibility.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "data": [
+          {
+            "path": "woocommerce.active",
+            "equals": true
+          },
+          {
+            "path": "woocommerce.hpos",
+            "type": "bool"
+          }
+        ]
+      }
+    }
+  ]
+}

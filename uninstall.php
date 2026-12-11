@@ -47,6 +47,13 @@ $clicutcl_uninstall_site = static function () use ( $clicutcl_preserve_data ) {
 	}
 
 	if ( $clicutcl_preserve_data ) {
+		// Kept data never brings remote abilities back on a later reinstall: turn the flag off, and
+		// write nothing when it is already off or absent.
+		$clicutcl_tracking = get_option( 'clicutcl_tracking_v2' );
+		if ( is_array( $clicutcl_tracking ) && isset( $clicutcl_tracking['feature_flags'] ) && is_array( $clicutcl_tracking['feature_flags'] ) && ! empty( $clicutcl_tracking['feature_flags']['abilities_enabled'] ) ) {
+			$clicutcl_tracking['feature_flags']['abilities_enabled'] = 0;
+			update_option( 'clicutcl_tracking_v2', $clicutcl_tracking );
+		}
 		return;
 	}
 

@@ -310,6 +310,20 @@ The active REST controller receives canonical events and then routes them into t
 4. v2 payload is translated into the existing delivery event shape
 5. dispatcher sends or queues the event
 
+## Core Abilities API routes (not ClickTrail routes)
+
+ClickTrail registers no REST route for its abilities. On WordPress 6.9 and later, with the feature flag `abilities_enabled` on (default off; spec 041), ClickTrail registers its read-only operations as `clicktrail/*` abilities and WordPress serves them under its own namespace `wp-abilities/v1` (namespace confirmed in `php-stubs/wordpress-stubs` 7.2.0; route patterns read from the WordPress 6.9 source, not run):
+
+- list and schema: readable by any logged-in user with `read`
+- run a read-only ability: `GET /wp-abilities/v1/abilities/{name}/run` with the input JSON in the `input` query parameter, so input values are part of the URL and reach access logs
+- authentication is core's (cookie plus nonce, or an Application Password); running needs `manage_options`, checked by the ability's permission callback and again inside ClickTrail
+- with the flag off, no `clicktrail/*` ability is registered, so these routes list none
+- the flag is set by an administrator in ClickTrail > Settings > Delivery > "Automation & agent access" (settings field `delivery.agents.abilities_enabled`, saved through `wp_ajax_clicutcl_save_admin_settings`); it is off by default and an uninstall that preserves data turns it off again
+
+Observed behaviour: none yet. `tools/qa/e2e/agent-surfaces.sh` (spec 048) records the list and run routes as administrator, subscriber and anonymous with the flag off and on; it has not been run, so the lines above are read from source and tested with unit doubles only.
+
+See [ABILITIES.md](ABILITIES.md) for the abilities, the permission rule and what enabling them exposes.
+
 ## Security Controls
 
 Relevant controls exposed by code:

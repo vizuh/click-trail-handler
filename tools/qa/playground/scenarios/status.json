@@ -1,0 +1,120 @@
+{
+  "contract": 1,
+  "id": "status",
+  "operation": "get-status",
+  "cases": [
+    {
+      "id": "status.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/status.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "storage.table_not_ready",
+            "storage.db_version_behind"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "configuration",
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "db.version",
+            "equals": 7
+          },
+          {
+            "path": "db.expected_version",
+            "equals": 7
+          },
+          {
+            "path": "db.tables.touch_events",
+            "equals": true
+          },
+          {
+            "path": "site.multisite",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "status.wp-latest.empty",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/status.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "storage.table_not_ready",
+            "storage.db_version_behind"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "configuration",
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "db.version",
+            "equals": 7
+          },
+          {
+            "path": "db.expected_version",
+            "equals": 7
+          },
+          {
+            "path": "db.tables.touch_events",
+            "equals": true
+          },
+          {
+            "path": "site.multisite",
+            "equals": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "status.wp-latest.anonymous",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "anonymous",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": "clicktrail_forbidden",
+        "must_not_contain": [
+          "clicktrail/status.v1"
+        ]
+      }
+    }
+  ]
+}

@@ -691,6 +691,8 @@ Purpose:
 - matching is a case-insensitive substring test against the current request's `User-Agent` header, never the order's
   stored checkout user agent; an empty or missing user agent is never treated as a bot
 - non-string and empty entries are dropped; a non-array return disables the gate
+- the filter does not affect the `interaction_type` stored on touch events; that uses the built-in list only
+  (`Bot_Request::matched_default_token()`, spec 045)
 
 Arguments:
 
@@ -935,3 +937,25 @@ removes it.
 
 `clicutcl_dispatch_in_environment` applies equally to initial and queued sends:
 local/development environments block delivery unless explicitly overridden.
+
+## WordPress core hooks ClickTrail attaches to
+
+Core hooks, not ClickTrail hooks: listed so the places where plugin state leaves ClickTrail's own screens are on record. ClickTrail adds no filter or action of its own for them.
+
+### Abilities API
+
+Core actions of the Abilities API (WordPress 6.9 and later, confirmed in `php-stubs/wordpress-stubs` 7.2.0 and the 6.9 source). `CLICUTCL\Abilities\Registrar::register()` attaches them at plugin load (through `Services\Surfaces::boot()`), only when both `wp_register_ability()` and `wp_register_ability_category()` exist:
+
+- `wp_abilities_api_categories_init` (action, priority 10) -> `Registrar::register_category`: registers category `clicktrail`
+- `wp_abilities_api_init` (action, priority 10) -> `Registrar::register_abilities`: registers one `clicktrail/*` ability per read-only catalog operation
+
+Both callbacks register nothing while the feature flag `abilities_enabled` is off (the default). ClickTrail adds no action or filter of its own for abilities. See [ABILITIES.md](ABILITIES.md).
+
+### WP-CLI
+
+- `init` (action) -> `CLICUTCL\CLI\Commands::add_commands` (priority 10), attached by `Commands::register()`; it adds the `wp clicktrail` commands with `WP_CLI::add_command()`. Attached at plugin load (through `Services\Surfaces::boot()`) only inside a WP-CLI process; outside WP-CLI nothing is attached. See [WP-CLI.md](WP-CLI.md).
+
+### Site Health
+
+- `site_status_tests` (filter, priority 10) → `SiteHealth::add_tests`: adds the ClickTrail direct tests. Five of them render the read-only services of `CLICUTCL\Services` (`clicutcl_capture_evidence`, `clicutcl_form_mapping`, `clicutcl_integration_evidence`, `clicutcl_consent_verification`, `clicutcl_delivery_backlog`); `clicutcl_form_mapping` and `clicutcl_integration_evidence` set `skip_cron`. See `docs/guides/OPERATIONS-RUNBOOK.md`, "Site Health tests".
+- `debug_information` (filter, priority 10) → `SiteHealth::add_debug_information`: adds the `clicktrail` section to Tools > Site Health > Info for a caller that passes `Services\Access` (`manage_options`, or the WP-CLI runtime) and returns `$info` unchanged otherwise (also when it is not an array). At most 30 fields; the endpoint host and the last delivery error are marked `private`, so "Copy site info to clipboard" leaves them out.

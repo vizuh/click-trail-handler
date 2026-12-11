@@ -134,3 +134,64 @@ HPOS and in posts storage (switching `woocommerce_custom_orders_table_enabled`),
 export, retention, erase, Diagnostics purge and uninstall purge against freshly seeded orders and records results, the
 database error and the widest JOIN of the ClickTrail meta query. `verify_woo_privacy.py` judges it (exit 1 on any FAIL).
 
+
+## Agent surfaces (spec 048 US2, US5)
+
+```sh
+tools/qa/e2e/agent-surfaces.sh [plugin-root]                                  # exit 1 on any mismatch
+CT_E2E_WP_IMAGE=docker.io/library/wordpress:<6.5-6.8 tag> tools/qa/e2e/agent-surfaces.sh   # pre-6.9 run
+```
+
+Starts the pod with `setup.sh` (`CT_E2E_WP_IMAGE` picks the web image; default unchanged), turns on the
+`_doing_it_wrong()` log of `mu/ct-e2e-doing-it-wrong.php`, records 120 fixture conversions with
+`agent-surfaces-seed.php` and creates the subscriber `ct-sub`. Then it runs every `wp clicktrail` command with
+`--format=json` (plus `doctor --fail-on=attention`, `conversions list --limit=5000`, `--limit=abc`, `status
+--user=ct-sub` and `wp help clicktrail`), capturing STDOUT, STDERR and the exit code of each separately, and
+runs `agent-surfaces-probe.php` with `wp eval-file` three times: abilities flag off, on, off again. The probe
+reports what WordPress registered (names, category, annotations, `show_in_rest`, `public`), the
+`check_permissions()` result with no user and as the subscriber, `execute()` as the administrator, the
+`per_page: 5000` call through `WP_Ability::execute()`, and the core list and run routes as administrator and
+subscriber via `rest_do_request()`. One `curl` asks the list route without a login. `wp help ability` is
+recorded (whether this WP-CLI has an `ability` command), never asserted.
+
+`verify_agent_surfaces.py` asserts (plan.md "Verifier assertions" 1 to 13): one JSON document per command with
+the snapshot schema; exit codes (doctor 2 only for `critical`, or with `--fail-on=attention` also for
+`attention`; the invalid and subscriber calls 1 with empty STDOUT); `status` reports the checkout's version;
+`--limit=5000` gives 100 rows and `input.clamped`; every snapshot CLI path ran; flag off: no `clicktrail/*`
+ability or category, none listed; flag on: exactly the snapshot ability names, read-only annotations,
+`show_in_rest` true, `public` false, each ability's envelope equal to its command's apart from `generated_at`,
+the ability clamp equal to the command clamp; no capability, no run; no `_doing_it_wrong()` line naming
+ClickTrail; no fixture secret in any output. Without the Abilities API (WordPress before 6.9) the ability
+checks are reported as absent and the probes must show nothing registered.
+
+Outputs in `$CT_E2E_OUT`: `<command>.out/.err/.exit`, `probe-flag-*.json`, `anon-list*.{code,body}`,
+`versions.json`, `plugins.json`, `doing-it-wrong.jsonl`, `wordpress.log`, `agent-surfaces-summary.json`. The
+harness installs no MCP adapter and never calls `wp ability run`. CI: job `agent-surfaces` of
+`e2e-attribution.yml`.
+
+## Upgrade from 1.x (spec 048 US7)
+
+```sh
+tools/qa/e2e/upgrade-from-1x.sh [plugin-root]                                  # baseline 1.15.0 from WordPress.org
+CT_E2E_UPGRADE_FROM=1.14.0 tools/qa/e2e/upgrade-from-1x.sh                    # another published baseline
+CT_E2E_UPGRADE_FROM=1.16.0 CT_E2E_UPGRADE_ZIP=/path/click-trail-handler-1.16.0.zip tools/qa/e2e/upgrade-from-1x.sh   # 1.16.0 was never published
+```
+
+Own pod, web container started without the checkout mounted. Installs the baseline with `wp plugin install
+click-trail-handler --version=<x>` (downloads the zip from WordPress.org inside the pod; falls back to
+`CT_E2E_UPGRADE_ZIP`, else exits 1), applies the fixture settings of `setup.sh`, runs the `run.py` journey (CF7
+submit with campaign `m1`), and snapshots every `clicutcl_*` option, the row count of every `clicutcl_` table
+and the touch-event ids with `upgrade-snapshot.php`. Then it restarts the web container on the same volumes
+with the checkout mounted over the installed plugin (a file swap; no activation step), loads one front-end
+page and the dashboard as the administrator before any `wp` command, snapshots again, runs the journey once
+more and requests the Conversions screen.
+
+`verify_upgrade.py` asserts: both page loads 200; `clicutcl_db_version` equals `Installer::DB_VERSION` of the
+checkout; no table lost rows, the touch-event count and ids are unchanged; with schema 7 the four new columns
+exist and every pre-upgrade row reads `unknown`; the second journey adds a row; the Conversions screen answers
+200 and lists the journey campaign (fails when the baseline wrote no touch-event row); no pre-existing option
+changed except the installer's version, readiness and marker options (differences printed by name and key
+path, never by value); the abilities flag is off; no PHP fatal, warning, notice or deprecation naming the
+plugin in the web-server log; no fixture secret outside the option snapshots. Outputs: `baseline.json`,
+`before/`, `after/`, `after2/` snapshots, `*.code`, `conversions.html`, `wordpress.log`,
+`upgrade-summary.json`. CI: job `upgrade-from-1x`.

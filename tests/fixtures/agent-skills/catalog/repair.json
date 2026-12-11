@@ -1,0 +1,20 @@
+{
+    "provider": "repair",
+    "contract": 1,
+    "capability": "manage_options",
+    "operations": [
+        {
+            "id": "plan-repair",
+            "ability": "clicktrail/plan-repair",
+            "cli": "repair plan",
+            "schema": "clicktrail/repair-plan.v1",
+            "readonly": true,
+            "capability": "manage_options",
+            "input_schema": { "type": "object", "properties": {}, "default": {} }
+        }
+    ],
+    "reserved": [
+        { "id": "run-test", "ability": "clicktrail/run-test", "cli": null, "status": "planned" },
+        { "id": "apply-repair", "ability": "clicktrail/apply-repair", "cli": null, "status": "planned" }
+    ]
+}

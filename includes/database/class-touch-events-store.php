@@ -11,6 +11,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/../tracking/class-interaction-classifier.php';
+
+use CLICUTCL\Tracking\Interaction_Classifier;
+
 /**
  * Writes one row per touch/conversion event to `{prefix}clicutcl_touch_events`.
  *
@@ -36,6 +40,14 @@ class Touch_Events_Store {
 	);
 
 	/**
+	 * Columns schema 6 added to the touch events table. A site still at
+	 * Installer::TOUCH_EVENTS_LEGACY_DB_VERSION (1.15.0, 1.16.0) has none of them.
+	 *
+	 * @var string[]
+	 */
+	public const SCHEMA_6_COLUMNS = array( 'intake', 'integration', 'landing_path' );
+
+	/**
 	 * Record a normalized Server_Side\Event payload, subject to consent.
 	 *
 	 * @param array  $event_data      Event::to_array() payload.
@@ -43,12 +55,26 @@ class Touch_Events_Store {
 	 * @param int    $blog_id         Current blog ID (1 on single-site).
 	 * @param string $intake          Route that received the event (see INTAKES).
 	 * @param string $integration     Integration key when the caller knows it (e.g. a webhook provider).
+	 * @param array  $signals         Server-side request facts for Interaction_Classifier (`listed_automation_ua`).
 	 * @return void
 	 */
-	public static function record( array $event_data, bool $consent_allowed, int $blog_id, string $intake = 'unknown', string $integration = '' ): void {
-		$row = self::build_row( $event_data, $consent_allowed, $blog_id, $intake, $integration );
+	public static function record( array $event_data, bool $consent_allowed, int $blog_id, string $intake = 'unknown', string $integration = '', array $signals = array() ): void {
+		$row = self::build_row( $event_data, $consent_allowed, $blog_id, $intake, $integration, $signals );
 		if ( null === $row ) {
 			return;
+		}
+
+		// The interaction / conversion-origin columns are optional (schema 7): until the installer
+		// has confirmed them, write the schema-6 columns only so no conversion goes unrecorded.
+		if ( ! Installer::touch_events_provenance_ready() ) {
+			$row = array_diff_key( $row, array_flip( Interaction_Classifier::COLUMNS ) );
+		}
+
+		// A site upgraded from 1.x stays at schema 5 until the upgrade runs in an admin, cron or
+		// WP-CLI request: write the columns its table has. Readers trust these intake-less rows
+		// only for the conversion names the browser route rejects, as for every pre-schema-6 row.
+		if ( (int) get_option( Installer::DB_VERSION_OPTION, 0 ) < Installer::TOUCH_EVENTS_MIN_DB_VERSION ) {
+			$row = array_diff_key( $row, array_flip( array_merge( self::SCHEMA_6_COLUMNS, Interaction_Classifier::COLUMNS ) ) );
 		}
 
 		self::insert( $row );
@@ -67,9 +93,10 @@ class Touch_Events_Store {
 	 * @param int    $blog_id         Current blog ID.
 	 * @param string $intake          Route that received the event (see INTAKES).
 	 * @param string $integration     Integration key supplied by the caller, if any.
+	 * @param array  $signals         Server-side request facts for Interaction_Classifier (`listed_automation_ua`).
 	 * @return array<string,mixed>|null
 	 */
-	public static function build_row( array $event_data, bool $consent_allowed, int $blog_id, string $intake = 'unknown', string $integration = '' ): ?array {
+	public static function build_row( array $event_data, bool $consent_allowed, int $blog_id, string $intake = 'unknown', string $integration = '', array $signals = array() ): ?array {
 		if ( ! $consent_allowed ) {
 			return null;
 		}
@@ -102,28 +129,39 @@ class Touch_Events_Store {
 		$timestamp = isset( $event_data['timestamp'] ) ? absint( $event_data['timestamp'] ) : time();
 		$event_id  = isset( $event_data['event_id'] ) ? sanitize_text_field( (string) $event_data['event_id'] ) : '';
 
+		$row_intake      = isset( self::INTAKES[ $intake ] ) ? $intake : 'unknown';
+		$integration_key = self::integration_key( $event_data, $meta, $integration );
+		// Clamped again here, at the point of writing; the classifier reads no acquisition field.
+		$classification = Interaction_Classifier::from_row(
+			Interaction_Classifier::classify( $event_data, $row_intake, (string) $integration_key, $signals )
+		);
+
 		return array(
-			'blog_id'        => $blog_id,
-			'visitor_id'     => $visitor_id,
-			'session_id'     => $session_id,
-			'event_name'     => $event_name,
-			'event_id'       => '' !== $event_id ? $event_id : null,
-			'event_key'      => '' !== $event_id ? hash( 'sha256', wp_json_encode( array( $event_name, $event_id ) ) ) : null,
-			'funnel_stage'   => isset( $meta['funnel_stage'] ) && '' !== $meta['funnel_stage'] ? sanitize_key( (string) $meta['funnel_stage'] ) : 'unknown',
-			'source_channel' => isset( $event_data['source'] ) && '' !== $event_data['source'] ? sanitize_key( (string) $event_data['source'] ) : 'web',
-			'touch_source'   => $touch['touch_source'],
-			'touch_medium'   => $touch['touch_medium'],
-			'touch_campaign' => $touch['touch_campaign'],
-			'ft_source'      => $touch['ft_source'],
-			'ft_medium'      => $touch['ft_medium'],
-			'ft_campaign'    => $touch['ft_campaign'],
-			'order_id'       => $order_id > 0 ? $order_id : null,
-			'amount'         => isset( $commerce['value'] ) && is_numeric( $commerce['value'] ) ? (float) $commerce['value'] : null,
-			'currency'       => isset( $commerce['currency'] ) && '' !== $commerce['currency'] ? sanitize_text_field( (string) $commerce['currency'] ) : null,
-			'intake'         => isset( self::INTAKES[ $intake ] ) ? $intake : 'unknown',
-			'integration'    => self::integration_key( $event_data, $meta, $integration ),
-			'landing_path'   => self::landing_path( $attribution ),
-			'created_at'     => gmdate( 'Y-m-d H:i:s', $timestamp ),
+			'blog_id'                      => $blog_id,
+			'visitor_id'                   => $visitor_id,
+			'session_id'                   => $session_id,
+			'event_name'                   => $event_name,
+			'event_id'                     => '' !== $event_id ? $event_id : null,
+			'event_key'                    => '' !== $event_id ? hash( 'sha256', wp_json_encode( array( $event_name, $event_id ) ) ) : null,
+			'funnel_stage'                 => isset( $meta['funnel_stage'] ) && '' !== $meta['funnel_stage'] ? sanitize_key( (string) $meta['funnel_stage'] ) : 'unknown',
+			'source_channel'               => isset( $event_data['source'] ) && '' !== $event_data['source'] ? sanitize_key( (string) $event_data['source'] ) : 'web',
+			'touch_source'                 => $touch['touch_source'],
+			'touch_medium'                 => $touch['touch_medium'],
+			'touch_campaign'               => $touch['touch_campaign'],
+			'ft_source'                    => $touch['ft_source'],
+			'ft_medium'                    => $touch['ft_medium'],
+			'ft_campaign'                  => $touch['ft_campaign'],
+			'order_id'                     => $order_id > 0 ? $order_id : null,
+			'amount'                       => isset( $commerce['value'] ) && is_numeric( $commerce['value'] ) ? (float) $commerce['value'] : null,
+			'currency'                     => isset( $commerce['currency'] ) && '' !== $commerce['currency'] ? sanitize_text_field( (string) $commerce['currency'] ) : null,
+			'intake'                       => $row_intake,
+			'integration'                  => $integration_key,
+			'landing_path'                 => self::landing_path( $attribution ),
+			'interaction_type'             => $classification['interaction_type'],
+			'interaction_provenance'       => $classification['interaction_provenance'],
+			'conversion_origin'            => $classification['conversion_origin'],
+			'conversion_origin_provenance' => $classification['conversion_origin_provenance'],
+			'created_at'                   => gmdate( 'Y-m-d H:i:s', $timestamp ),
 		);
 	}
 
@@ -232,8 +270,10 @@ class Touch_Events_Store {
 	private static function insert( array $row ): void {
 		global $wpdb;
 
-		// Do not write an unkeyed row while a schema upgrade is incomplete.
-		if ( (int) get_option( Installer::DB_VERSION_OPTION, 0 ) < Installer::DB_VERSION ) {
+		// Do not write an unkeyed row while a schema upgrade is incomplete. Schema 5 (1.15.0,
+		// 1.16.0) has the unique key and the columns record() keeps for it; later columns are
+		// left out by record() until the installer records the schema that adds them.
+		if ( (int) get_option( Installer::DB_VERSION_OPTION, 0 ) < Installer::TOUCH_EVENTS_LEGACY_DB_VERSION ) {
 			return;
 		}
 

@@ -5,6 +5,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export CT_E2E_PLUGIN="${1:-${CT_E2E_PLUGIN:-$(cd "$HERE/../../.." && pwd)}}"
 CF7_VERSION=6.2.2
+# CT_E2E_WP_IMAGE: another WordPress image for the web container (for example a pre-6.9 tag); default unchanged.
+WP_IMAGE="${CT_E2E_WP_IMAGE:-docker.io/library/wordpress:php8.3-apache}"
 wp() { "$HERE/wp.sh" "$@"; }
 
 podman pod exists ct-e2e && { podman pod rm -f ct-e2e >/dev/null; podman volume rm -f ct-e2e-wp ct-e2e-db >/dev/null 2>&1 || true; }
@@ -16,7 +18,7 @@ podman run -d --pod ct-e2e --name ct-e2e-wp -v ct-e2e-wp:/var/www/html \
   -v "$CT_E2E_PLUGIN":/var/www/html/wp-content/plugins/click-trail-handler:ro,z \
   -v "$HERE/mu":/var/www/html/wp-content/mu-plugins:ro,z \
   -e WORDPRESS_DB_HOST=127.0.0.1 -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD=wp -e WORDPRESS_DB_NAME=wp \
-  docker.io/library/wordpress:php8.3-apache >/dev/null
+  "$WP_IMAGE" >/dev/null
 
 for _ in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8088/ && break; sleep 2; done
 for _ in $(seq 1 30); do

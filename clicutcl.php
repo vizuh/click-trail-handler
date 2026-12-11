@@ -3,7 +3,7 @@
  * Plugin Name: ClickTrail: UTM Tracking & Lead Source for Forms & WooCommerce
  * Plugin URI:  https://github.com/vizuh/click-trail-handler
  * Description: See where your leads and orders came from. Saves the UTMs, ad click IDs and referrer a visitor arrived with on form entries and WooCommerce orders. Consent-aware, with optional dataLayer events and server-side delivery.
- * Version:     1.16.0
+ * Version:     2.0.0
  * Author:      Vizuh
  * Author URI:  https://vizuh.com
  * License:     GPL-2.0-or-later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define Constants.
-define( 'CLICUTCL_VERSION', '1.16.0' );
+define( 'CLICUTCL_VERSION', '2.0.0' );
 define( 'CLICUTCL_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CLICUTCL_URL', plugin_dir_url( __FILE__ ) );
 define( 'CLICUTCL_BASENAME', plugin_basename( __FILE__ ) );
@@ -127,6 +127,15 @@ clicutcl_bootstrap();
 
 if ( class_exists( 'CLICUTCL\\Core\\Storage\\Option_Cache' ) ) {
 	CLICUTCL\Core\Storage\Option_Cache::register_hooks();
+}
+
+// Agent and CLI surfaces (spec 040). Registered at plugin load, not in Core::run() (init priority 20),
+// because the Abilities API init hooks may fire before that. It registers two surfaces: the Abilities
+// registrar (hooks attached only when the Abilities API exists; abilities registered only while an
+// administrator has turned on Automation & agent access) and the `wp clicktrail` WP-CLI commands (only
+// in a WP-CLI process).
+if ( class_exists( 'CLICUTCL\\Services\\Surfaces' ) ) {
+	CLICUTCL\Services\Surfaces::boot();
 }
 
 // Include Core Class.

@@ -65,10 +65,11 @@ Bootstrap sequence:
 1. Define plugin constants and compatibility helpers.
 2. Load Composer autoloader when present.
 3. Load the plugin autoloader plus bootstrap fallbacks.
-4. Register activation and deactivation hooks.
-5. Hook `clicutcl_init()` into WordPress `init`.
-6. Instantiate `CLICUTCL\Plugin` during `init` after preflight checks.
-7. Run admin and public hooks.
+4. Call `CLICUTCL\Services\Surfaces::boot()` (behind `class_exists()`), right after `Option_Cache::register_hooks()`. This is the seam for the agent and CLI surfaces (spec 040): it calls `register()` on `CLICUTCL\Abilities\Registrar` and `CLICUTCL\CLI\Commands` when those classes exist. It runs at plugin load rather than in `Core::run()` because the plugin boots on `init` priority 20 and the Abilities API init hooks may fire earlier. A surface whose `register()` throws is recorded (redacted) in `Surfaces::failures()` and does not stop the other. See "Agent and automation surfaces" below.
+5. Register activation and deactivation hooks.
+6. Hook `clicutcl_init()` into WordPress `init`.
+7. Instantiate `CLICUTCL\Plugin` during `init` after preflight checks.
+8. Run admin and public hooks.
 
 Activation:
 
@@ -200,6 +201,16 @@ Responsibilities:
 - classify synthetic Woo source/consent/event/dedup/queue/value/refund/HPOS/privacy evidence across 16 scenarios
 
 All three pure analyzers use `evidence_scope: contract_only`. They have no live form or order reader, admin endpoint, persistence, provider call, or runtime-verification claim.
+
+## 10. Agent and automation surfaces
+
+Three read-only surfaces share one operations catalog (`CLICUTCL\Services\Operations`, eleven operations: ten from `Core_Operations`, `plan-repair` from `Repair_Operations`):
+
+- the application services themselves, called in process by the doctor, Site Health and the repair planner ([APPLICATION-SERVICES.md](../reference/APPLICATION-SERVICES.md));
+- `wp clicktrail` commands, registered by `CLICUTCL\CLI\Commands` only when WP-CLI is loaded ([WP-CLI.md](../reference/WP-CLI.md));
+- abilities, registered by `CLICUTCL\Abilities\Registrar` with the WordPress Abilities API ([ABILITIES.md](../reference/ABILITIES.md)).
+
+Both registering surfaces are started by `Surfaces::boot()` at file load, before `init` (bootstrap step 4). Each detects its runtime: the registrar adds no hook when `wp_register_ability()` or `wp_register_ability_category()` is missing (WordPress before 6.9), and the command class returns when `WP_CLI` is not loaded. The abilities are registered only when `clicutcl_tracking_v2.feature_flags.abilities_enabled` is `1` (default `0`, set in ClickTrail > Settings > Delivery > "Automation & agent access"); the flag is read when the abilities registry initialises. Every operation needs `manage_options` and goes through `Operations::run()`, which checks access, validates and clamps input. Nothing on these surfaces writes.
 
 ## Admin Surfaces
 

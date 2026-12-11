@@ -48,6 +48,11 @@ After enabling the plugin, validate:
 6. if sGTM mode is enabled, the Events-tab preview checks can reach the configured loader and collector URLs
 7. if server-side delivery is enabled, `Diagnostics > Endpoint Test` succeeds
 
+From a shell, `wp clicktrail doctor --format=json` runs the same checks in one read-only report and exits 2
+when it finds a critical problem; add `--fail-on=attention` to also stop on anything that needs attention (for
+example in a deploy script after a plugin update). `wp clicktrail status`, `tracking health`, `delivery health`
+and `repair plan` (proposals only) are the narrower commands. See [WP-CLI.md](../reference/WP-CLI.md).
+
 ## Health and Visibility Surfaces
 
 Primary operational surfaces:
@@ -76,6 +81,44 @@ Settings also exposes:
 
 - read-only setup checklist
 - sGTM preview checks and destination template hints in the Events tab
+
+### Site Health tests
+
+Tools > Site Health lists every ClickTrail test with a "ClickTrail" badge. Five older tests (caching, FlyingPress, admin heartbeat, attribution cookie, conversion semantics) returned no `test` key before this release, so WordPress counted them in the weekly check behind the dashboard "Site Health Status" widget but did not list them; they are now listed.
+
+Five tests render the read-only services (`docs/reference/APPLICATION-SERVICES.md`) and read nothing else. Each description ends with one of two sentences:
+
+- "Seen on this site.": the statement rests on something ClickTrail stored here (a conversion, an order count, a queue row).
+- "Based on settings and installed plugins; not yet seen on this site.": the statement rests on settings and detected plugins only. An active form plugin with capture switched on is not proof that a submission was captured.
+
+| Test | Reads | Status | Next step |
+|---|---|---|---|
+| `clicutcl_capture_evidence` | tracking health | `good` when a stored conversion carries campaign data (a source with a medium or campaign) or a recent WooCommerce order carries a first-touch source or click ID; `good` with "No conversions recorded yet" on a site without conversions; `recommended` when conversion storage is not ready, or when conversions are stored and none carries campaign data (see the note below) | Submit a test conversion from a tagged URL and open ClickTrail > Conversions |
+| `clicutcl_form_mapping` | form inspection | `recommended` when a supported builder has ClickTrail capture off or an inspected form has no `ct_*` field (read from the builder and form data as well as the findings, so a problem past the service's 20-finding cap still counts); `good` for partly connected forms, connected forms or no supported builder | Connect the fields in Settings > Forms > Form field setup or in Diagnostics |
+| `clicutcl_integration_evidence` | integrations | `recommended` when an integration is detected with capture off; `good` with "detected, not runtime-tested" when it is on but no conversion from it is stored | Submit a test conversion and check ClickTrail > Conversions |
+| `clicutcl_consent_verification` | consent check | `recommended` when the consent source does not match the detected consent plugin, or a consent plugin is active with Consent Mode off; otherwise `good`, with "needs verification" while Consent Mode is on | Verify in a browser with consent denied and granted |
+| `clicutcl_delivery_backlog` | delivery health | `good` while server-side delivery is off; `recommended` when the queue table is not ready, deliveries are due past the retry interval, the endpoint is empty, no scheduler runs the queue, or rows failed after all retries | Check WP-Cron and the queue in Diagnostics |
+
+- "No conversions recorded yet" is `good` on purpose: a fresh install or a quiet site has nothing to fix. The test turns `recommended` only when a conversion is stored and none carries campaign data. The tracking-health envelope says which with `data.conversions_seen`; `tracking.no_attributed_conversion` is raised only when it is true. If an envelope ever lacks the field, the test cannot tell the two apart and shows "No stored conversion carries campaign data yet" as `good`, with a sentence saying ClickTrail cannot tell yet whether any conversion is stored; it is never `recommended` in that state.
+- Capture evidence cannot tell a click ID from UTM parameters: no separate click-ID signal is stored with conversions, so "campaign data" means a source with a medium or campaign. The WooCommerce order count combines first-touch source and click ID. A click-ID-specific check needs a stored signal of its own.
+- The admin heartbeat and attribution cookie tests are informational and `good` in every state. The weekly cron check never carries a cookie, an administrator rarely arrives from a tagged link, and the heartbeat only records that a ClickTrail admin screen was opened, so a `recommended` there could not be cleared. Capture evidence and order coverage are the signals for missing attribution.
+- Counts: the Status tab gains the five tests; the weekly check gains three of them (`clicutcl_form_mapping` sets `skip_cron` because it reads every form of each builder, and `clicutcl_integration_evidence` because it reads the distinct integration keys of every stored conversion, a scan no index covers that took about 1 s at 300,000 touch rows and about 4 s at 1.2 million; it still runs on every Tools > Site Health page load, as `wp clicktrail integrations list` and `doctor` run it). The cookie and heartbeat tests no longer count as recommended.
+- The caching test reads the same detection as the conflict scan, so it now also names NitroPack, SiteGround Optimizer and W3 Total Cache. Without the compatibility service it reads `Setup_Detector::detect_caching()` directly.
+- A test whose service fails shows "ClickTrail check could not run" (`recommended`) and no error text; the other tests still run.
+
+Checked with PHPUnit and seeded service results only (`tests/unit/SiteHealthServiceTestsTest.php`); not run on a live site.
+
+### Site Health > Info
+
+Tools > Site Health > Info has a "ClickTrail" section for administrators (`manage_options`); other users and requests do not get it. It is built from the status, compatibility and delivery-health services, at most 30 fields:
+
+- version, database schema (`7 (expected 7)`), table readiness, feature flags that are on, client-side fallback, Consent Mode, cross-domain links, WhatsApp attribution, GTM mode, surfaces that failed to register (count)
+- Abilities API, caching and optimization plugins, FlyingPress, call tracking, WooCommerce (with HPOS state), Action Scheduler, persistent object cache
+- server-side delivery on/off, adapter, endpoint host (private), queue counts, oldest due delivery (seconds), scheduler, last error code and time, last error message (private)
+
+The two private fields are shown on the screen but left out of "Copy site info to clipboard". The section holds no credential or credential length, no URL path or query string, no visitor, session, event, order or user identifier, no IP address, e-mail address or phone number, no form title and no stored source, medium, campaign or landing path. The copied report uses a locale-independent form of each value (`true`, `false`, numbers, keys), so it reads the same on a translated site.
+
+Checked with PHPUnit, seeded results and the marker site of the services tests (`tests/unit/SiteHealthDebugInformationTest.php`); not run on a live site.
 
 ## Queue Behavior
 
@@ -485,11 +528,13 @@ Retention defaults:
 ## Multisite
 
 Touch-event schema version 4 preserves historical rows and adds logical-event deduplication.
-Verify `clicutcl_db_version = 6`, `clicutcl_touch_events_table_ready = 1` and `clicutcl_whatsapp_refs_table_ready = 1` after an upgrade (schema 5 adds `clicutcl_whatsapp_refs`; it is recorded only when that table exists; schema 6 adds the touch-events `intake`, `integration` and `landing_path` columns and the `blog_event_created` index, and the table is reported ready only when those columns exist).
+Verify `clicutcl_db_version = 7`, `clicutcl_touch_events_table_ready = 1`, `clicutcl_touch_events_provenance_ready = 1` and `clicutcl_whatsapp_refs_table_ready = 1` after an upgrade (schema 5 adds `clicutcl_whatsapp_refs`; it is recorded only when that table exists; schema 6 adds the touch-events `intake`, `integration` and `landing_path` columns and the `blog_event_created` index, and the table is reported ready only when those columns exist; schema 7 adds the four interaction / conversion-origin columns to `clicutcl_touch_events`).
+
+The upgrade on any existing install, including a site coming from 1.15.0 or 1.16.0 at schema 5, runs on the first `wp-admin` screen load by a logged-in administrator (`manage_options`), cron run or WP-CLI command after the update, never on a visitor request (front end, REST, `admin-ajax.php`, `admin-post.php` or a `wp-admin` URL requested while logged out). Back up the database before updating a site with a large touch-events table, and run the upgrade from WP-CLI there (any `wp` command that loads the plugin triggers it); the 5-to-7 `ALTER TABLE` took 0.93 s on 300,000 touch rows (MariaDB 10.11, release review) and has not been measured on MySQL 5.7 or larger tables. Until it finishes, a site at schema 5 records conversions with the 1.x column set and the Conversions screen stays unavailable. If the version stays at 6 with `clicutcl_touch_events_provenance_ready = 0`, the columns could not be added: conversions are still recorded and listed, the four values are not stored (those rows read `unknown` later, with no backfill), and the attempt repeats at most hourly in those contexts.
 
 ### Conversions screen shows nothing
 
-`ClickTrail > Conversions` reads `wp_clicutcl_touch_events`. Check, in order: the schema is 6 and the table is ready (Diagnostics); attribution capture is on; a supported form plugin, WooCommerce or EDD is active; the test visit carried campaign parameters (form submissions without attribution are not dispatched, so they are never listed); marketing consent was granted when consent mode requires it; the row is not older than the retention period. Browser-route events (`lead`, `sign_up`, `book_appointment` from `/events/batch`) are stored with `intake=browser` and are intentionally not listed. A 50 000-row CSV export took about 6 s locally on 100 000 rows; slow hosts with a 30 s PHP limit should filter by date before exporting.
+`ClickTrail > Conversions` reads `wp_clicutcl_touch_events`. Check, in order: the schema is 6 or higher and the table is ready (Diagnostics); attribution capture is on; a supported form plugin, WooCommerce or EDD is active; the test visit carried campaign parameters (form submissions without attribution are not dispatched, so they are never listed); marketing consent was granted when consent mode requires it; the row is not older than the retention period. Browser-route events (`lead`, `sign_up`, `book_appointment` from `/events/batch`) are stored with `intake=browser` and are intentionally not listed. A 50 000-row CSV export took about 6 s locally on 100 000 rows; slow hosts with a 30 s PHP limit should filter by date before exporting.
 Incomplete migrations suppress new touch-ledger writes while leaving transport independent;
 inspect database migration errors before using reporting totals. Existing historical duplicates
 are not deleted or inferred. The disposable migration check lives at

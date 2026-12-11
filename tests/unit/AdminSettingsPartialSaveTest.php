@@ -564,6 +564,9 @@ namespace {
 						'failure_bucket_retention' => 0,
 						'dedup_ttl_seconds'        => 0,
 					),
+					'agents'   => array(
+						'abilities_enabled' => false,
+					),
 				),
 			);
 		}

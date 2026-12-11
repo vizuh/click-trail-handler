@@ -62,6 +62,10 @@ ClickTrail only acts on the parts you turn on and set up. That is what "configur
 
 [README.en.md](README.en.md) has the full reference: click IDs, every integration, installation and form fields.
 
+## Agent and automation access
+
+From 2.0.0, ClickTrail has read-only `wp clicktrail` commands with JSON output and, on WordPress 6.9+, read-only abilities that stay off until an administrator turns them on under ClickTrail > Settings > Delivery. Repair plans are proposals; nothing is applied, and data an agent reads leaves the site. Tested with unit doubles, not yet on a live site; see [README.en.md](README.en.md#agent-and-automation-access).
+
 ## Consent and privacy
 
 When your settings require consent, ClickTrail stores nothing until the visitor agrees. It can follow its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, Google Tag Manager or a custom source, or detect the source for you. When consent is withdrawn, ClickTrail clears its storage and removes the parameters it added to links, and queued deliveries check consent again right before they are sent. Stored landing pages and referrers drop parameters such as email, phone and token. Campaign data older than the retention period you choose (90 days by default) is deleted in daily batches, including what is saved on orders. ClickTrail needs no account and sends nothing to Vizuh.
@@ -84,7 +88,7 @@ Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, E
 
 Having code for an integration is not proof that it works in production. Current status lives in the [integration reference](docs/reference/INTEGRATIONS.md) and the [machine-readable ledger](docs/reference/integration-capabilities.json). The [release-phasing plan](docs/guides/RELEASE-PHASING-AND-INTEGRATION-DOCS.md) shows what gets checked next.
 
-The latest release is 1.15.0, on GitHub and WordPress.org. `main` holds 1.16.0, not yet released, plus the work listed under Unreleased in the [changelog](changelog.txt).
+The current release is 2.0.0 on GitHub and WordPress.org. The full reference (click IDs, integrations, installation) lives in [README.en.md](README.en.md); history is in the [changelog](changelog.txt).
 
 ## Documentation By Audience
 

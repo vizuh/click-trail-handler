@@ -55,6 +55,7 @@ assets/funnelsheet-logo.png
 # Internal docs
 docs/
 specs/
+skills/
 
 # Build tools and dev scripts
 tools/

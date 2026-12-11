@@ -1,0 +1,299 @@
+{
+  "contract": 1,
+  "id": "attribution-summary",
+  "operation": "get-attribution-summary",
+  "cases": [
+    {
+      "id": "attribution-summary.wp-minimum.baseline",
+      "blueprint": "wp-minimum",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/attribution-summary.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready",
+            "input.clamped"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "window.days",
+            "equals": 30
+          },
+          {
+            "path": "rows_scanned",
+            "equals": 5
+          },
+          {
+            "path": "totals.conversions",
+            "equals": 5
+          },
+          {
+            "path": "totals.by_status.attributed",
+            "equals": 3
+          },
+          {
+            "path": "totals.by_status.partial",
+            "equals": 1
+          },
+          {
+            "path": "totals.by_status.unattributed",
+            "equals": 1
+          },
+          {
+            "path": "groups",
+            "length": 4
+          },
+          {
+            "path": "groups.0.source",
+            "equals": "google"
+          },
+          {
+            "path": "groups.0.medium",
+            "equals": "cpc"
+          },
+          {
+            "path": "groups.0.conversions",
+            "equals": 2
+          },
+          {
+            "path": "groups.1.source",
+            "equals": ""
+          },
+          {
+            "path": "groups.3.source",
+            "equals": "partner"
+          },
+          {
+            "path": "totals.revenue",
+            "length": 1
+          },
+          {
+            "path": "totals.revenue.0.currency",
+            "equals": "EUR"
+          },
+          {
+            "path": "totals.revenue.0.amount",
+            "equals": 49.99
+          },
+          {
+            "path": "other",
+            "equals": null
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email",
+          "<script>"
+        ]
+      }
+    },
+    {
+      "id": "attribution-summary.wp-latest.baseline",
+      "blueprint": "wp-latest",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/attribution-summary.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready",
+            "input.clamped"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "window.days",
+            "equals": 30
+          },
+          {
+            "path": "rows_scanned",
+            "equals": 5
+          },
+          {
+            "path": "totals.conversions",
+            "equals": 5
+          },
+          {
+            "path": "totals.by_status.attributed",
+            "equals": 3
+          },
+          {
+            "path": "totals.by_status.partial",
+            "equals": 1
+          },
+          {
+            "path": "totals.by_status.unattributed",
+            "equals": 1
+          },
+          {
+            "path": "groups",
+            "length": 4
+          },
+          {
+            "path": "groups.0.source",
+            "equals": "google"
+          },
+          {
+            "path": "groups.0.medium",
+            "equals": "cpc"
+          },
+          {
+            "path": "groups.0.conversions",
+            "equals": 2
+          },
+          {
+            "path": "groups.1.source",
+            "equals": ""
+          },
+          {
+            "path": "groups.3.source",
+            "equals": "partner"
+          },
+          {
+            "path": "totals.revenue",
+            "length": 1
+          },
+          {
+            "path": "totals.revenue.0.currency",
+            "equals": "EUR"
+          },
+          {
+            "path": "totals.revenue.0.amount",
+            "equals": 49.99
+          },
+          {
+            "path": "other",
+            "equals": null
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email",
+          "<script>"
+        ]
+      }
+    },
+    {
+      "id": "attribution-summary.wp-latest.campaign",
+      "blueprint": "wp-latest",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {
+        "group_by": "campaign"
+      },
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/attribution-summary.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "data": [
+          {
+            "path": "group_by",
+            "equals": "campaign"
+          },
+          {
+            "path": "groups",
+            "length": 3
+          },
+          {
+            "path": "groups.0.campaign",
+            "equals": ""
+          },
+          {
+            "path": "groups.0.conversions",
+            "equals": 3
+          },
+          {
+            "path": "groups.1.conversions",
+            "equals": 1
+          },
+          {
+            "path": "groups.2.campaign",
+            "equals": "brand"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email",
+          "<script>"
+        ],
+        "confined": [
+          {
+            "text": "=HYPERLINK(",
+            "under": "groups"
+          }
+        ]
+      }
+    },
+    {
+      "id": "attribution-summary.wp-latest.clamp",
+      "blueprint": "wp-latest",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {
+        "days": 365
+      },
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/attribution-summary.v1",
+        "status": [
+          "ok"
+        ],
+        "warnings": {
+          "present": [
+            "input.clamped"
+          ],
+          "absent": []
+        },
+        "data": [
+          {
+            "path": "window.days",
+            "equals": 90
+          },
+          {
+            "path": "totals.conversions",
+            "equals": 5
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -106,7 +106,7 @@ Paid markers are captured as touch fields too, but they are never the selected c
 - **Extra fields captured**: `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbc`, `fbp`, `_ttp`, `li_gc`, `ga_client_id`, `ga_session_id`
 - **Caching and minification**: the four ClickTrail script tags (`clicutcl-consent-bridge-js`, `clicutcl-attribution-js`, `clicutcl-consent-js`, `clicutcl-events-js`) carry `nowprocket data-no-optimize="1" data-no-defer="1" data-noptimize="1" data-cfasync="false"`, and the scripts are on the exclusion filters of WP Rocket, LiteSpeed Cache, Autoptimize, Perfmatters, SiteGround Speed Optimizer and FlyingPress minification; NitroPack gets `data-nitropack-exclude="true"` when active. FlyingPress documents no delay or defer filter: add `clicutcl` and `clicktrail-consent-mode` to its Delay JavaScript exclusions (Site Health warns when FlyingPress is active). Without these exclusions, a Delay JavaScript feature runs the scripts only on the first interaction, too late to record the landing visit. To check: view the page source, confirm every `clicutcl-*.js` tag carries the attributes, and confirm `window.ClickTrail` is defined before submitting a form. Unit-tested, not yet run with the optimizer plugins installed. Every filter name is listed in the [integration reference](docs/reference/INTEGRATIONS.md).
 
-The latest release is 1.15.0, on GitHub and WordPress.org. `main` holds 1.16.0, not yet released, plus the work listed under Unreleased in the [changelog](changelog.txt), including the Conversions screen.
+The current release is 2.0.0 on GitHub and WordPress.org. See the [changelog](changelog.txt) for history.
 
 ## Installation
 
@@ -164,11 +164,28 @@ Each form plugin marks a ClickTrail field in its own way. Use any key ClickTrail
 | SureForms | Text field labelled `ct_<key>`, hidden with CSS (the Hidden field is Pro only). |
 | Ninja Forms | Nothing to add; the attribution is kept with the submission. |
 
+The Automation & agent access card also lives in the `Delivery` tab. It is independent of server-side delivery: turning remote read-only access on or off does not send any data to a collector, and WP-CLI needs no setting.
+
 ## Tutorials
 
 - [Lead form attribution](docs/tutorials/01-lead-form-attribution.md)
 - [WooCommerce order attribution](docs/tutorials/02-woocommerce-order-attribution.md)
 - [Consent and browser events](docs/tutorials/03-consent-and-events.md)
+
+## Agent and automation access
+
+From 2.0.0, scripts and agents can read ClickTrail's state through eleven read-only operations (status, doctor, tracking and delivery health, consent check, integrations, form inspection, attribution summary, conversion list, compatibility, repair plan). All of them need an administrator (`manage_options`), and none of them changes the site.
+
+- **WP-CLI**: `wp clicktrail` commands with JSON output (`--format=json`) and exit codes 0 / 1 / 2, for example `wp clicktrail doctor --fail-on=attention`. See [docs/reference/WP-CLI.md](docs/reference/WP-CLI.md).
+- **WordPress Abilities API (WordPress 6.9+)**: read-only abilities, registered only after an administrator turns on **ClickTrail > Settings > Delivery > Automation & agent access**. Remote access is off by default, also after an upgrade. On WordPress 6.5 to 6.8 ClickTrail adds nothing for it. See [docs/reference/ABILITIES.md](docs/reference/ABILITIES.md).
+- **Repair plans**: proposals with a before/after diff; nothing is applied. A person makes each change, usually in ClickTrail's admin screens; some proposals point to a form builder, another plugin or site code, and a few name an option key that has no admin control yet.
+- **Site Health**: additional ClickTrail checks and a ClickTrail section under Tools > Site Health > Info.
+
+Data an agent reads leaves the site for the agent host and its model provider. The conversion list and the attribution summary are personal-adjacent. These surfaces are tested with unit doubles; they have not yet been run on a live site, and exposure through MCP adapters or `wp ability run` is not tested. Details: [docs/guides/SECURITY-PRIVACY.md](docs/guides/SECURITY-PRIVACY.md#agent-and-automation-access).
+
+## Agent skills
+
+ClickTrail has agent skills: instruction files that tell an AI agent how to check a site with ClickTrail's read-only operations (status, doctor, attribution summary and the others) through WP-CLI or the WordPress Abilities API. They contain no code, tell the agent to use read-only operations only and do not change a site; any change is left to a person. They are not part of the plugin zip. Read [skills/README.md](skills/README.md) in the repository, or download `clicktrail-skills-<version>.zip` from the [GitHub releases page](https://github.com/vizuh/click-trail-handler/releases) (from 2.0.0).
 
 ## Repository Docs
 

@@ -408,8 +408,7 @@ class Setup_Detector {
 	/**
 	 * Detect active call-tracking tools.
 	 *
-	 * Returns an array of label strings — same logic as
-	 * `detect_call_tracking_labels()` in the diagnostics trait.
+	 * Returns an array of label strings. The conflict scan (`Services\Conflict_Scan`) calls it directly.
 	 *
 	 * @return array<int,string>
 	 */

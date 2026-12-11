@@ -66,6 +66,11 @@ class Conversions_Query {
 	private const COLUMNS = 'id, event_name, intake, integration, ft_source, ft_medium, ft_campaign, touch_source, touch_medium, touch_campaign, landing_path, order_id, amount, currency, created_at';
 
 	/**
+	 * Schema-7 interaction / conversion-origin columns, read only once the installer has confirmed them.
+	 */
+	private const PROVENANCE_COLUMNS = ', interaction_type, interaction_provenance, conversion_origin, conversion_origin_provenance';
+
+	/**
 	 * Attribution status labels.
 	 *
 	 * @return array<string,string>
@@ -248,10 +253,20 @@ class Conversions_Query {
 		if ( ! class_exists( '\\CLICUTCL\\Database\\Installer' ) ) {
 			return false;
 		}
-		if ( (int) get_option( \CLICUTCL\Database\Installer::DB_VERSION_OPTION, 0 ) < \CLICUTCL\Database\Installer::DB_VERSION ) {
+		if ( (int) get_option( \CLICUTCL\Database\Installer::DB_VERSION_OPTION, 0 ) < \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION ) {
 			return false;
 		}
 		return false !== \CLICUTCL\Database\Installer::touch_events_table_ready();
+	}
+
+	/**
+	 * Select list for page() and each(): the base columns, plus the four schema-7 columns when they exist.
+	 *
+	 * @return string
+	 */
+	private static function columns(): string {
+		$provenance = class_exists( '\\CLICUTCL\\Database\\Installer' ) && \CLICUTCL\Database\Installer::touch_events_provenance_ready();
+		return self::COLUMNS . ( $provenance ? self::PROVENANCE_COLUMNS : '' );
 	}
 
 	/**
@@ -272,7 +287,7 @@ class Conversions_Query {
 
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} {$where}" );
 		$rows  = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT ' . self::COLUMNS . " FROM {$table} {$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", $per_page, $offset ),
+			$wpdb->prepare( 'SELECT ' . self::columns() . " FROM {$table} {$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", $per_page, $offset ),
 			ARRAY_A
 		);
 
@@ -304,7 +319,7 @@ class Conversions_Query {
 		while ( $visited < $limit ) {
 			$take  = min( $batch, $limit - $visited );
 			$bound = $last_id > 0 ? $wpdb->prepare( ' AND id < %d', $last_id ) : '';
-			$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::COLUMNS . " FROM {$table} {$where}{$bound} ORDER BY id DESC LIMIT %d", $take ), ARRAY_A );
+			$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::columns() . " FROM {$table} {$where}{$bound} ORDER BY id DESC LIMIT %d", $take ), ARRAY_A );
 			if ( ! is_array( $rows ) || array() === $rows ) {
 				break;
 			}
@@ -335,6 +350,22 @@ class Conversions_Query {
 		$where = self::where_sql( $wpdb, self::blog_id(), self::normalize_filters( array() ) );
 		$keys  = $wpdb->get_col( "SELECT DISTINCT integration FROM {$table} {$where} AND integration IS NOT NULL ORDER BY integration ASC LIMIT 50" );
 		return is_array( $keys ) ? array_values( array_filter( array_map( 'sanitize_key', $keys ) ) ) : array();
+	}
+
+	/**
+	 * Whether this site has at least one trusted conversion, attributed or not. A single LIMIT 1 read.
+	 *
+	 * @return bool
+	 */
+	public static function has_conversion(): bool {
+		global $wpdb;
+
+		if ( ! self::storage_ready() ) {
+			return false;
+		}
+		$table = $wpdb->prefix . 'clicutcl_touch_events';
+		$where = self::where_sql( $wpdb, self::blog_id(), self::normalize_filters( array() ) );
+		return null !== $wpdb->get_var( "SELECT id FROM {$table} {$where} LIMIT 1" );
 	}
 
 	/**

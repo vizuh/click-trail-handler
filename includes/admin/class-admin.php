@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Abilities\Registrar;
 use CLICUTCL\Core\Cookie_Scope;
 use CLICUTCL\Intelligence\Order_Attribution_Coverage;
 use CLICUTCL\Modules\Consent_Mode\Consent_Mode_Settings;
@@ -462,6 +463,9 @@ class Admin {
 				'destinations' => $this->get_localized_destination_toggle_list(),
 			),
 			'settings'        => $this->get_unified_admin_settings(),
+			'environment'     => array(
+				'abilities_api' => Registrar::available(),
+			),
 		);
 	}
 
@@ -703,6 +707,9 @@ class Admin {
 					'failure_flush_interval'   => absint( $diagnostics['failure_flush_interval'] ?? 10 ),
 					'failure_bucket_retention' => absint( $diagnostics['failure_bucket_retention'] ?? 72 ),
 					'dedup_ttl_seconds'        => absint( $dedup['ttl_seconds'] ?? 0 ),
+				),
+				'agents'     => array(
+					'abilities_enabled' => ! empty( $feature_flags['abilities_enabled'] ) ? 1 : 0,
 				),
 				'operations' => $this->get_delivery_operations_summary(),
 			),
@@ -1003,6 +1010,7 @@ class Admin {
 		$delivery_server     = isset( $delivery['server'] ) && is_array( $delivery['server'] ) ? $delivery['server'] : array();
 		$delivery_privacy    = isset( $delivery['privacy'] ) && is_array( $delivery['privacy'] ) ? $delivery['privacy'] : array();
 		$delivery_advanced   = isset( $delivery['advanced'] ) && is_array( $delivery['advanced'] ) ? $delivery['advanced'] : array();
+		$delivery_agents     = isset( $delivery['agents'] ) && is_array( $delivery['agents'] ) ? $delivery['agents'] : array();
 		$forms_whatsapp      = isset( $forms['whatsapp'] ) && is_array( $forms['whatsapp'] ) ? $forms['whatsapp'] : array();
 		$forms_providers     = isset( $forms['providers'] ) && is_array( $forms['providers'] ) ? $forms['providers'] : array();
 		$events_destinations = isset( $events['destinations'] ) && is_array( $events['destinations'] ) ? $events['destinations'] : array();
@@ -1124,6 +1132,7 @@ class Admin {
 					'connector_native'              => array( $delivery_advanced, 'use_native_adapters', ! empty( $delivery_advanced['use_native_adapters'] ) ? 1 : 0 ),
 					'diagnostics_v2'                => array( $delivery_advanced, 'store_event_diagnostics', ! empty( $delivery_advanced['store_event_diagnostics'] ) ? 1 : 0 ),
 					'lifecycle_ingestion'           => array( $events_lifecycle, 'accept_updates', ! empty( $events_lifecycle['accept_updates'] ) ? 1 : 0 ),
+					'abilities_enabled'             => array( $delivery_agents, 'abilities_enabled', ! empty( $delivery_agents['abilities_enabled'] ) ? 1 : 0 ),
 				)
 			),
 			'destinations'   => array(

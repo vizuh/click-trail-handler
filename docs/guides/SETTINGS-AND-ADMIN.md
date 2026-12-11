@@ -158,6 +158,19 @@ Primary controls:
 - consent mode
 - advanced delivery and security settings
 - delivery health summary with links to Logs and Diagnostics
+- `Automation & agent access` (see below)
+
+### Automation & agent access card
+
+- Card `sectionId` `delivery-agents`, title "Automation & agent access", on the Delivery tab after the delivery health summary and before "Advanced delivery controls". It is not collapsible and starts open.
+- One control: "Allow remote read-only access through the WordPress Abilities API", settings field `delivery.agents.abilities_enabled`, stored as `clicutcl_tracking_v2.feature_flags.abilities_enabled` (`0` or `1`, default `0` on install and on upgrade). Saved through `wp_ajax_clicutcl_save_admin_settings` like every other field (capability `manage_options`, nonce `clicutcl_admin_settings`); a save that does not send the field keeps the stored value.
+- Needs WordPress 6.9 or later. The app receives `config.environment.abilities_api` from `Registrar::available()`, which is true only when the registrar found the whole Abilities API at plugin load and attached its hooks (an API supplied later, by a plugin that loads after ClickTrail, or only in part counts as unavailable). On older WordPress the toggle is disabled and its help says that WordPress 6.9 is required and that the WP-CLI commands work on this site.
+- The card text says what turning it on opens: any logged-in user can see that the operations exist, only administrators can run them (every Application Password of every administrator included), other plugins using the Abilities API can offer them to their own clients, data returned to an agent leaves the site, and order numbers (`include_order_id`) should not be requested by third-party agents. It links to the GitHub copy of [ABILITIES.md](../reference/ABILITIES.md), because `docs/` is not in the plugin zip.
+- WP-CLI (`wp clicktrail ...`) needs no setting and works whether the switch is on or off.
+- Lifecycle: the flag survives deactivation, a full uninstall deletes `clicutcl_tracking_v2`, and an uninstall with `clicutcl_preserve_data_on_uninstall` returning true sets the flag back to `0` and changes nothing else in the option (no write when it is already off). A settings backup import keeps the site's current value of the flag: the card is the only place that turns it on (`AbilitiesExposureToggleTest`).
+- Tests: `tests/unit/AbilitiesExposureToggleTest.php`, `tests/unit/UninstallAbilitiesFlagTest.php`, `tools/qa/abilities-exposure-toggle.test.js` (in `npm run test:admin`).
+
+Card ids (`sectionId`) and control labels are referenced by repair plans ([REPAIR-PLANS.md](../reference/REPAIR-PLANS.md) "Admin locations"); renaming a card or a label means updating the repair rules and that table.
 
 ## Legacy URL Compatibility
 
@@ -302,6 +315,7 @@ Relevant feature flags now include:
 - `connector_native`
 - `diagnostics_v2`
 - `lifecycle_ingestion`
+- `abilities_enabled` (default 0; admin field `delivery.agents.abilities_enabled`, Delivery tab > Automation & agent access): registers the read-only `clicktrail/*` abilities on WordPress 6.9 and later; see [ABILITIES.md](../reference/ABILITIES.md)
 
 Relevant destination keys now include:
 
@@ -317,7 +331,7 @@ Form capture and form-event identity keys:
 - `form_capture`: one switch per form platform, keyed by the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`). Default `1`. `0` registers no submission hooks for that platform, so its submissions are not logged, deduplicated or dispatched, and Elementor's `ct_*` hidden-field fill stops too. The browser events script also sends nothing for that platform: the Contact Form 7 lead, and the `form_start` and `form_submit_attempt` events for a form detected as Contact Form 7, Gravity Forms, WPForms, Ninja Forms, Fluent Forms, Elementor Forms or Formidable.
 - `identity_policy.form_submission_identity`: `hashed` (default) keeps the hashed email and phone on form-submission events; `none` stores and dispatches no identity for form submissions. Unknown values fall back to `hashed`.
 
-There is no admin control for these keys in this release; set them in the `clicutcl_tracking_v2` option.
+There is no admin control for `form_capture` and `identity_policy` in this release; set them in the `clicutcl_tracking_v2` option.
 
 ## Unified Settings AJAX
 
@@ -463,13 +477,19 @@ Additional admin surfaces:
 
 - dashboard widget: quick status summary
   - on WooCommerce sites, for users who can `manage_woocommerce`, an "Order Attribution" row per window (last 7 and 30 days): "x of y orders carry attribution", with orders placed without marketing consent counted separately and left out of y; hidden when WooCommerce is inactive or a window has no orders
-- Site Health tests:
-  - cache/conflict detection
-  - admin heartbeat visibility
-  - attribution cookie visibility
+- Site Health tests (every ClickTrail test is listed on the Status tab with a "ClickTrail" badge):
+  - cache/conflict detection: the same layers as the Diagnostics conflict scan, read through the compatibility service
+  - admin heartbeat visibility: informational, `good` in every state ("not recorded in the last 24 hours" is expected until a ClickTrail admin screen is opened)
+  - attribution cookie visibility: informational, `good` in every state ("not in this admin request" is expected unless you arrived from a tagged link)
+  - attribution capture evidence (`clicutcl_capture_evidence`): whether a stored conversion or recent WooCommerce orders carry campaign data; never `recommended` on a site without conversions (until tracking health reports whether any conversion is stored, that state shows "No stored conversion carries campaign data yet" as `good`)
+  - form attribution fields (`clicutcl_form_mapping`): forms of Gravity Forms, WPForms, Formidable Forms and Forminator with all, some or none of the `ct_*` fields; not run in the weekly background check
+  - integrations runtime evidence (`clicutcl_integration_evidence`): detected integrations with capture off, detected but not runtime-tested, or with stored conversions; not run in the weekly background check, because it reads the distinct integration keys of every stored conversion (no index covers them; its cost grows with the table)
+  - Consent Mode verification (`clicutcl_consent_verification`): consent source against the detected consent plugins; an enabled Consent Mode always needs a browser check
+  - server-side delivery queue (`clicutcl_delivery_backlog`): queue counts and pending deliveries past the retry interval; `good` while delivery is off
   - conversion semantics (`good` in both modes): which `purchase_trigger` and `thank_you_lead` apply, the migration-notes pointer in legacy mode, and a hint when a block theme's WooCommerce order-confirmation template lacks the "Additional information" block
 - setup wizard step 3: with WooCommerce or EDD active, the summary adds "Purchases: counted when the order is paid" or "Purchases: counted at the thank-you page"
   - WooCommerce order attribution coverage (WooCommerce only): recommended when fewer than 50% of the last 7 days' eligible orders carry attribution, judged only from 10 eligible orders; consent-denied orders are excluded. The threshold and minimum are filterable (`clicutcl_attribution_coverage_threshold`, `clicutcl_attribution_coverage_min_orders`); there is no settings screen for them
+- Site Health > Info: a ClickTrail section (administrators only) with version, schema, modules, compatibility and delivery queue state; the endpoint host and the last delivery error are left out of the copied report. Field list in `docs/guides/OPERATIONS-RUNBOOK.md`, "Site Health > Info"
 
 ## Network Settings
 

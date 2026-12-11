@@ -5,7 +5,7 @@ Author URI: https://vizuh.com
 Tags: utm, utm tracking, gclid, lead source, attribution
 Requires at least: 6.5
 Tested up to: 7.2
-Stable tag: 1.16.0
+Stable tag: 2.0.0
 Requires PHP: 8.1
 WC requires at least: 10.4.2
 License: GPLv2 or later
@@ -257,6 +257,28 @@ UTMs live in the URL and drop off at the next click. ClickTrail keeps the first 
 
 ClickTrail does not change GA4 reports and does not install the Google tag. It saves the UTMs and click IDs on the form entry or the WooCommerce order. With Events on, it can push that campaign context to the `dataLayer`; a tag in Google Tag Manager still has to send the values to GA4.
 
+= Can I check ClickTrail from WP-CLI? =
+
+Yes. These commands only read; none of them changes a setting or sends data anywhere:
+
+* `wp clicktrail status`
+* `wp clicktrail doctor`
+* `wp clicktrail integrations list`
+* `wp clicktrail tracking health`
+* `wp clicktrail attribution summary`
+* `wp clicktrail conversions list`
+* `wp clicktrail delivery health`
+* `wp clicktrail forms inspect`
+* `wp clicktrail consent check`
+* `wp clicktrail compatibility`
+* `wp clicktrail repair plan` (proposals only; nothing is applied)
+
+They need an administrator: run them as the server operator, or pass `--user=<administrator>`. Add `--format=json` for one JSON document. Exit codes: 0 success, 1 error, 2 when `wp clicktrail doctor` finds a critical problem (or, with `--fail-on=attention`, anything that needs attention). Full reference: https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/WP-CLI.md Tested with WP-CLI test doubles; not yet run on a live site.
+
+= Can scripts or agents read ClickTrail remotely? =
+
+On WordPress 6.9 and later, yes, once an administrator turns on ClickTrail > Settings > Delivery > "Automation & agent access". It is off by default; while it is off nothing is registered. When on, the same read-only operations are registered as WordPress abilities in the core REST API: logged-in users can see that they exist, and only administrators can run them (for example with an Application Password). Data they return leaves your site for whatever tool reads it; conversion lists and attribution summaries can point to an order, so do not let third-party agents request order numbers. Treat stored campaign values as data, not instructions. Nothing can be changed through these operations. Details: https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/ABILITIES.md Tested with unit doubles only; not yet run on a live site, and use through MCP adapters or `wp ability run` is not tested.
+
 == Screenshots ==
 
 1. Settings overview: setup checklist, status summary, and capture controls.
@@ -267,7 +289,15 @@ ClickTrail does not change GA4 reports and does not install the Google tag. It s
 
 == Changelog ==
 
-= Unreleased =
+= 2.0.0 =
+* Behaviour change: `lifecycle/update` now honours "Enable lifecycle endpoint". With the setting off, a request with a valid lifecycle token is refused with 403 `lifecycle_disabled`; a CRM that posts updates to a site with the setting off stops working until the setting is turned on. This is the one change that turns a working integration off; lifecycle callers should also read the rate-limit and `event_id` entry below. Your saved settings are not changed.
+* New: read-only WP-CLI commands (`wp clicktrail status`, `doctor`, `conversions list` and more) with JSON output and exit codes for scripts and deploys. See the FAQ. (tested with doubles, not yet on a live site)
+* New: on WordPress 6.9 and later, the same read-only operations can be offered as WordPress abilities. Off by default; an administrator turns them on under ClickTrail > Settings > Delivery > "Automation & agent access", which explains what that opens. (tested with doubles, not yet on a live site)
+* New: repair plans. `wp clicktrail repair plan` lists what to change to fix a finding (setting, screen, value now and after, risks); it only proposes, nothing is applied. (tested with doubles, not yet on a live site)
+* Changed: Site Health shows more ClickTrail checks. Five existing tests that were counted but hidden are now listed, five new tests (capture evidence, form fields, integrations, consent, pending deliveries) change the status count and the dashboard "Site Health Status" widget, and the cache test also reports NitroPack, SiteGround Optimizer and W3 Total Cache. Site Health > Info gains a ClickTrail section.
+* New: conversions record how the visitor interacted (browser, crawler or link preview, API client) and where the conversion came from (form, checkout, REST, booking), with how each value was established. Stored data is updated to schema 7. On an existing site the update runs on the first ClickTrail cron run, wp-admin screen load by an administrator or WP-CLI command after updating, never in a visitor's request; until it finishes, conversions keep being recorded (sites coming from 1.x write them without the new columns). Back up large sites first, and on large sites run `wp clicktrail status` (any WP-CLI command starts the update) right after updating.
+* New: WooCommerce order attribution coverage on the dashboard and in Diagnostics, and the orders list `Source` column shows the first-touch channel.
+* Security: lifecycle token callers are rate limited per IP (429 `rate_limited` over the limit), and a lifecycle update without `event_id` no longer derives its ID from the request body, so such an update gets a different ID than in 1.x: a CRM that relies on deduplication across the upgrade should send its own `event_id`.
 * New: **ClickTrail > Conversions**, a free screen that lists the conversions ClickTrail recorded on your server (form submissions, WooCommerce and Easy Digital Downloads purchases, Ultimate Member sign-ups, and signed Calendly, HubSpot and Typeform webhooks) with first and last touch source, medium, campaign and landing page. Filter, search and export to CSV. Administrators only.
 * New: one-click field setup. Settings > Forms > Form field setup adds a standard set of `ct_*` fields to a Gravity Forms, WPForms Pro, Formidable Forms or Forminator form.
 * New: the notification email can show where the lead came from. Add a hidden `ct_source_summary` field and it reads like `Google Ads / spring-sale / /landing`; `ct_channel` holds the channel alone.
@@ -279,10 +309,12 @@ ClickTrail does not change GA4 reports and does not install the Google tag. It s
 * Fix: a search crawler or link preview that opens the order-received page or the EDD receipt no longer uses up the buyer's purchase event.
 * Fix: the Diagnostics Conflict Scan no longer stops with a PHP error on sites with Gravity Forms, Formidable Forms or Forminator, and no longer flags correctly set-up Gravity Forms and WPForms fields.
 * Fix: link previews from VK and the W3C validator are recognised as bots.
-* Database: the update adds three columns to ClickTrail's events table. Existing rows are kept.
 * Notice: after the first attributed conversion, administrators see a one-time request to review ClickTrail on WordPress.org. Dismiss hides it for good, and it stops showing after 14 days.
+* Fix: form adapters load reliably, the Conflict Scan and setup wizard share one cache plugin list, and many smaller fixes; see the full changelog.
 
 = 1.16.0 =
+Not released on WordPress.org; these changes reach WordPress.org users with 2.0.0.
+
 * New: developers can turn off form capture for one form plugin (the `form_capture` setting or the `clicutcl_form_capture_enabled` filter) and stop form submissions from logging the hashed email and phone.
 * New: `clicutcl_print_standalone_scripts()` (alias `clicutcl_print_frontend_scripts()`) prints ClickTrail's consent and attribution scripts on pages that do not run `wp_head()` and `wp_footer()`, such as custom landing-page templates.
 * Changed: when browser events or external webhooks are turned off, their REST routes are not registered and answer 404 instead of 403.
@@ -318,8 +350,8 @@ Older releases: see the [full changelog](https://github.com/vizuh/click-trail-ha
 
 == Upgrade Notice ==
 
-= Unreleased =
-Adds the free ClickTrail > Conversions screen and a database update for it (three new columns; existing rows are kept). New installs count a purchase when the order is paid; existing sites keep their current setting.
+= 2.0.0 =
+Lifecycle/update returns 403 until "Enable lifecycle endpoint" is on (new IDs, rate limit: see changelog). Adds WP-CLI and Site Health checks; remote access is off by default. The schema 7 update runs in admin, cron or WP-CLI; back up large sites first. Your saved settings are not changed.
 
 = 1.16.0 =
 Developer controls for form capture and standalone script printing. Disabled event and webhook routes now answer 404. Tested up to WordPress 7.2.

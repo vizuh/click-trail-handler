@@ -116,6 +116,8 @@ Current examples:
 - `form_readiness_contract` (pure fixture contract; no live diagnostics wiring)
 - `settings_backup_restore`
 - `queue_retry_semantics`
+- `agent_operations_cli`, `agent_operations_abilities`, `agent_repair_plans` (runtime surfaces `wp_cli` and
+  `abilities_api`; `source_present_runtime_unverified` until the real-WordPress checks of spec 048 have run)
 
 The Woo storefront, list, milestone, and Diagnostics lookup entries use
 `source_present_runtime_unverified`. Their structural smoke evidence is not a

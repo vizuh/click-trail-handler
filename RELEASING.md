@@ -56,12 +56,17 @@ Each release folder is created when the version is cut. The zip is built from th
 4. **Create the release folder**:
    ```
    dist/releases/VERSION/click-trail-handler-VERSION.zip
+   dist/releases/VERSION/clicktrail-skills-VERSION.zip
    dist/releases/VERSION/CHANGELOG.md
    ```
+   `clicktrail-skills-VERSION.zip` holds the agent skills from `skills/`. Build it with
+   `npm run make-skills-zip` once `AgentSkillsContractTest` is green, and move it from `dist/` into
+   the release folder. It is a GitHub release asset only: it never goes to WordPress.org.
 5. **Tag and publish the GitHub release** (GitHub always releases immediately at cut time — it runs ahead of WP.org by design):
    ```bash
    git tag vVERSION && git push origin vVERSION
    gh release create vVERSION dist/releases/VERSION/click-trail-handler-VERSION.zip \
+     dist/releases/VERSION/clicktrail-skills-VERSION.zip \
      --title "vVERSION — <one-line summary>" \
      --notes-file dist/releases/VERSION/CHANGELOG.md
    ```

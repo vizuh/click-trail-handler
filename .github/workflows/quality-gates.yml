@@ -52,6 +52,9 @@ jobs:
       - name: Test the ratchet itself
         run: npm run test:quality
 
+      - name: Validate the Playground lab (offline)
+        run: npm run test:playground
+
       - name: Compare quality gates with the base commit
         env:
           QUALITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

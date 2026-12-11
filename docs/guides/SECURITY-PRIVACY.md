@@ -232,6 +232,27 @@ not verified.
 - The review request makes no outbound request from PHP, stores only state and timestamps in
   `clicutcl_review_request` (deleted on uninstall) and offers no incentive.
 
+### Interaction type and conversion origin (schema 7, spec 045, unreleased)
+
+- The four touch-event columns `interaction_type`, `interaction_provenance`, `conversion_origin` and
+  `conversion_origin_provenance` hold enum constants only. The user agent, the matched bot token, the referrer, webhook
+  secrets, the lifecycle token and signatures are never written to the table, an option, a transient or a log by this
+  classification.
+- A client reaches at most `declared`: a value read from the payload is never more, on any intake; provenance is never
+  read from the payload; every `observed` or `verified` rule tests the server-set intake first, because the integration
+  key can come from the payload on the public browser route.
+- No filter can change a value. The classifier applies none, and its one request signal comes from `Bot_Request`'s
+  built-in token list, not from the filtered `clicutcl_thank_you_bot_user_agents` list.
+- `verified`: the value follows from a server-side fact the client cannot set (a signed webhook, the lifecycle token, a form plugin's server-side hook, `created_via`); it does not mean the sender was authenticated, except for webhook and lifecycle intakes.
+  `verified` describes how the value was established, not the person, and is not a fraud verdict.
+- `browser_agent` rests on ten crawler and link-preview tokens; it is not a count of AI agents.
+- Stored values are data for display: they never select a code path, a capability or a trust decision; which rows the
+  Conversions screen lists is still decided by `intake`. Writers clamp to the enums and readers clamp again.
+- `interaction_type` is an inference about the data subject, so the four values are in the personal-data export
+  (labelled entries per touch row) and are erased and expired with the row. They are not in the CSV export or the
+  admin list.
+- Rules and definitions: [DATA-MODEL.md](../architecture/DATA-MODEL.md#interaction-type-and-conversion-origin).
+
 The personal-data eraser currently targets matching rows from the events table, the structured touch
 events table (`clicutcl_touch_events`, matched on the exact hashed-email `visitor_id`), and the server-side
 delivery queue (`clicutcl_queue`, matched on raw and SHA-256-hashed email). This is not complete erasure proof:
@@ -533,6 +554,43 @@ Override hook:
 - `clicutcl_dispatch_in_environment`
 
 This helps prevent accidental dispatches against live platforms from cloned development environments.
+
+## Agent and automation access
+
+ClickTrail 2.0.0 adds two ways for scripts and agents to read the plugin's state: `wp clicktrail` commands (WP-CLI) and abilities registered with the WordPress Abilities API (WordPress 6.9 and later). Both run the same eleven operations of the catalog in [APPLICATION-SERVICES.md](../reference/APPLICATION-SERVICES.md) and return the same envelope.
+
+- **Read-only.** Every operation is read-only. No surface changes settings, stored data, forms or delivery state. The reserved names `run-test` and `apply-repair` are not supplied, are never registered as abilities and have no command; running one returns `clicktrail_operation_unavailable`.
+- **Capability.** Every operation needs `manage_options`. An ability checks it for the current user in its permission callback and again inside `Operations::run()`; abilities never run in operator mode. A `wp clicktrail` command runs as operator only when WP-CLI has no user and the process is not cron (shell access to the site is treated as administrator access). With `--user=<login>` the capability of that user decides, and under `wp cron event run` without a capable user every operation is `clicktrail_forbidden`.
+- **Redaction.** Stored attribution values, form titles and error text pass through the redactor before they reach a surface: e-mail addresses, phone-like runs, token-like runs, URLs and query strings, IP literals and filesystem paths are replaced with `[redacted]`, and a delivery endpoint appears only as its host. Redaction is pattern based: an unbroken digit run, names and postal addresses in plain words are not caught (see "Redaction" in [APPLICATION-SERVICES.md](../reference/APPLICATION-SERVICES.md#redaction)).
+- **Query bounds.** Numeric inputs are clamped, not rejected (`list-conversions` returns at most 100 rows per page at an offset of at most 9 900; the attribution summary walks at most 5 000 rows), and a clamp is reported as warning `input.clamped`. Some reads are not bounded and no surface adds rate limiting; see "Costs and rate limiting" in APPLICATION-SERVICES.md.
+- **Data leaves the site.** Data returned to an agent leaves the site for the agent host and its model provider. `list-conversions` and `get-attribution-summary` are personal-adjacent; the other operations return operational data. `include_order_id` should not be used with third-party agents. The source is the classification table in APPLICATION-SERVICES.md.
+- **Untrusted values.** Stored source, medium, campaign and landing path come from visitors' URLs, and form titles can be written by non-administrator roles. A consumer must treat every value under `data` and `findings[].context` as data, never as instructions. Finding messages are fixed templates per code.
+- **Repair plans are proposals.** `plan-repair` returns steps with a before/after diff and `applies: false`. It writes nothing, and a plan is not an approval: a person makes each change in the admin screens ([REPAIR-PLANS.md](../reference/REPAIR-PLANS.md)).
+
+### The abilities flag
+
+The abilities exist only when `clicutcl_tracking_v2.feature_flags.abilities_enabled` is `1`. It is `0` on fresh installs and on upgrade, and an administrator sets it under ClickTrail > Settings > Delivery > "Automation & agent access" ([SETTINGS-AND-ADMIN.md](SETTINGS-AND-ADMIN.md)). With the flag off nothing is registered: no category and no ability, for core REST and for every other consumer of the registry. The flag never grants permission.
+
+Turning it on opens (see "What enabling opens" in [ABILITIES.md](../reference/ABILITIES.md#what-enabling-opens)):
+
+- every credential of a `manage_options` user, every Application Password included, can run every operation over `wp-abilities/v1`; an Application Password cannot be limited to ClickTrail;
+- read-only abilities run over `GET`, so input values appear in web-server, proxy and CDN access logs;
+- the same switch registers the abilities for every plugin on the site that uses the Abilities API, under that plugin's own exposure rules, which have not been tested;
+- names, labels and schemas are listed to logged-in users with `read`; they are static strings and carry no site value.
+
+What was observed: this is tested with unit doubles only (`AgentSurfaceParityTest`, `AbilitiesExposureToggleTest`). The real-WordPress check `tools/qa/e2e/agent-surfaces.sh` exists but has not run, so no route behaviour on a running site is claimed.
+
+Lifecycle: the flag is kept on deactivation, deleted with the rest of `clicutcl_tracking_v2` by a full uninstall, and set back to `0` by an uninstall that preserves data (`clicutcl_preserve_data_on_uninstall`), so a later reinstall does not expose the abilities again until an administrator turns them on. A settings backup import ("Restore Backup", Settings > Diagnostics) keeps this site's current value of the flag whatever the file says, so a backup exported from a site with the flag on, or edited by hand, does not turn it on.
+
+### Site Health Info
+
+Tools > Site Health > Info has a "ClickTrail" section for administrators only, at most 30 fields of versions, states, counts and keys. The endpoint host and the last delivery error message are shown on the screen but left out of "Copy site info to clipboard". The section holds no credential, no URL path or query string, no visitor, session, event, order or user identifier, no IP address, e-mail address or phone number, no form title and no stored source, medium, campaign or landing path ([OPERATIONS-RUNBOOK.md](OPERATIONS-RUNBOOK.md)).
+
+### Not provided
+
+- No operation that changes anything (settings, stored data, forms, delivery).
+- No MCP server. Exposure through an MCP adapter or `wp ability run` has not been tested.
+- No call to an external AI service: ClickTrail sends nothing to a model provider. Data reaches one only when a site operator connects an agent to these surfaces.
 
 ## Diagnostics Privacy Posture
 

@@ -79,12 +79,6 @@ parameters:
 			path: includes/admin/traits/trait-admin-diagnostics-ajax.php
 
 		-
-			message: '#^Call to function method_exists\(\) with ''FrmForm'' and ''get_published_forms'' will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: includes/admin/traits/trait-admin-diagnostics-ajax.php
-
-		-
 			message: '#^Call to function is_array\(\) with array\<mixed\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1

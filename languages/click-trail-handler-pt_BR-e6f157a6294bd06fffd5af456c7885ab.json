@@ -1118,6 +1118,27 @@
       ],
       "Conflict scan found %d items worth reviewing.": [
         "A verificação de conflitos encontrou %d itens que merecem revisão."
+      ],
+      "Automation & agent access": [
+        "Automação e acesso de agentes"
+      ],
+      "Read-only access to ClickTrail diagnostics and attribution data for scripts and agents. WP-CLI needs no setting; the switch below adds remote access.": [
+        "Acesso somente leitura aos diagnósticos e aos dados de atribuição do ClickTrail para scripts e agentes. O WP-CLI não precisa de configuração; a chave abaixo adiciona o acesso remoto."
+      ],
+      "Allow remote read-only access through the WordPress Abilities API": [
+        "Permitir acesso remoto somente leitura pela Abilities API do WordPress"
+      ],
+      "Off by default. When on, any logged-in user can see that these read-only operations exist; only administrators can run them (for example with an Application Password). They return diagnostics, conversion lists and attribution data (source, medium, campaign), never secrets or visitor IDs. Nothing can be changed through them. WP-CLI commands (wp clicktrail …) work whether this is on or off.": [
+        "Desligado por padrão. Quando ligado, qualquer usuário conectado pode ver que essas operações somente leitura existem; só administradores podem executá-las (por exemplo, com uma senha de aplicativo). Elas retornam diagnósticos, listas de conversões e dados de atribuição (source, medium, campaign), nunca segredos ou IDs de visitantes. Nada pode ser alterado por meio delas. Os comandos WP-CLI (wp clicktrail …) funcionam com esta opção ligada ou desligada."
+      ],
+      "Requires WordPress 6.9 or later. WP-CLI commands (wp clicktrail …) work on this site.": [
+        "Requer o WordPress 6.9 ou mais recente. Os comandos WP-CLI (wp clicktrail …) funcionam neste site."
+      ],
+      "Before you turn this on: every Application Password of every administrator can then run these operations, and other plugins on this site that use the Abilities API can offer them to their own clients. Data returned to an agent leaves the site for the agent host and its model provider. Conversion lists and attribution summaries can point to an order and its customer; do not let third-party agents request order numbers (include_order_id). Uninstalling ClickTrail with data preserved turns this off again.": [
+        "Antes de ligar: toda senha de aplicativo de todo administrador poderá executar essas operações, e outros plugins deste site que usam a Abilities API podem oferecê-las aos próprios clientes. Os dados retornados a um agente saem do site para o host do agente e para o provedor do modelo. Listas de conversões e resumos de atribuição podem apontar para um pedido e o cliente dele; não deixe agentes de terceiros pedirem números de pedido (include_order_id). Desinstalar o ClickTrail mantendo os dados desliga esta opção de novo."
+      ],
+      "What this opens, in detail (ABILITIES.md on GitHub)": [
+        "O que isto abre, em detalhe (ABILITIES.md no GitHub, em inglês)"
       ]
     }
   }
