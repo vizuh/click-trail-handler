@@ -167,14 +167,14 @@ class Conversions_Query {
 	 * @return string
 	 */
 	public static function where_sql( $db, int $blog_id, array $filters, string $tz = 'UTC' ): string {
-		$events         = array_keys( self::CONVERSION_EVENTS );
-		$event_in       = implode( ', ', array_fill( 0, count( $events ), '%s' ) );
-		$trusted_in     = implode( ', ', array_fill( 0, count( self::TRUSTED_INTAKES ), '%s' ) );
-		$legacy_in      = implode( ', ', array_fill( 0, count( self::LEGACY_TRUSTED_EVENTS ), '%s' ) );
-		$clauses        = array();
-		$clauses[]      = $db->prepare( 'blog_id = %d', $blog_id );
-		$clauses[]      = $db->prepare( "event_name IN ( {$event_in} )", ...$events );
-		$clauses[]      = $db->prepare( "( intake IN ( {$trusted_in} ) OR ( intake IS NULL AND event_name IN ( {$legacy_in} ) ) )", ...array_merge( self::TRUSTED_INTAKES, self::LEGACY_TRUSTED_EVENTS ) );
+		$events     = array_keys( self::CONVERSION_EVENTS );
+		$event_in   = implode( ', ', array_fill( 0, count( $events ), '%s' ) );
+		$trusted_in = implode( ', ', array_fill( 0, count( self::TRUSTED_INTAKES ), '%s' ) );
+		$legacy_in  = implode( ', ', array_fill( 0, count( self::LEGACY_TRUSTED_EVENTS ), '%s' ) );
+		$clauses    = array();
+		$clauses[]  = $db->prepare( 'blog_id = %d', $blog_id );
+		$clauses[]  = $db->prepare( "event_name IN ( {$event_in} )", ...$events );
+		$clauses[]  = $db->prepare( "( intake IN ( {$trusted_in} ) OR ( intake IS NULL AND event_name IN ( {$legacy_in} ) ) )", ...array_merge( self::TRUSTED_INTAKES, self::LEGACY_TRUSTED_EVENTS ) );
 
 		if ( '' !== $filters['from'] ) {
 			$clauses[] = $db->prepare( 'created_at >= %s', self::to_utc( $filters['from'] . ' 00:00:00', $tz ) );
@@ -304,7 +304,7 @@ class Conversions_Query {
 		while ( $visited < $limit ) {
 			$take  = min( $batch, $limit - $visited );
 			$bound = $last_id > 0 ? $wpdb->prepare( ' AND id < %d', $last_id ) : '';
-			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::COLUMNS . " FROM {$table} {$where}{$bound} ORDER BY id DESC LIMIT %d", $take ), ARRAY_A );
+			$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::COLUMNS . " FROM {$table} {$where}{$bound} ORDER BY id DESC LIMIT %d", $take ), ARRAY_A );
 			if ( ! is_array( $rows ) || array() === $rows ) {
 				break;
 			}
@@ -333,7 +333,7 @@ class Conversions_Query {
 
 		$table = $wpdb->prefix . 'clicutcl_touch_events';
 		$where = self::where_sql( $wpdb, self::blog_id(), self::normalize_filters( array() ) );
-		$keys = $wpdb->get_col( "SELECT DISTINCT integration FROM {$table} {$where} AND integration IS NOT NULL ORDER BY integration ASC LIMIT 50" );
+		$keys  = $wpdb->get_col( "SELECT DISTINCT integration FROM {$table} {$where} AND integration IS NOT NULL ORDER BY integration ASC LIMIT 50" );
 		return is_array( $keys ) ? array_values( array_filter( array_map( 'sanitize_key', $keys ) ) ) : array();
 	}
 
@@ -368,25 +368,25 @@ class Conversions_Query {
 		// log_submission(), the WooCommerce/EDD meta platform, or the webhook
 		// provider key.
 		$labels = array(
-			'contact-form-7'     => 'Contact Form 7',
-			'elementor_forms'    => 'Elementor Forms',
-			'everestforms'       => 'Everest Forms',
-			'fluentform'         => 'Fluent Forms',
-			'formidable'         => 'Formidable Forms',
-			'forminator'         => 'Forminator',
-			'gravityforms'       => 'Gravity Forms',
-			'jetformbuilder'     => 'JetFormBuilder',
-			'kadence_forms'      => 'Kadence Blocks Forms',
-			'metform'            => 'MetForm',
-			'ninjaforms'         => 'Ninja Forms',
-			'sureforms'          => 'SureForms',
-			'wpforms'            => 'WPForms',
-			'woocommerce'        => 'WooCommerce',
-			'edd'                => 'Easy Digital Downloads',
-			'ultimate-member'    => 'Ultimate Member',
-			'calendly'           => 'Calendly',
-			'hubspot'            => 'HubSpot',
-			'typeform'           => 'Typeform',
+			'contact-form-7'  => 'Contact Form 7',
+			'elementor_forms' => 'Elementor Forms',
+			'everestforms'    => 'Everest Forms',
+			'fluentform'      => 'Fluent Forms',
+			'formidable'      => 'Formidable Forms',
+			'forminator'      => 'Forminator',
+			'gravityforms'    => 'Gravity Forms',
+			'jetformbuilder'  => 'JetFormBuilder',
+			'kadence_forms'   => 'Kadence Blocks Forms',
+			'metform'         => 'MetForm',
+			'ninjaforms'      => 'Ninja Forms',
+			'sureforms'       => 'SureForms',
+			'wpforms'         => 'WPForms',
+			'woocommerce'     => 'WooCommerce',
+			'edd'             => 'Easy Digital Downloads',
+			'ultimate-member' => 'Ultimate Member',
+			'calendly'        => 'Calendly',
+			'hubspot'         => 'HubSpot',
+			'typeform'        => 'Typeform',
 		);
 		$key    = is_string( $key ) ? sanitize_key( $key ) : '';
 		if ( '' === $key ) {

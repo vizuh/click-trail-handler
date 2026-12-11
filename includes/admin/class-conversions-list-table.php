@@ -187,7 +187,7 @@ class Conversions_List_Table extends \WP_List_Table {
 	 * @return string
 	 */
 	private function touch_cell( $source, $medium, $campaign, string $landing ): string {
-		$value = static function ( $v ): string {
+		$value    = static function ( $v ): string {
 			return is_scalar( $v ) && '' !== (string) $v ? (string) $v : '';
 		};
 		$source   = $value( $source );
