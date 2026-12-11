@@ -305,10 +305,10 @@ class Everest_Forms_Adapter extends Abstract_Form_Adapter {
 	private function entry_has_meta( $entry_id, $meta_key ) {
 		global $wpdb;
 
-		$table = $this->entry_meta_table();
 		$count = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Write-if-missing check on a repeat submission.
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE entry_id = %d AND meta_key = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name built from $wpdb->prefix and a constant.
+				'SELECT COUNT(*) FROM %i WHERE entry_id = %d AND meta_key = %s',
+				$this->entry_meta_table(),
 				$entry_id,
 				$meta_key
 			)

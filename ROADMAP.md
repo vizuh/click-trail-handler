@@ -64,6 +64,9 @@ in a real WordPress with evidence under `tools/qa/e2e/`), **Planned**.
   orders and consent; drops "first and last touch" and "cache-safe") and much of the description. If both ship in one
   release, a rank change cannot be credited to the tag alone. For a clean read, release the tag first and the copy
   later, or record both changes against the same measurement dates.
+- Title wording (2026-12-11, same unreleased readme): "Forms & WooCommerce" became "Forms and WooCommerce" because
+  Plugin Check's `trademarked_term` warning allows the term only after "for", "with", "using" or "and" (the `&` is
+  dropped from the slug). Same words otherwise; one more confound for the same measurement dates.
 
 ### Unattributed conversions are not listed
 

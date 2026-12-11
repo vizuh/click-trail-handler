@@ -1,6 +1,6 @@
 <?php
 /**
- * UTM link builder for the Settings Capture tab (#261).
+ * UTM link builder for the ClickTrail > Link Builder screen (#261).
  *
  * @package ClickTrail
  */

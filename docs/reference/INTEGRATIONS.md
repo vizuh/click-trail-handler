@@ -745,7 +745,7 @@ it gives an ads label from `utm_source` (`Paid Search` / `Paid Social` for an un
 link tagged only `utm_source=newsletter&utm_medium=email` with no referrer is stored as `Unknown`. The PHP resolver
 uses the same list (`Gf_Channel_Resolver::PAID_MEDIUMS`) and the same paid-medium step (#266). Cases with `utm_medium` live in
 `tests/fixtures/channel-medium/cases.json`, run by the same two tests and by `tests/unit/UtmLinkBuilderTest.php`.
-The Settings Capture tab's UTM link builder shows this result for a link before it is used (see
+The ClickTrail > Link Builder screen shows this result for a link before it is used (see
 `docs/guides/SETTINGS-AND-ADMIN.md`).
 
 ## Browser Event and Analytics Helpers

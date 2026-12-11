@@ -245,6 +245,17 @@
         return __('Not a valid value (control characters or a malformed URL):', 'click-trail-handler') + ' ' + label;
     }
 
+    function utmFieldHelp(field) {
+        return {
+            url: __('The page people land on after the click.', 'click-trail-handler'),
+            source: __('Who sends the traffic, for example google, facebook or newsletter.', 'click-trail-handler'),
+            medium: __('The kind of traffic, for example cpc, paid_social or email.', 'click-trail-handler'),
+            campaign: __('Your name for the campaign, for example spring-sale.', 'click-trail-handler'),
+            term: __('The paid keyword, if there is one.', 'click-trail-handler'),
+            content: __('Tells apart ads or links in the same campaign.', 'click-trail-handler')
+        }[field] || '';
+    }
+
     function UtmLinkBuilder() {
         var valuesState = useState({});
         var values = valuesState[0];
@@ -272,7 +283,10 @@
             setCopyStatus('');
         }
 
-        function build() {
+        function build(event) {
+            if (event && typeof event.preventDefault === 'function') {
+                event.preventDefault();
+            }
             var payload = {};
             UTM_FIELDS.forEach(function (field) {
                 payload[field] = String(values[field] || '');
@@ -310,9 +324,26 @@
             });
         }
 
+        function renderField(field) {
+            return el('div', {
+                key: 'utm-' + field,
+                className: 'clicktrail-setting-block clicktrail-link-builder__field' + (errors[field] ? ' has-error' : '')
+            }, el(TextControl, {
+                label: utmFieldLabel(field),
+                help: utmFieldHelp(field),
+                value: String(values[field] || ''),
+                placeholder: field === 'url' ? 'https://example.com/offer' : '',
+                type: field === 'url' ? 'url' : 'text',
+                onChange: function (value) {
+                    change(field, value);
+                }
+            }));
+        }
+
         var messages = [];
+        var warnings = [];
         if (result) {
-            var warnings = Array.isArray(result.warnings) ? result.warnings : [];
+            warnings = Array.isArray(result.warnings) ? result.warnings : [];
             var notes = Array.isArray(result.notes) ? result.notes : [];
             if (warnings.indexOf('unknown') !== -1) {
                 messages.push({ warning: true, text: __('A click on this link that arrives without a referrer will be stored as Unknown. Check the source and medium.', 'click-trail-handler') });
@@ -328,24 +359,18 @@
             }
         }
 
-        return el(AppCard, {
-            sectionId: 'capture-utm-builder',
-            icon: 'dashicons-admin-links',
-            title: __('UTM link builder', 'click-trail-handler'),
-            description: __('Build a tagged campaign link and see which channel ClickTrail will give it. Nothing is saved.', 'click-trail-handler')
-        }, [
-            el('div', { key: 'fields' }, UTM_FIELDS.map(function (field) {
-                return wrapControl('utm-' + field, el(TextControl, {
-                    label: utmFieldLabel(field),
-                    value: String(values[field] || ''),
-                    placeholder: field === 'url' ? 'https://example.com/offer' : '',
-                    onChange: function (value) {
-                        change(field, value);
-                    }
-                }));
-            })),
+        var formCard = el(AppCard, {
+            key: 'form',
+            sectionId: 'link-builder-details',
+            icon: 'dashicons-edit',
+            title: __('Campaign details', 'click-trail-handler'),
+            description: __('Where the link goes and how it is tagged. Values are lower-cased and encoded for you.', 'click-trail-handler')
+        }, el('form', { className: 'clicktrail-link-builder__form', onSubmit: build, noValidate: true }, [
+            el('div', { key: 'url', className: 'clicktrail-field-row' }, [renderField('url')]),
+            el('div', { key: 'required', className: 'clicktrail-field-row clicktrail-field-row--3' }, ['source', 'medium', 'campaign'].map(renderField)),
+            el('div', { key: 'optional', className: 'clicktrail-field-row clicktrail-field-row--2' }, ['term', 'content'].map(renderField)),
             Object.keys(errors).length
-                ? el('div', { key: 'errors' }, Object.keys(errors).map(function (field) {
+                ? el('div', { key: 'errors', className: 'clicktrail-link-builder__errors', role: 'alert' }, Object.keys(errors).map(function (field) {
                     return el(InlineNotice, {
                         key: 'error-' + field,
                         warning: true,
@@ -356,39 +381,82 @@
                     });
                 }))
                 : null,
-            el('div', { key: 'actions', className: 'clicktrail-setting-block' }, el(Button, {
-                variant: 'secondary',
+            el('div', { key: 'actions', className: 'clicktrail-link-builder__actions' }, el(Button, {
+                variant: 'primary',
+                type: 'submit',
                 isBusy: busy,
-                disabled: busy,
-                onClick: build
-            }, __('Build link', 'click-trail-handler'))),
-            result
-                ? el('div', { key: 'result' }, [
-                    wrapControl('utm-output', el(TextControl, {
-                        label: __('Tagged link', 'click-trail-handler'),
-                        value: String(result.url || ''),
-                        readOnly: true,
-                        onChange: function () {}
-                    })),
-                    el('div', { key: 'copy', className: 'clicktrail-setting-block' }, [
-                        el(Button, { key: 'copy-button', variant: 'secondary', onClick: copy }, __('Copy link', 'click-trail-handler')),
-                        copyStatus ? el('span', { key: 'copy-status', role: 'status' }, ' ' + copyStatus) : null
-                    ]),
-                    el(InlineNotice, {
-                        key: 'channel',
-                        icon: 'dashicons-chart-area',
-                        text: __('Channel ClickTrail gives this link:', 'click-trail-handler') + ' ' + String(result.channel || '')
-                    })
-                ].concat(messages.map(function (message, index) {
-                    return el(InlineNotice, {
-                        key: 'message-' + index,
-                        warning: !!message.warning,
-                        icon: message.warning ? 'dashicons-warning' : 'dashicons-info-outline',
-                        text: message.text
-                    });
-                })))
-                : null,
-            el('p', { key: 'referrer-note', className: 'description' }, __('The check assumes the click arrives without a referrer. A click with a referrer, for example a link clicked on facebook.com, can get a different channel.', 'click-trail-handler'))
+                disabled: busy
+            }, __('Build link', 'click-trail-handler')))
+        ]));
+
+        var resultBody = result
+            ? [
+                el('div', {
+                    key: 'channel',
+                    className: 'clicktrail-diagnostic-stat clicktrail-diagnostic-stat--' + (warnings.length ? 'warn' : 'ok') + ' clicktrail-link-builder__channel'
+                }, [
+                    el('div', { key: 'label', className: 'clicktrail-diagnostic-stat__label' }, __('Channel ClickTrail gives this link:', 'click-trail-handler')),
+                    el('div', { key: 'value', className: 'clicktrail-diagnostic-stat__value' }, String(result.channel || ''))
+                ]),
+                el('div', { key: 'output', className: 'clicktrail-setting-block clicktrail-link-builder__output' }, el(TextareaControl, {
+                    label: __('Tagged link', 'click-trail-handler'),
+                    value: String(result.url || ''),
+                    readOnly: true,
+                    rows: 3,
+                    onChange: function () {}
+                })),
+                el('div', { key: 'copy', className: 'clicktrail-link-builder__actions' }, [
+                    el(Button, { key: 'copy-button', variant: 'primary', onClick: copy }, __('Copy link', 'click-trail-handler')),
+                    copyStatus ? el('span', { key: 'copy-status', className: 'clicktrail-link-builder__copy-status', role: 'status' }, copyStatus) : null
+                ])
+            ].concat(messages.map(function (message, index) {
+                return el(InlineNotice, {
+                    key: 'message-' + index,
+                    warning: !!message.warning,
+                    icon: message.warning ? 'dashicons-warning' : 'dashicons-info-outline',
+                    text: message.text
+                });
+            }))
+            : [
+                el('p', { key: 'empty', className: 'clicktrail-link-builder__empty' }, __('Fill in the landing page, source, medium and campaign, then select Build link. The tagged link and the channel ClickTrail gives it appear here.', 'click-trail-handler'))
+            ];
+
+        var resultCard = el(AppCard, {
+            key: 'result',
+            sectionId: 'link-builder-result',
+            icon: 'dashicons-admin-links',
+            title: __('Your link', 'click-trail-handler'),
+            description: __('Nothing is saved.', 'click-trail-handler')
+        }, resultBody.concat([
+            el('p', { key: 'referrer-note', className: 'description clicktrail-link-builder__note' }, __('The check assumes the click arrives without a referrer. A click with a referrer, for example a link clicked on facebook.com, can get a different channel.', 'click-trail-handler'))
+        ]));
+
+        return el('div', { className: 'clicktrail-link-builder' }, [
+            el('div', { key: 'main', className: 'clicktrail-link-builder__main' }, formCard),
+            el('div', { key: 'side', className: 'clicktrail-link-builder__side', 'aria-live': 'polite' }, resultCard)
+        ]);
+    }
+
+    function PageHeader(props) {
+        return el('div', { className: 'clicktrail-page-header' }, [
+            el('div', { key: 'title', className: 'clicktrail-page-title' }, [
+                el('span', { key: 'eyebrow', className: 'clicktrail-page-eyebrow' }, config.pageTitle || 'ClickTrail'),
+                el('h1', { key: 'heading' }, props.title || ''),
+                props.description
+                    ? el('p', { key: 'desc', className: 'clicktrail-page-description' }, props.description)
+                    : null
+            ])
+        ]);
+    }
+
+    function LinkBuilderPage() {
+        return el('div', { className: 'clicktrail-settings-app clicktrail-link-builder-page' }, [
+            el(PageHeader, {
+                key: 'header',
+                title: __('Link Builder', 'click-trail-handler'),
+                description: __('Tag a campaign link and see which channel ClickTrail will file its visits under, before you publish it.', 'click-trail-handler')
+            }),
+            el(UtmLinkBuilder, { key: 'builder' })
         ]);
     }
 
@@ -447,6 +515,53 @@
         }, el('div', { className: 'clicktrail-diagnostics-grid clicktrail-diagnostics-grid--compact' }, items.map(renderItem)));
     }
 
+    // Settings opens on the tabs: the status pills stay visible, the full checklist opens on demand
+    // (and starts open when a check needs review).
+    function SetupOverview(props) {
+        var items = Array.isArray(props.items) ? props.items : [];
+        var attention = items.filter(function (item) {
+            return item && item.status === 'attention';
+        }).length;
+        var openState = useState(attention > 0);
+        var open = openState[0];
+        var setOpen = openState[1];
+        var sprintf = wp.i18n && typeof wp.i18n.sprintf === 'function' ? wp.i18n.sprintf : function (format, value) {
+            return String(format).replace('%d', String(value));
+        };
+        var reviewText = attention
+            ? sprintf(
+                wp.i18n && typeof wp.i18n._n === 'function'
+                    ? wp.i18n._n('%d check needs review', '%d checks need review', attention, 'click-trail-handler')
+                    : '%d checks need review',
+                attention
+            )
+            : '';
+
+        return el('div', { className: 'clicktrail-setup-overview' + (open ? ' is-open' : '') }, [
+            el('div', { key: 'bar', className: 'clicktrail-setup-overview__bar' }, [
+                el(SummaryBar, { key: 'summary', items: props.statusItems || [] }),
+                items.length
+                    ? el('div', { key: 'toggle', className: 'clicktrail-setup-overview__actions' }, [
+                        reviewText
+                            ? el('span', { key: 'review', className: 'clicktrail-setup-overview__review' }, reviewText)
+                            : null,
+                        el(Button, {
+                            key: 'button',
+                            variant: 'secondary',
+                            'aria-expanded': open ? 'true' : 'false',
+                            onClick: function () {
+                                setOpen(!open);
+                            }
+                        }, open ? __('Hide setup checklist', 'click-trail-handler') : __('Show setup checklist', 'click-trail-handler'))
+                    ])
+                    : null
+            ]),
+            open && items.length
+                ? el(SetupChecklist, { key: 'checklist', items: items, onNavigate: props.onNavigate })
+                : null
+        ]);
+    }
+
     function App() {
         var settingsState = useState(deepClone(config.settings || {}));
         var settings = settingsState[0];
@@ -496,7 +611,7 @@
         var setConnectResults = connectResultsState[1];
 
         var tabs = config.tabs || {};
-        var tabOrder = ['capture', 'forms', 'events', 'delivery'];
+        var tabOrder = ['capture', 'forms', 'events', 'privacy', 'delivery'];
         var activeMeta = tabs[activeTab] || tabs.capture || {};
         var settingsBaseUrl = getIn(settings, 'urls.settings', '');
         var registry = config.registry || {};
@@ -987,8 +1102,7 @@
                     renderTextarea('capture.embed_domains', __('Embedded widget hosts', 'click-trail-handler'), __('Exact hosts of booking or form iframes your own script loads. Your script calls window.ClickTrail.decorateEmbedUrl(url) to add UTMs and one click ID.', 'click-trail-handler'), {
                         placeholder: 'booking.example.com'
                     })
-                ]),
-                el(UtmLinkBuilder, { key: 'capture-utm-builder' })
+                ])
             ];
         }
 
@@ -1388,11 +1502,54 @@
             ]);
         }
 
+        function renderPrivacyTab() {
+            return [
+                el(AppCard, {
+                    key: 'delivery-privacy',
+                    sectionId: 'delivery-privacy',
+                    icon: 'dashicons-privacy',
+                    title: __('Privacy & consent', 'click-trail-handler'),
+                    description: __('Control when tracking is allowed to start and which consent signals ClickTrail should use.', 'click-trail-handler')
+                }, [
+                    renderToggle('delivery.privacy.enabled', __('Enable consent mode', 'click-trail-handler'), __('Gate attribution and event collection until consent requirements are satisfied.', 'click-trail-handler')),
+                    renderSelect('delivery.privacy.mode', __('Consent behavior', 'click-trail-handler'), __('Strict: nothing is stored until the visitor agrees. Relaxed: campaign data is stored until the visitor declines. Region-based: consent is required in the regions below, and everywhere when the visitor\'s country is unknown; a developer filter or a trusted CDN country header supplies the country.', 'click-trail-handler'), {
+                        disabled: !consentEnabled
+                    }, [
+                        { label: __('Strict', 'click-trail-handler'), value: 'strict' },
+                        { label: __('Relaxed', 'click-trail-handler'), value: 'relaxed' },
+                        { label: __('Region-based', 'click-trail-handler'), value: 'geo' }
+                    ]),
+                    renderTextarea('delivery.privacy.regions', __('Regions requiring consent', 'click-trail-handler'), __('One region per line. Examples: EEA, UK, CA, US-CA.', 'click-trail-handler'), {
+                        disabled: !consentEnabled,
+                        rows: 3,
+                        placeholder: 'EEA\nUK'
+                    }),
+                    renderSelect('delivery.privacy.cmp_source', __('Consent source', 'click-trail-handler'), __('Which consent platform ClickTrail should listen to. ClickTrail buffers landing-page attribution to sessionStorage before consent resolves, so first-touch UTMs and click IDs are preserved even when the banner is accepted on a later page.', 'click-trail-handler'), {
+                        disabled: !consentEnabled
+                    }, [
+                        { label: __('Auto-detect', 'click-trail-handler'), value: 'auto' },
+                        { label: __('ClickTrail plugin', 'click-trail-handler'), value: 'plugin' },
+                        { label: __('Cookiebot', 'click-trail-handler'), value: 'cookiebot' },
+                        { label: __('OneTrust', 'click-trail-handler'), value: 'onetrust' },
+                        { label: __('Complianz', 'click-trail-handler'), value: 'complianz' },
+                        { label: __('CookieYes', 'click-trail-handler'), value: 'cookieyes' },
+                        { label: __('WP Consent API', 'click-trail-handler'), value: 'wp_consent_api' },
+                        { label: __('Google Tag Manager', 'click-trail-handler'), value: 'gtm' },
+                        { label: __('Custom', 'click-trail-handler'), value: 'custom' }
+                    ]),
+                    renderText('delivery.privacy.cmp_timeout_ms', __('Consent wait time (ms)', 'click-trail-handler'), __('How long ClickTrail should wait for a consent signal before continuing.', 'click-trail-handler'), {
+                        disabled: !consentEnabled,
+                        type: 'number'
+                    })
+                ])
+            ];
+        }
+
         function renderDeliveryTab() {
             return [
                 el(InlineNotice, {
                     key: 'delivery-note',
-                    text: __('Delivery controls cover transport, consent, queue health, and the safeguards that keep outbound tracking reliable. Most sites only need the server-side transport card and privacy controls.', 'click-trail-handler')
+                    text: __('Most sites only need the server-side transport card. Consent settings are on the Privacy tab.', 'click-trail-handler')
                 }),
                 serverLocked
                     ? el(InlineNotice, {
@@ -1438,44 +1595,6 @@
                         disabled: serverLocked || !serverEnabled
                     })
                 ]),
-                el(AppCard, {
-                    key: 'delivery-privacy',
-                    sectionId: 'delivery-privacy',
-                    icon: 'dashicons-privacy',
-                    title: __('Privacy & consent', 'click-trail-handler'),
-                    description: __('Control when tracking is allowed to start and which consent signals ClickTrail should use.', 'click-trail-handler')
-                }, [
-                    renderToggle('delivery.privacy.enabled', __('Enable consent mode', 'click-trail-handler'), __('Gate attribution and event collection until consent requirements are satisfied.', 'click-trail-handler')),
-                    renderSelect('delivery.privacy.mode', __('Consent behavior', 'click-trail-handler'), __('Choose whether consent is always required, never required, or region-based.', 'click-trail-handler'), {
-                        disabled: !consentEnabled
-                    }, [
-                        { label: __('Strict', 'click-trail-handler'), value: 'strict' },
-                        { label: __('Relaxed', 'click-trail-handler'), value: 'relaxed' },
-                        { label: __('Region-based', 'click-trail-handler'), value: 'geo' }
-                    ]),
-                    renderTextarea('delivery.privacy.regions', __('Regions requiring consent', 'click-trail-handler'), __('One region per line. Examples: EEA, UK, CA, US-CA.', 'click-trail-handler'), {
-                        disabled: !consentEnabled,
-                        rows: 3,
-                        placeholder: 'EEA\nUK'
-                    }),
-                    renderSelect('delivery.privacy.cmp_source', __('Consent source', 'click-trail-handler'), __('Which consent platform ClickTrail should listen to. ClickTrail buffers landing-page attribution to sessionStorage before consent resolves, so first-touch UTMs and click IDs are preserved even when the banner is accepted on a later page.', 'click-trail-handler'), {
-                        disabled: !consentEnabled
-                    }, [
-                        { label: __('Auto-detect', 'click-trail-handler'), value: 'auto' },
-                        { label: __('ClickTrail plugin', 'click-trail-handler'), value: 'plugin' },
-                        { label: __('Cookiebot', 'click-trail-handler'), value: 'cookiebot' },
-                        { label: __('OneTrust', 'click-trail-handler'), value: 'onetrust' },
-                        { label: __('Complianz', 'click-trail-handler'), value: 'complianz' },
-                        { label: __('CookieYes', 'click-trail-handler'), value: 'cookieyes' },
-                        { label: __('WP Consent API', 'click-trail-handler'), value: 'wp_consent_api' },
-                        { label: __('Google Tag Manager', 'click-trail-handler'), value: 'gtm' },
-                        { label: __('Custom', 'click-trail-handler'), value: 'custom' }
-                    ]),
-                    renderText('delivery.privacy.cmp_timeout_ms', __('Consent wait time (ms)', 'click-trail-handler'), __('How long ClickTrail should wait for a consent signal before continuing.', 'click-trail-handler'), {
-                        disabled: !consentEnabled,
-                        type: 'number'
-                    })
-                ]),
                 renderDeliveryHealth(),
                 renderDeliveryAgents(),
                 el(AppCard, {
@@ -1514,6 +1633,9 @@
             if (activeTab === 'events') {
                 return renderEventsTab();
             }
+            if (activeTab === 'privacy') {
+                return renderPrivacyTab();
+            }
             if (activeTab === 'delivery') {
                 return renderDeliveryTab();
             }
@@ -1521,15 +1643,11 @@
         }
 
         return el('div', { className: 'clicktrail-settings-app' }, [
-            el('div', { key: 'header', className: 'clicktrail-page-header' }, [
-                el('div', { key: 'title', className: 'clicktrail-page-title' }, [
-                    el('span', { key: 'eyebrow', className: 'clicktrail-page-eyebrow' }, config.pageTitle || 'ClickTrail'),
-                    el('h1', { key: 'heading' }, activeMeta.title || __('ClickTrail', 'click-trail-handler')),
-                    activeMeta.description
-                        ? el('p', { key: 'desc', className: 'clicktrail-page-description' }, activeMeta.description)
-                        : null
-                ])
-            ]),
+            el(PageHeader, {
+                key: 'header',
+                title: __('Settings', 'click-trail-handler'),
+                description: __('Choose what ClickTrail captures, how it reaches your forms, what it asks consent for and where it sends events.', 'click-trail-handler')
+            }),
             config.migrationNotice
                 ? el(Notice, {
                     key: 'migration',
@@ -1547,9 +1665,8 @@
                     }
                 }, notice.message || '')
                 : null,
-            el(SetupChecklist, { key: 'checklist', items: setupChecklist, onNavigate: navigateChecklistItem }),
+            el(SetupOverview, { key: 'overview', items: setupChecklist, statusItems: computeStatusItems(), onNavigate: navigateChecklistItem }),
             loading ? el('div', { key: 'loading', style: { marginBottom: '12px' } }, el(Spinner)) : null,
-            el(SummaryBar, { key: 'summary', items: computeStatusItems() }),
             el('h2', { key: 'tabs', className: 'nav-tab-wrapper clicktrail-app-tabs' }, tabOrder.map(function (slug) {
                 var tab = tabs[slug] || {};
                 return el('a', {
@@ -1569,6 +1686,9 @@
                     tab.label || slug
                 ]);
             })),
+            activeMeta.description
+                ? el('p', { key: 'tab-intro', className: 'clicktrail-tab-intro' }, activeMeta.description)
+                : null,
             el('div', { key: 'panel', className: 'clicktrail-settings-panel' }, renderActiveTab()),
             el('div', { key: 'actions', className: 'clicktrail-save-bar' }, [
                 el(Button, {
@@ -1589,15 +1709,17 @@
     }
 
     function mount() {
-        var root = document.getElementById('clicutcl-admin-settings-root');
+        var builderRoot = document.getElementById('clicutcl-link-builder-root');
+        var root = builderRoot || document.getElementById('clicutcl-admin-settings-root');
+        var component = builderRoot ? LinkBuilderPage : App;
         if (!root) {
             return;
         }
 
         if (typeof wp.element.createRoot === 'function') {
-            wp.element.createRoot(root).render(el(App));
+            wp.element.createRoot(root).render(el(component));
         } else if (typeof wp.element.render === 'function') {
-            wp.element.render(el(App), root);
+            wp.element.render(el(component), root);
         }
     }
 

@@ -93,8 +93,8 @@ namespace {
 			if ( is_array( $q ) && 0 === strpos( $q['sql'], 'SHOW TABLES LIKE' ) ) {
 				return $this->has_meta_table ? $q['args'][0] : null;
 			}
-			if ( is_array( $q ) && false !== strpos( $q['sql'], 'SELECT COUNT(*) FROM wp_evf_entrymeta' ) ) {
-				return (string) count( $this->meta_rows( (int) $q['args'][0], (string) $q['args'][1] ) );
+			if ( is_array( $q ) && 0 === strpos( $q['sql'], 'SELECT COUNT(*) FROM %i ' ) && 'wp_evf_entrymeta' === $q['args'][0] ) {
+				return (string) count( $this->meta_rows( (int) $q['args'][1], (string) $q['args'][2] ) );
 			}
 			return $this->claim_get_var( $q );
 		}

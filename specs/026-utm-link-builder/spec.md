@@ -6,6 +6,8 @@
 
 **Status**: Implemented in the PR for branch `ccr-91ff6eaf-3k60n9-utm-link-builder` (Settings Capture tab card, defaults for both clarifications). FR-003/FR-004 (shared PHP medium constant and paid-medium step) are left to draft PR #266; until it lands the builder reports `Unknown` plus the paid-medium note for links such as `google`/`cpc`, and the fixture holds only cases both classifiers agree on, so SC-002's paid-medium cases are not yet covered. Unverified: the card in a real browser and WordPress.
 
+**Status update (2026-12-11)**: #266 has landed, so `google`/`cpc` now reports Google Ads (re-run through `Utm_Link_Builder` on a local WordPress 7.2 site). The builder moved off the Capture tab to its own screen, ClickTrail > Link Builder (`page=clicutcl-link-builder`), in the 2.0.0 admin reorganization; logic and AJAX action are unchanged. Checked in Chromium on that local site: Enter builds the link, and `newsletter`/`email` shows `Unknown` with its warning.
+
 **Input**: GitHub issue [#261](https://github.com/vizuh/click-trail-handler/issues/261). A mislabelled campaign link produces an Unknown or wrong channel that no classifier fix can repair after the click. ClickTrail has no link tool today.
 
 ## Current behaviour (read from source)
