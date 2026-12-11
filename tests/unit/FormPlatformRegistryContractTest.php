@@ -240,4 +240,50 @@ final class FormPlatformRegistryContractTest extends TestCase {
 			self::assertStringContainsString( "'{$label}'", $list[1], "{$label} is missing from the shared cache list" );
 		}
 	}
+
+	/**
+	 * Form-readiness analyzer id => platform slug. The analyzer uses its own ids; this map is the one
+	 * place that ties them to PLATFORM_KEYS.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function readiness_slugs(): array {
+		return array(
+			'cf7'        => 'contact-form-7',
+			'elementor'  => 'elementor_forms',
+			'everest'    => 'everestforms',
+			'fluent'     => 'fluentform',
+			'formidable' => 'formidable',
+			'forminator' => 'forminator',
+			'gravity'    => 'gravityforms',
+			'jetform'    => 'jetformbuilder',
+			'kadence'    => 'kadence_forms',
+			'metform'    => 'metform',
+			'ninja'      => 'ninjaforms',
+			'sureforms'  => 'sureforms',
+			'wpforms'    => 'wpforms',
+		);
+	}
+
+	/**
+	 * The readiness ids are exactly the analyzer's ADAPTER_PATTERNS keys and map onto exactly the platform slugs.
+	 */
+	public function test_readiness_ids_map_onto_platform_slugs(): void {
+		$source = self::read( 'includes/Intelligence/class-form-readiness-analyzer.php' );
+		self::assertSame( 1, preg_match( '/const ADAPTER_PATTERNS = array\((.*?)\);/s', $source, $block ) );
+		preg_match_all( "/'([a-z0-9_]+)'\s*=>\s*'[a-z_]+'/", $block[1], $ids );
+
+		$map = self::readiness_slugs();
+		$got = $ids[1];
+		$ids = array_keys( $map );
+		sort( $got );
+		sort( $ids );
+		self::assertSame( $got, $ids, 'readiness map and ADAPTER_PATTERNS keys differ' );
+
+		$slugs    = array_values( $map );
+		$expected = array_values( self::platform_keys() );
+		sort( $slugs );
+		sort( $expected );
+		self::assertSame( $expected, $slugs, 'readiness map does not cover exactly the PLATFORM_KEYS slugs' );
+	}
 }
