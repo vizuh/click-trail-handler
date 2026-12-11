@@ -40,6 +40,7 @@ If you are new to the plugin, read these in order:
 - [guides/COMPETITOR-ROADMAP-2026-08-22.md](guides/COMPETITOR-ROADMAP-2026-08-22.md): public competitor signals, integration patterns, and consulting-first roadmap
 - [guides/COMPETITOR-GTM-2026-08-22.md](guides/COMPETITOR-GTM-2026-08-22.md): public acquisition, activation, agency, and partner motions
 - [guides/COMPETITIVE-POSITIONING-AND-ACQUISITION-ROADMAP-2026-08-22.md](guides/COMPETITIVE-POSITIONING-AND-ACQUISITION-ROADMAP-2026-08-22.md): proposition, README copy, twelve-month commercial overlay, and client-acquisition plan
+- [guides/COPY-AND-VOICE-GUIDE.md](guides/COPY-AND-VOICE-GUIDE.md): voice, evidence-to-wording ladder, verified WordPress.org readme limits, editorial checklist, and in-product copy audit
 - [RELEASE-PHASING-AND-INTEGRATION-DOCS.md](guides/RELEASE-PHASING-AND-INTEGRATION-DOCS.md): separately gated documentation, privacy, delivery, adapter, and reach releases
 - [guides/TRANSLATIONS.md](guides/TRANSLATIONS.md): verified locale status, GlotPress workflow, and translation release gates
 

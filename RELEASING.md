@@ -41,7 +41,11 @@ Each release folder is created when the version is cut. The zip is built from th
    `readme.txt`'s `Stable tag` before building; for a GitHub-only mainline release, leave it at
    the current public WordPress.org version. Do not upload the candidate until every quality
    gate below passes.
-2. **Write the changelog** entry in `changelog.txt` and `readme.txt`.
+2. **Write the changelog** entry in `changelog.txt` and `readme.txt`. Both files collect work in
+   progress under `= Unreleased =`: rename that heading to the version in `changelog.txt`, in the
+   `readme.txt` `== Changelog ==` section and in its `== Upgrade Notice ==` section (WordPress.org
+   matches upgrade notices by version, and Plugin Check warns above 300 characters). Follow
+   `docs/guides/COPY-AND-VOICE-GUIDE.md` for wording.
 3. **Build the zip** with the canonical packaging script:
    ```bash
    npm run make-zip
@@ -116,9 +120,9 @@ svn ci -m "Release VERSION"
 
 ## What goes in changelog.txt vs readme.txt
 
-- `changelog.txt` — full technical detail, all files changed, audience is developers
-- `readme.txt` `== Changelog ==` — user-facing summary, one line per meaningful user impact, audience is WordPress.org visitors
-- `dist/releases/VERSION/CHANGELOG.md` — same as `changelog.txt` entry but formatted for GitHub/release notes
+- `changelog.txt`: full technical detail, all files changed, audience is developers
+- `readme.txt` `== Changelog ==`: user-facing summary, one line per meaningful user impact, audience is WordPress.org visitors (wording rules and examples: `docs/guides/COPY-AND-VOICE-GUIDE.md`)
+- `dist/releases/VERSION/CHANGELOG.md`: same as `changelog.txt` entry but formatted for GitHub/release notes
 
 ---
 
@@ -135,4 +139,5 @@ Do not promote a release until every applicable gate passes:
 - [ ] Setup wizard redirect fires on activation
 - [ ] A browser submission through the affected provider stores the expected `ct_*` metadata in its provider entry; record the exact WordPress, PHP, provider, and consent-path scope in the canonical integration reference
 - [ ] `Stable tag` in `readme.txt` updated to the version being released
+- [ ] No `= Unreleased =` heading left in `readme.txt` (Changelog and Upgrade Notice) or `changelog.txt`
 - [ ] WordPress.org asset validator above passes against the SVN checkout

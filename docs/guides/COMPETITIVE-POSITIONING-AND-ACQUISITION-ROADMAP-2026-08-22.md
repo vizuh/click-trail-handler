@@ -302,6 +302,12 @@ Keep the short description factual:
 > First-party campaign-context capture for configured WooCommerce and WordPress
 > form paths, with explicit consent and delivery controls.
 
+Current wording (2026-12-11): the title, short description and header
+description in use are recorded in
+[COPY-AND-VOICE-GUIDE.md](COPY-AND-VOICE-GUIDE.md#1-the-story-in-one-breath),
+with the reason the quoted line above was not adopted. The claim limits in
+this section still apply to them.
+
 Lead the description with the problem and install-to-proof recipe, then show
 the three form patterns. Keep platform/provider names in the evidence-qualified
 integration section. Do not use review counts, “all platforms,” “native Reddit,”

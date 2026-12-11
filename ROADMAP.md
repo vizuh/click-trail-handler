@@ -59,6 +59,11 @@ in a real WordPress with evidence under `tools/qa/e2e/`), **Planned**.
 - Rollback criterion: restore `woocommerce` if `woocommerce attribution` drops out of the top 100 **and** `utm` does not
   improve, or if WooCommerce-sourced installs visibly fall. Install counts are too small (10) for strong conclusions.
 - Risk: WooCommerce users who browse by the tag lose one discovery path.
+- Confound (copy rewrite, 2026-12-11): the same unreleased `readme.txt` also changes the title punctuation (en dash to
+  colon, same words), the short description (keeps UTMs, ad click IDs, `gclid`, `fbclid`, form entries, WooCommerce
+  orders and consent; drops "first and last touch" and "cache-safe") and much of the description. If both ship in one
+  release, a rank change cannot be credited to the tag alone. For a clean read, release the tag first and the copy
+  later, or record both changes against the same measurement dates.
 
 ### Unattributed conversions are not listed
 
