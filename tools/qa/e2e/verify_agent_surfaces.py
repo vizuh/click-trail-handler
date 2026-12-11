@@ -69,6 +69,29 @@ def without_generated_at(envelope):
     return copy
 
 
+def differences(left, right, path='$', limit=8):
+    """JSON paths where two documents differ, with short values, so a failed equality says why."""
+    found = []
+    if isinstance(left, dict) and isinstance(right, dict):
+        for key in sorted(set(left) | set(right), key=str):
+            if key not in left or key not in right:
+                found.append('%s.%s: %s' % (path, key, 'missing on the left' if key not in left else 'missing on the right'))
+            else:
+                found.extend(differences(left[key], right[key], '%s.%s' % (path, key), limit))
+    elif isinstance(left, list) and isinstance(right, list) and len(left) == len(right):
+        for index, (a, b) in enumerate(zip(left, right)):
+            found.extend(differences(a, b, '%s[%d]' % (path, index), limit))
+    elif left != right:
+        found.append('%s: %s != %s' % (path, json.dumps(left)[:120], json.dumps(right)[:120]))
+    return found[:limit]
+
+
+def compare(left, right, label):
+    """Equality apart from generated_at; the detail names the first differing paths."""
+    diff = differences(without_generated_at(left), without_generated_at(right))
+    return not diff, label + ('' if not diff else '; ' + ' | '.join(diff))
+
+
 operations = []
 for path in sorted(glob.glob(os.path.join(ROOT, 'docs', 'reference', 'agent-operations', '*.json'))):
     with open(path, encoding='utf-8') as handle:
@@ -115,8 +138,8 @@ for name, (cli, expected) in COMMANDS.items():
 
 for name in ('conversions-bad', 'status-subscriber'):
     check('2.' + name + '.stdout_empty', read(name + '.out').strip() == '')
-check('2.doctor.same_as_fail_on', without_generated_at(documents.get('doctor')) == without_generated_at(documents.get('doctor-attention')),
-      'doctor and doctor --fail-on=attention differ only in generated_at')
+check('2.doctor.same_as_fail_on', *compare(documents.get('doctor'), documents.get('doctor-attention'),
+      'doctor and doctor --fail-on=attention differ only in generated_at'))
 
 # 3. Plugin version of the checkout.
 status_doc = documents.get('status') or {}
@@ -176,14 +199,14 @@ if api:
         check('8.' + name + '.ok', run.get('ok') is True and run.get('schema') == schema_by_ability.get(name), str(run.get('error')))
         command = next((n for n, (cli, _) in COMMANDS.items() if cli == cli_by_ability.get(name) and n not in ('doctor-attention', 'conversions-clamp')), None)
         if command:
-            check('8.' + name + '.equals_command', without_generated_at(run.get('envelope')) == without_generated_at(documents.get(command)),
-                  'ability envelope vs %s.out' % command)
+            check('8.' + name + '.equals_command', *compare(run.get('envelope'), documents.get(command),
+                  'ability envelope vs %s.out' % command))
 
     # 9. per_page 5000 through WP_Ability::execute().
     clamp = on.get('clamp') or {}
     check('9.ability.clamp', clamp.get('ok') is True and clamp.get('rows') == 100 and 'input.clamped' in (clamp.get('warning_codes') or []),
           'ok %s, rows %s, warnings %s, error %s' % (clamp.get('ok'), clamp.get('rows'), clamp.get('warning_codes'), clamp.get('error')))
-    check('9.ability.clamp_equals_command', without_generated_at(clamp.get('envelope')) == without_generated_at(clamp_doc))
+    check('9.ability.clamp_equals_command', *compare(clamp.get('envelope'), clamp_doc, 'ability clamp vs conversions-clamp.out'))
     summary_clamp = {'rows': clamp.get('rows'), 'warning': 'input.clamped' in (clamp.get('warning_codes') or [])}
 
     # 10. Without manage_options nothing runs.
@@ -208,7 +231,7 @@ else:
 
 # 11. No `_doing_it_wrong()` notice about ClickTrail.
 noticed = [line for line in read('doing-it-wrong.jsonl').splitlines() if 'clicktrail' in line.lower()]
-check('11.doing_it_wrong', not noticed, '%d line(s) mention clicktrail' % len(noticed))
+check('11.doing_it_wrong', not noticed, '%d line(s) mention clicktrail' % len(noticed) + ''.join('; ' + line[:300] for line in noticed[:3]))
 
 # 12. No fixture secret in any captured file.
 leaks = []
