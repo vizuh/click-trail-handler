@@ -49,6 +49,8 @@ The skills never add connection flags of their own.
 - WP-CLI: shell access to the site, which is operator access.
 - Exposure of the abilities over REST is off by default. Turning it on is the site owner's decision; no skill tells an agent to change it or to create credentials.
 
+Checked against ClickTrail 2.0.0: the operation names, ability names, CLI paths, flags and exit codes above match `docs/reference/agent-operations/*.json`, `docs/reference/WP-CLI.md` and `docs/reference/ABILITIES.md`, checked by `AgentSkillsContractTest`. No EVIDENCE file from a real-WordPress run exists yet, and no skill has been run against a live site or a model.
+
 ## Licence
 
 GPL-2.0-or-later, the plugin's licence. The archive carries the repository `LICENSE` file.

@@ -55,6 +55,10 @@ ClickTrail only acts on the paths you turn on and set up in its settings. That i
 - Bookings and your other domains: links to domains you approve carry the campaign, with a signed token between your own sites. Calendly booking links hold the newest click and the visitor's consent decision, and the signed Calendly webhook records the booking as `book_appointment` with its UTMs. Booking or form iframes your own script loads can carry the campaign too, through `window.ClickTrail.decorateEmbedUrl()`, for hosts you list.
 - Events and delivery: browser events to the `dataLayer`, a REST intake, webhooks from Calendly, HubSpot, and Typeform, lifecycle updates, and one-time WordPress events such as `login`, `sign_up`, and `comment_submit`. Optional server-side delivery adds a retry queue and diagnostics.
 
+## Agent and automation access
+
+From 2.0.0, ClickTrail has read-only `wp clicktrail` commands with JSON output and, on WordPress 6.9+, read-only abilities that stay off until an administrator turns them on under Settings > Delivery. Repair plans are proposals; nothing is applied, and data an agent reads leaves the site. Tested with unit doubles, not yet on a live site; see [README.en.md](README.en.md#agent-and-automation-access).
+
 ## Consent and privacy
 
 When consent is required, nothing is stored until the visitor agrees. ClickTrail listens to its own banner, Cookiebot, OneTrust, Complianz, GTM, or a custom source, or detects the source for you. ClickTrail follows Cookiebot and Complianz decisions, including changes the visitor makes on the page. On withdrawal, ClickTrail clears its storage and removes the parameters it added to links. Queued deliveries check current consent again right before they are sent, and the consent decision stays in sync across tabs. Consent behavior can be strict, relaxed, or geo-based. ClickTrail helps you implement consent; compliance still depends on your legal requirements and your settings.

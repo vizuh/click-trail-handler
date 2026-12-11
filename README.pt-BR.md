@@ -125,6 +125,17 @@ Comece por `Capture` e pelas integracoes que ja estao em uso. Adicione `Events` 
 - [Atribuicao de pedidos WooCommerce](docs/tutorials/02-woocommerce-order-attribution.md)
 - [Consentimento e eventos no navegador](docs/tutorials/03-consent-and-events.md)
 
+## Acesso de agentes e automação
+
+A partir da 2.0.0, scripts e agentes podem ler o estado do ClickTrail por onze operações somente leitura (status, doctor, saúde do rastreamento e do envio, verificação de consentimento, integrações, inspeção de formulários, resumo de atribuição, lista de conversões, compatibilidade, plano de reparo). Todas exigem um administrador (`manage_options`), e nenhuma altera o site.
+
+- **WP-CLI**: comandos `wp clicktrail` com saída JSON (`--format=json`) e códigos de saída 0 / 1 / 2, por exemplo `wp clicktrail doctor --fail-on=attention`. Veja [docs/reference/WP-CLI.md](docs/reference/WP-CLI.md).
+- **Abilities API do WordPress (WordPress 6.9+)**: abilities somente leitura, registradas só depois que um administrador liga **Configurações > Entrega > Automation & agent access** (o rótulo ainda não está traduzido). O acesso remoto vem desligado, também depois de uma atualização. No WordPress 6.5 a 6.8 o ClickTrail não adiciona nada para isso. Veja [docs/reference/ABILITIES.md](docs/reference/ABILITIES.md).
+- **Planos de reparo**: propostas com um diff antes/depois; nada é aplicado. Uma pessoa faz cada mudança nas telas de administração.
+- **Site Health**: verificações adicionais do ClickTrail e uma seção ClickTrail em Ferramentas > Saúde do site > Informações.
+
+Os dados que um agente lê saem do site para o host do agente e para o provedor do modelo. A lista de conversões e o resumo de atribuição são dados próximos de dados pessoais. Essas superfícies foram testadas com dublês de teste (unit doubles); ainda não rodaram em um site real, e a exposição por adaptadores MCP ou `wp ability run` segue não testada. Detalhes (em inglês): [docs/guides/SECURITY-PRIVACY.md](docs/guides/SECURITY-PRIVACY.md#agent-and-automation-access).
+
 ## Skills para agentes
 
 O ClickTrail tem skills para agentes: arquivos de instrucoes que dizem a um agente de IA como verificar um site com as operacoes somente leitura do ClickTrail (status, doctor, resumo de atribuicao e as demais) via WP-CLI ou a Abilities API do WordPress. Eles nao contem codigo, mandam o agente usar apenas operacoes somente leitura e nao alteram o site; qualquer mudanca fica com uma pessoa. Eles nao fazem parte do zip do plugin. Leia [skills/README.md](skills/README.md) no repositorio ou baixe `clicktrail-skills-<versao>.zip` na [pagina de releases do GitHub](https://github.com/vizuh/click-trail-handler/releases) (a partir da 2.0.0).

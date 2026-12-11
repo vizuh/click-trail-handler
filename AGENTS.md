@@ -31,6 +31,8 @@ It defines:
 - `phpcs.xml.dist`, `phpstan.neon.dist`, `.github/workflows/`: enforced code rules and gates
 - `.github/PULL_REQUEST_TEMPLATE.md`: PR checklist
 - `tools/qa/e2e/`: throwaway-WordPress E2E harness (`README.md`) and dated runtime evidence (`EVIDENCE-*.md`)
+- `tools/qa/playground/`: WordPress Playground compatibility lab (`README.md`, `docs/reference/COMPATIBILITY-LAB.md`)
+- `skills/`: `clicktrail-*` agent skills for the read-only operations (`docs/reference/AGENT-SKILLS.md`); not in the plugin zip
 
 ## Documentation Ownership
 
