@@ -120,9 +120,9 @@ svn ci -m "Release VERSION"
 
 ## What goes in changelog.txt vs readme.txt
 
-- `changelog.txt` — full technical detail, all files changed, audience is developers
-- `readme.txt` `== Changelog ==` — user-facing summary, one line per meaningful user impact, audience is WordPress.org visitors (wording rules and examples: `docs/guides/COPY-AND-VOICE-GUIDE.md`)
-- `dist/releases/VERSION/CHANGELOG.md` — same as `changelog.txt` entry but formatted for GitHub/release notes
+- `changelog.txt`: full technical detail, all files changed, audience is developers
+- `readme.txt` `== Changelog ==`: user-facing summary, one line per meaningful user impact, audience is WordPress.org visitors (wording rules and examples: `docs/guides/COPY-AND-VOICE-GUIDE.md`)
+- `dist/releases/VERSION/CHANGELOG.md`: same as `changelog.txt` entry but formatted for GitHub/release notes
 
 ---
 

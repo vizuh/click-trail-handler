@@ -6,7 +6,7 @@
 
 Someone clicks your ad. Three pages later, they send a form or place an order. By then the UTMs have dropped off the URL, and the lead looks like it came from nowhere.
 
-ClickTrail keeps what the visitor arrived with: the UTMs, the ad click ID and the referrer, from their first visit and from their latest one. When they convert, ClickTrail saves that with the form entry, the WooCommerce order or the Calendly booking. You open the record and see where it came from.
+ClickTrail keeps what the visitor arrived with: the UTMs, the ad click ID and the referrer, from their first visit and from their latest one. When they convert, ClickTrail saves that with the form entry or the WooCommerce order. For a Calendly booking it records the latest campaign and click ID that the booking link carried. You open the record and see where it came from.
 
 ClickTrail records what arrived. It does not decide which click deserves the credit for a sale.
 
@@ -44,19 +44,19 @@ ClickTrail records what arrived. It does not decide which click deserves the cre
 Pick the path that matches your site.
 
 - **WooCommerce store**: turn on Capture and WooCommerce. Orders carry the campaign. Add storefront events later if you want funnel signals.
-- **Lead forms**: turn on Capture and Forms, then add the `ct_*` fields you want stored. Fluent Forms adds them on its own, Contact Form 7 fills the `ct_*` tags you reference, and Settings > Forms > Form field setup adds a standard set to a Gravity Forms, WPForms Pro, Formidable Forms or Forminator form in one click. The [form field table](README.en.md#form-fields) covers every form plugin.
+- **Lead forms**: turn on Capture and Forms, then add the `ct_*` fields you want stored. Contact Form 7 fills the `ct_*` tags you reference, Fluent Forms and Ninja Forms keep the attribution with each submission even without fields, and Settings > Forms > Form field setup adds a standard set to a Gravity Forms, WPForms Pro, Formidable Forms or Forminator form in one click. The [form field table](README.en.md#form-fields) covers every form plugin.
 - **GTM or server-side GTM**: turn on Capture, Events and Delivery. Events go to the `dataLayer`, and ClickTrail can send JSON to an endpoint you set.
 
-Then open a private window (ClickTrail ignores your own logged-in admin visits), visit your site with a test link such as `?utm_source=test&utm_medium=cpc&utm_campaign=install-check`, send one test form or place one test order, and look at what was stored. The [use-case guide](docs/guides/USE-CASES.md) and [tutorials](docs/tutorials/README.md) walk through each path.
+Then open a private window (your own logged-in admin visits do not set the attribution cookie), visit your site with a test link such as `?utm_source=test&utm_medium=cpc&utm_campaign=install-check`, send one test form or place one test order, and look at what was stored. The [use-case guide](docs/guides/USE-CASES.md) and [tutorials](docs/tutorials/README.md) walk through each path.
 
 ## What it does
 
 ClickTrail only acts on the parts you turn on and set up. That is what "configured" means everywhere in these docs.
 
 - **Capture**: first touch and last touch, each with UTMs, ad click ID and referrer. Visits without UTMs are labelled from their referrer (search, social, AI assistants, referral). When a visitor returns through a new ad, the newest click is the one that travels. Stored in a first-party cookie with a `localStorage` copy; your own admin browsing stays out of it.
-- **WooCommerce and Easy Digital Downloads**: the campaign is saved on the order before an off-site payment, and one `purchase` event can carry it to the `dataLayer`. WooCommerce adds optional storefront and order-status events. Order data has export, erase, retention and uninstall handling.
+- **WooCommerce and Easy Digital Downloads**: the campaign is saved on the order before an off-site payment, and one `purchase` event can carry it to the `dataLayer`. WooCommerce adds optional storefront and order-status events. Orders that some express or smart-button payment flows create outside the normal checkout get no ClickTrail data. Order data has export, erase, retention and uninstall handling.
 - **Ultimate Member**: a sign-up through an Ultimate Member form stores the visitor's attribution on the new user (only with marketing consent) and sends one `sign_up` event.
-- **Forms**: the `ct_*` fields are filled at submit from the visitor's own cookie. They are empty in the page HTML, so a cached page never shows one visitor's data to another. Gravity Forms also gets a channel label, merge tags and a per-form switch; Elementor Forms (Pro) and Ninja Forms keep the attribution with the submission.
+- **Forms**: the `ct_*` fields are filled at submit from the visitor's own cookie. They are empty in the page HTML, so a cached page never shows one visitor's data to another. Gravity Forms also gets a channel label, merge tags and a per-form switch. Fluent Forms and Ninja Forms keep the attribution with the submission even without fields, and Elementor Forms (Pro) submissions without fields are still kept in ClickTrail's own record.
 - **WhatsApp, bookings and your other domains**: WhatsApp clicks send a `contact_whatsapp_start` event; links to domains you approve and Calendly links carry the campaign, and the signed Calendly webhook records the booking.
 - **Events and delivery**: browser events to the `dataLayer`, signed webhooks from Calendly, HubSpot and Typeform, and optional server-side delivery with a retry queue and diagnostics.
 
@@ -64,7 +64,7 @@ ClickTrail only acts on the parts you turn on and set up. That is what "configur
 
 ## Consent and privacy
 
-When your settings require consent, ClickTrail stores nothing until the visitor agrees. It can follow its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, Google Tag Manager or a custom source, or detect the source for you. When consent is withdrawn, ClickTrail clears its storage and removes the parameters it added to links, and queued deliveries check consent again right before they are sent. Stored landing pages and referrers drop parameters such as email, phone and token. Campaign data older than the retention period you choose (90 days by default) is deleted, including what is saved on orders. ClickTrail needs no account and sends nothing to Vizuh.
+When your settings require consent, ClickTrail stores nothing until the visitor agrees. It can follow its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, Google Tag Manager or a custom source, or detect the source for you. When consent is withdrawn, ClickTrail clears its storage and removes the parameters it added to links, and queued deliveries check consent again right before they are sent. Stored landing pages and referrers drop parameters such as email, phone and token. Campaign data older than the retention period you choose (90 days by default) is deleted in daily batches, including what is saved on orders. ClickTrail needs no account and sends nothing to Vizuh.
 
 ClickTrail helps you implement consent. Whether your site complies still depends on your legal requirements and your settings.
 
@@ -74,13 +74,13 @@ ClickTrail helps you implement consent. Whether your site complies still depends
 - It does not follow one person across devices, and it does not capture visitors with JavaScript disabled or blocked.
 - It is not an analytics or reporting platform, a hosted server-side GTM platform, a lead manager or an ad optimizer. It works alongside GA4 and GTM.
 - It does not install ad pixels. The Meta Pixel, Google tag and the rest stay yours, usually in GTM.
-- It does not send events straight to Meta, Google, LinkedIn, Pinterest, TikTok or Reddit. Server-side delivery posts ClickTrail's own JSON to the collector URL you set; the delivery options named after Meta, Google Ads / GA4, LinkedIn, Pinterest and TikTok only add a label for your collector.
+- It does not send events straight to Meta, Google, LinkedIn, Pinterest, TikTok or Reddit. Server-side delivery posts ClickTrail's own JSON to the collector URL you set; the delivery options named after Meta, Google Ads / GA4, LinkedIn, Pinterest and TikTok only set `schema_version` 2 and add a `collector` label for your collector.
 
 ## What we have tested
 
 Ran end to end on a disposable WordPress test site with a real browser: Contact Form 7, Fluent Forms, WPForms Lite, Formidable Forms, Forminator, MetForm, SureForms, Easy Digital Downloads (Store gateway only), Ultimate Member, WooCommerce block checkout with a test cash-on-delivery order, and the signed Calendly webhook with a test payload. Contact Form 7 and the Calendly webhook run again in CI on every change to `main`; the others ran on earlier releases.
 
-Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms, JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live Calendly booking, server-side delivery to a real collector, real payment gateways (Stripe, PayPal, Square), Safari, and real cache or optimizer plugins.
+Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms, JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live Calendly booking, server-side delivery to a real collector, real payment gateways (Stripe, PayPal, Square), the classic (shortcode) WooCommerce checkout, consent platforms other than ClickTrail's own banner, one-click form field setup, the `ct_source_summary` field in a stored entry or email, Safari, and real cache or optimizer plugins.
 
 Having code for an integration is not proof that it works in production. Current status lives in the [integration reference](docs/reference/INTEGRATIONS.md) and the [machine-readable ledger](docs/reference/integration-capabilities.json). The [release-phasing plan](docs/guides/RELEASE-PHASING-AND-INTEGRATION-DOCS.md) shows what gets checked next.
 

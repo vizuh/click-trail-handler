@@ -43,7 +43,7 @@ Why these choices:
   ("UTM, Click ID & Ad Tracking (with Consent)"), which Plugin Check reports as
   `mismatched_plugin_name`.
 - The old short description promised "every form entry". That is not true: a form needs `ct_*`
-  fields (except Fluent Forms and Ninja Forms), and nothing is stored without attribution or the
+  fields (Ninja Forms needs none; Fluent Forms needs them only to show the values in its entry), and nothing is stored without attribution or the
   consent the settings require. "Cache-safe" was dropped because it needs a sentence to explain;
   the description explains it.
 - The constitution's suggested short description ("First-party campaign-context capture for
@@ -74,7 +74,7 @@ game-changer, world-class, best-in-class, enterprise-grade, "in today's ... land
 Punctuation: no em dashes (the user and the constitution both ask for this). Prefer a colon, a
 full stop or "and". Avoid en dashes in prose too.
 
-Claims never allowed (from the constitution, repeated so writers see them here): "privacy
+Claims never allowed (from the constitution and `docs/guides/SECURITY-PRIVACY.md`, repeated so writers see them here): "privacy
 compliant", "GDPR-ready", "secure", "guaranteed", "reliable" or "production-ready" as marketing
 claims; "complete attribution", "all platforms", "native" for configured-endpoint relays; anything
 saying ClickTrail proves which click caused a sale, resolves identity across devices, optimizes
@@ -113,7 +113,9 @@ Current public test status (keep identical in `readme.txt`, `README.md`, `README
 - Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms,
   JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live
   Calendly booking, server-side delivery to a real collector, real payment gateways (Stripe,
-  PayPal, Square), Safari, and real cache or optimizer plugins.
+  PayPal, Square), the classic (shortcode) WooCommerce checkout, consent platforms other than
+  ClickTrail's own banner, one-click form field setup, the `ct_source_summary` field in a stored
+  entry or email, Safari, and real cache or optimizer plugins.
 
 ## 4. Vocabulary
 
@@ -177,7 +179,7 @@ Changelog lines:
 Example (same change, two files):
 
 - `readme.txt`: `New: choose when a WooCommerce or Easy Digital Downloads purchase counts, under
-  Events > Purchase counts when. Not yet tested with a real payment gateway.`
+  Events > Purchase counts when. Unit-tested; not yet run on a test site or with a real payment gateway.`
 - `changelog.txt`: `New: choose when a purchase counts, when the order is paid or when the
   thank-you page loads. Conversion semantics (specs/014-conversion-semantics/): new attribution
   settings purchase_trigger ...`
@@ -275,15 +277,15 @@ P2 means jargon, inconsistency or a missing next step.
 | 8 | P1 | `class-setup-wizard.php:606` | "%s store attribution only after ClickTrail fields are added to each form. You can add them in one click per form." | "Forms built with %s save attribution only after ClickTrail fields are added. You can add them in one click per form." | With one plugin the verb does not agree ("WPForms store"). |
 | 9 | P1 | `class-setup-wizard.php:637` | "I want more control &rarr; Switch to Advanced Mode" | "Open all settings without saving &rarr;" | A plain link to Settings. No Advanced Mode exists (`clicutcl_mode` is only ever written as `easy`), and leaving drops the wizard choices. |
 | 10 | P1 | `includes/class-clicutcl-core.php:328` and the fallback in `assets/js/clicutcl-consent.js:48` | "We use cookies to improve your experience and analyze traffic." | "We use cookies to analyze traffic and for marketing, such as recording which ad or campaign brought you here." | Visitors see this banner, and "Accept All" grants analytics and marketing (`handleAccept` in `clicutcl-consent.js`). The final wording is the site owner's legal call; this only fixes the mismatch. |
-| 11 | P1 | `assets/js/admin-settings-app.js:951` | "How long attribution data should be stored." | "How many days to keep campaign data. This is also the cookie lifetime, and ClickTrail deletes older data, including the Conversions list and the campaign saved on orders and user registrations." | The setting drives deletion in `includes/utils/class-cleanup.php`, not only the cookie. The orders themselves stay. |
+| 11 | P1 | `assets/js/admin-settings-app.js:951` | "How long attribution data should be stored." | "How many days to keep campaign data. This is also the cookie lifetime, and ClickTrail deletes older data in daily batches, including the Conversions list and the campaign saved on orders and user registrations." | The setting drives deletion in `includes/utils/class-cleanup.php`, not only the cookie. The orders themselves stay. |
 | 12 | P1 | `admin-settings-app.js:963` | "Safari shortens or purges cookies written by JavaScript. With this on, ... which Safari does not cap. ..." | "Safari can shorten cookies that JavaScript writes. With this on, the browser asks your server once to set the attribution cookie again, with the same value, lifetime and domain. Your cache or firewall must allow uncached POST requests to /wp-json/clicutcl/v2/cookie-refresh. Runs only with marketing consent when consent is required." | "Which Safari does not cap" is unverified: `tools/qa/e2e/EVIDENCE-2026-10-31.md` emulated the cap in Chromium. |
 | 13 | P1 | `admin-settings-app.js:984` | "Adds a temporary token to preserve attribution across approved domains. No personal data is included." | "Adds a temporary token to links to approved domains. It carries the visitor's UTMs and click IDs, including Mailchimp's subscriber ID (mc_eid), and no form data." | `buildToken` in `clicutcl-attribution.js` includes click IDs and `mc_eid`, which are pseudonymous identifiers, so "no personal data" overclaims. UTM values are free text, so the proposal makes no promise about names or emails. |
 | 14 | P1 | `admin-settings-app.js:1232` | "Purchase events are pushed in the browser and can also flow into ClickTrail's server-side delivery adapters when Delivery is enabled. When they count is set under Conversion semantics below." | "Purchases are pushed to the dataLayer in the browser and can also go to your collector when server-side delivery is on. Choose when a purchase counts under Conversion semantics below." | The second sentence is broken. If row 32 renames the card, update this reference too. |
 | 15 | P1 | `admin-settings-app.js:1277`, per-platform help `:1106` | "Choose which advertising platforms should receive compatible event payloads." | "Mark the ad platforms your collector or GTM sends events to. These switches send nothing themselves; Diagnostics uses them to check your setup." | `events.destinations.*` is read only by the setup checklist and Diagnostics. |
-| 16 | P1 | `admin-settings-app.js:1393`; option labels `:1396-1402` and `includes/admin/class-admin.php:522-534` | "Choose the format best suited to your receiving endpoint." | "Events always go to the Collector URL above, never straight to an ad platform. Pick the option your collector is set up to receive." | Every adapter posts the same ClickTrail JSON to the collector URL; the platform-named ones add only a `collector` label (`includes/server-side/class-*-adapter.php`). Labels such as "Meta CAPI" read as direct connections; relabelling them is a product decision. |
+| 16 | P1 | `admin-settings-app.js:1393`; option labels `:1396-1402` and `includes/admin/class-admin.php:522-534` | "Choose the format best suited to your receiving endpoint." | "Events always go to the Collector URL above, never straight to an ad platform. Pick the option your collector is set up to receive." | Every adapter posts the same event fields to the collector URL; the platform-named ones only set `schema_version` 2 and add a `collector` label (`includes/server-side/class-*-adapter.php`). Labels such as "Meta CAPI" read as direct connections; relabelling them is a product decision. |
 | 17 | P1 | `admin-settings-app.js:1408`; network page `includes/admin/traits/trait-admin-pages.php:94`, `:98`, `:100` | Label "Share anonymous failure counts"; help "Only aggregated failure counts are shared. No payloads or personal data are included." | Label "Pass failure counts to custom code"; help "Passes failure counts and the site host name to the clicutcl_failure_telemetry_remote action for custom code. ClickTrail itself sends nothing off the site. No event contents or visitor data are included." | `includes/server-side/class-dispatcher.php` only fires a WordPress action, with `site_host`. Nothing in the plugin listens, so nothing is "shared", and "anonymous" is wrong. |
 | 18 | P1 | `admin-settings-app.js:1420`, options `:1423-1425` | "Choose whether consent is always required, never required, or region-based." (Strict / Relaxed / Region-based) | "Choose whether ClickTrail waits for consent everywhere, only in the regions you list, or runs until a visitor declines." (Wait for consent / Allow until denied / Require consent by region) | "Never required" is wrong: in Relaxed mode a visitor who declines stops capture (`liveConsentAllows` in `clicutcl-attribution.js`). The three option strings already exist in `trait-admin-consent-mode.php`; fix the fuzzy pt_BR entry for "Wait for consent" first (9.5). |
-| 19 | P1 | `class-admin.php:141` (Dashboard widget) | "(check mark) Detected" / "(cross mark) Not Detected (Visit site with UTMs)" | "Detected in this browser" / "Not set in this browser. Your logged-in admin visits are not tracked; test in a private window." | Hard-coded English. Logged-in admins are in QA mode and never get the attribution cookie, so the suggested test cannot work. The same widget has untranslatable values, prints "1 domains", and its "Run Full Diagnostics" link opens Site Health, not ClickTrail Diagnostics. |
+| 19 | P1 | `class-admin.php:141` (Dashboard widget) | "(check mark) Detected" / "(cross mark) Not Detected (Visit site with UTMs)" | "Detected in this browser" / "Not set in this browser. Your logged-in admin visits do not set this cookie; test in a private window." | Hard-coded English. Logged-in admins are in QA mode and never get the attribution cookie, so the suggested test cannot work. The same widget has untranslatable values, prints "1 domains", and its "Run Full Diagnostics" link opens Site Health, not ClickTrail Diagnostics. |
 | 20 | P1 | `includes/admin/class-clicutcl-woocommerce-admin.php:89` | "Direct" (Source column on the Orders list) | "Not recorded" | Shows whenever first-touch source and medium are empty: also without consent, without a tracked visit, after retention cleanup and after a purge. The Conversions screen already says "Not recorded" for this case. |
 | 21 | P1 | `trait-admin-pages.php:433`; confirm dialog `class-admin.php:285` | "Purge local tracking data, including events, queue rows, and diagnostic buffers. This cannot be undone." | "Deletes the data ClickTrail has stored on this site: event logs, the delivery queue, the Conversions list, WhatsApp reference codes, and the campaign data saved on WooCommerce and Easy Digital Downloads orders and on user registrations. Settings are kept. This cannot be undone." | `ajax_purge_tracking_data` also clears the campaign data on orders and users. A destructive action should say what it deletes. |
 | 22 | P2 | `class-admin.php:386`, `:392` | Events and Delivery tab intros ("...the unified event pipeline." / "Control privacy, server-side transport, and operational safeguards.") | "Set up browser events, Google Tag Manager, WooCommerce events and what counts as a conversion." / "Set consent rules and send events from your server to your own collector." | Jargon. |
@@ -296,7 +298,7 @@ P2 means jargon, inconsistency or a missing next step.
 | 29 | P2 | `includes/admin/class-form-field-connector.php:181`, also `:166` | "Connected: added %d hidden ClickTrail fields. They render empty and are filled when the form is submitted." | Use `_n()`: "Connected: added %d hidden ClickTrail field. It stays empty until the form is submitted." / "...fields. They stay empty until the form is submitted." | "added 1 ... fields". |
 | 30 | P2 | `admin-settings-app.js:1071` | "Accept attributed submissions from supported providers without exposing raw engineering controls." | "Receive form submissions from outside tools through signed webhooks." | Filler. The webhooks are runtime-unverified, so the proposal drops "supported". |
 | 31 | P2 | `admin-settings-app.js:1122`, also `:1131`, `:1156`, `:1243` | "ClickTrail uses one unified event pipeline behind the scenes..." | "Turn on only the event features you use." | Describes internals. |
-| 32 | P2 | `admin-settings-app.js:1254`, also `:1232` and `includes/admin/class-sitehealth.php:59` | "Conversion semantics" | "What counts as a conversion" | Jargon. `readme.txt` and `changelog.txt` name this card: update them in the same pull request. |
+| 32 | P2 | `admin-settings-app.js:1254`, also `:1232` and `includes/admin/class-sitehealth.php:59` | "Conversion semantics" | "What counts as a conversion" | Jargon. `changelog.txt` (Unreleased) names this card: update it in the same pull request. `readme.txt` names only the setting, Purchase counts when. |
 | 33 | P2 | `admin-settings-app.js:1366` | "Delivery controls cover transport, consent, queue health, and the safeguards that keep outbound tracking reliable..." | "Set consent rules here, and send events from your server to your own collector. Most sites only need the Privacy & consent card, plus the server-side card if they use a collector." | "Keep outbound tracking reliable" claims an outcome nobody has measured. |
 | 34 | P2 | `admin-settings-app.js:1380`, `:1381` | "Server-side transport" / "Route events through your own collector endpoint when you need a more durable delivery path." | "Server-side delivery" / "Send events from your server to your own collector, such as a server-side GTM container." | One feature, three names; "more durable" is not measured. |
 | 35 | P2 | `admin-settings-app.js:1419` | "Gate attribution and event collection until consent requirements are satisfied." | "Make attribution and event collection follow visitor consent, using the behavior and source set below." | Jargon. |
@@ -375,6 +377,10 @@ only as a cookie attribute in code.
   campaign signals promoted on the next page".
 - `trait-admin-pages.php:347` "Export or restore the five main ClickTrail option stores through
   privileged server-side actions.": jargon.
+- `class-conversions-page.php:331` and `class-setup-wizard.php:617` say your own logged-in admin
+  visits "are not tracked". In admin QA mode the browser keeps the campaign for the open tab and
+  can still fill a form, so a test from the admin browser may store it. Say "do not set the
+  attribution cookie" instead.
 
 ### 9.5 Behaviour found while checking the copy
 
