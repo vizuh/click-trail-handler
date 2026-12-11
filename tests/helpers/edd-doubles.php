@@ -12,13 +12,16 @@ namespace CLICUTCL\Server_Side {
 		 */
 		class Dispatcher {
 			/**
-			 * Record a commerce dispatch and report success unless a test forces an error.
+			 * Record a commerce dispatch and report success unless a test forces an error or a result.
 			 *
 			 * @param array $payload Purchase payload.
 			 * @return Adapter_Result
 			 */
 			public static function dispatch_commerce_event( $payload ) {
 				$GLOBALS['clicktrail_test_dispatches'][] = $payload;
+				if ( isset( $GLOBALS['clicktrail_test_dispatch_result'] ) ) {
+					return $GLOBALS['clicktrail_test_dispatch_result'];
+				}
 				if ( ! empty( $GLOBALS['clicktrail_test_dispatch_fails'] ) ) {
 					return Adapter_Result::error( 500, 'collector_down' );
 				}

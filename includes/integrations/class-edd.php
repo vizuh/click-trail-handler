@@ -197,7 +197,7 @@ class Edd {
 			$payload   = is_array( $payload ) ? wp_parse_args( $payload, $defaults ) : $defaults;
 			$datalayer = $this->build_purchase_datalayer_payload( $payload, $this->flatten_attribution( $attribution ) );
 
-			$result = Dispatcher::dispatch_commerce_event( $payload );
+			$result = $this->send_server_purchase( $order_id, $payload, $this->get_order_consent_authority( $order_id ) );
 			?>
 			<script>
 				window.dataLayer = window.dataLayer || [];
@@ -241,11 +241,13 @@ class Edd {
 		}
 
 		try {
+			// The receipt is the buyer's own page load, so the identity keeps live semantics (and the user agent);
+			// the order consent rule still decides whether the server copy is sent.
 			$attribution = $this->collect_order_attribution( $order_id );
 			$payload     = $this->build_filtered_purchase_payload( $order, $attribution, null );
 
 			// Claim_Lock::acquire() is not reentrant: the server copy uses the claim this request holds.
-			$this->dispatch_purchase_locked( $order, $payload, null );
+			$this->dispatch_purchase_locked( $order, $payload, $this->get_order_consent_authority( $order_id ) );
 
 			if ( ! $this->is_purchase_channel_done( $order_id, self::PURCHASE_CHANNEL_BROWSER ) ) {
 				$datalayer = $this->build_purchase_datalayer_payload( $payload, $this->flatten_attribution( $attribution ) );
@@ -324,9 +326,26 @@ class Edd {
 			return;
 		}
 
+		$result = $this->send_server_purchase( $order_id, $payload, $authority );
+		if ( $this->should_mark_server_sent( $result ) ) {
+			$this->mark_purchase_channel( $order_id, self::PURCHASE_CHANNEL_SERVER );
+		}
+	}
+
+	/**
+	 * Send the server `purchase` under a consent decision from get_order_consent_authority().
+	 *
+	 * A denial sends nothing and returns a skipped `consent_denied` result.
+	 *
+	 * @param int       $order_id  Order ID.
+	 * @param array     $payload   Filtered purchase payload.
+	 * @param bool|null $authority Explicit consent decision, or null for live request semantics.
+	 * @return \CLICUTCL\Server_Side\Adapter_Result
+	 */
+	private function send_server_purchase( int $order_id, array $payload, ?bool $authority ) {
 		$denied = null === $authority ? Consent::is_required() && ! Consent::marketing_allowed() : ! $authority;
 		if ( $denied ) {
-			return;
+			return \CLICUTCL\Server_Side\Adapter_Result::skipped( 'consent_denied' );
 		}
 
 		if ( null !== $authority ) {
@@ -335,10 +354,7 @@ class Edd {
 			$payload['consent'] = empty( $snapshot ) ? Snapshot_V1::capture( array(), false ) : $snapshot;
 		}
 
-		$result = null === $authority ? Dispatcher::dispatch_commerce_event( $payload ) : Dispatcher::dispatch_commerce_event( $payload, $authority );
-		if ( $this->should_mark_server_sent( $result ) ) {
-			$this->mark_purchase_channel( $order_id, self::PURCHASE_CHANNEL_SERVER );
-		}
+		return null === $authority ? Dispatcher::dispatch_commerce_event( $payload ) : Dispatcher::dispatch_commerce_event( $payload, $authority );
 	}
 
 	/**

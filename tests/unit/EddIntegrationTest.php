@@ -546,6 +546,21 @@ namespace {
 			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
 		}
 
+		public function test_legacy_terminal_rejection_leaves_the_marker_open_so_each_reload_pushes_again(): void {
+			// Spec 014 FR-006 keeps `thankyou` mode as in 1.13.0, and spec 031 leaves this reprint there:
+			// a terminal rejection (what Dispatcher::dispatch() returns for a 400) is neither queued nor skipped.
+			$rejected       = \CLICUTCL\Server_Side\Adapter_Result::from_http( 400, '' );
+			$rejected->meta = array( 'queued' => false );
+			$this->assertFalse( $rejected->retryable );
+			$GLOBALS['clicktrail_test_dispatch_result'] = $rejected;
+
+			$output = $this->receipt() . $this->receipt();
+
+			$this->assertSame( 2, self::purchase_pushes( $output ), 'Each reload pushes the purchase again.' );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'], 'Each reload re-sends a payload the collector rejected.' );
+			$this->assertSame( '', $this->marker() );
+		}
+
 		public function test_payload_filter_can_adjust_the_dispatch(): void {
 			$GLOBALS['clicktrail_test_filters']['clicutcl_edd_purchase_payload'] = static function ( $payload ) {
 				$payload['value'] = 1.5;
@@ -746,6 +761,67 @@ namespace {
 
 			$this->assertSame( 1, self::purchase_pushes( $this->receipt() ) );
 			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		/**
+		 * A receipt request with no consent cookie, in geo mode, from a location where consent is not required.
+		 *
+		 * @param bool $granted Marketing decision of the stored checkout snapshot.
+		 */
+		private function given_cookieless_geo_receipt( bool $granted ): void {
+			require_once dirname( __DIR__ ) . '/helpers/consent-mode-settings-stub.php';
+			$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
+			$GLOBALS['clicktrail_test_consent_mode']         = 'geo';
+			$GLOBALS['clicktrail_test_consent_required']     = false;
+			$_COOKIE = array();
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = wp_json_encode(
+				\CLICUTCL\Consent\Snapshot_V1::capture(
+					array(
+						'marketing' => $granted,
+						'analytics' => $granted,
+					),
+					true
+				)
+			);
+		}
+
+		public function test_cookieless_receipt_in_geo_mode_follows_a_denied_snapshot(): void {
+			$this->given_cookieless_geo_receipt( false );
+
+			$output = $this->receipt();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'The browser push follows the visitor\'s current consent.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'The requester\'s geography does not override a denied snapshot.' );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		public function test_cookieless_paid_mode_receipt_in_geo_mode_follows_a_denied_snapshot(): void {
+			self::paid_mode();
+			$this->given_cookieless_geo_receipt( false );
+
+			$output = $this->receipt();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'The requester\'s geography does not override a denied snapshot.' );
+			$this->assertSame( 'browser', $this->marker(), 'A consent skip leaves the server channel open, as in the status hook.' );
+		}
+
+		public function test_cookieless_receipt_in_geo_mode_sends_with_a_granted_snapshot(): void {
+			$this->given_cookieless_geo_receipt( true );
+			$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+
+			try {
+				$output = $this->receipt();
+			} finally {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertTrue( $GLOBALS['clicktrail_test_dispatches'][0]['consent']['marketing'] );
+			$this->assertSame( 'legacy_unversioned', $GLOBALS['clicktrail_test_dispatches'][0]['consent']['basis'] );
+			$this->assertArrayHasKey( 'user_agent', $GLOBALS['clicktrail_test_identity_input'], 'The receipt is the buyer\'s own page load.' );
 			$this->assertSame( 'yes', $this->marker() );
 		}
 

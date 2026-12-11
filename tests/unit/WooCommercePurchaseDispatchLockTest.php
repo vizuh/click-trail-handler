@@ -14,13 +14,16 @@ namespace CLICUTCL\Server_Side {
 		 */
 		class Dispatcher {
 			/**
-			 * Record a commerce dispatch and report success unless a test forces an error.
+			 * Record a commerce dispatch and report success unless a test forces an error or a result.
 			 *
 			 * @param array $payload Purchase payload.
 			 * @return Adapter_Result
 			 */
 			public static function dispatch_commerce_event( $payload ) {
 				$GLOBALS['clicktrail_test_dispatches'][] = $payload;
+				if ( isset( $GLOBALS['clicktrail_test_dispatch_result'] ) ) {
+					return $GLOBALS['clicktrail_test_dispatch_result'];
+				}
 				if ( ! empty( $GLOBALS['clicktrail_test_dispatch_fails'] ) ) {
 					return Adapter_Result::error( 500, 'collector_down' );
 				}
@@ -627,6 +630,46 @@ namespace {
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertArrayNotHasKey( '_clicutcl_tracking_sent', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ], 'A failed dispatch must stay retryable on reload.' );
 			$this->assertArrayNotHasKey( 'clicutcl_purchase_lock_' . self::ORDER_ID, $GLOBALS['clicktrail_test_options'], 'Lock released even when the dispatch did not mark the order.' );
+		}
+
+		/**
+		 * What Dispatcher::dispatch() returns for a terminal 4xx: not retryable, not queued.
+		 *
+		 * @return \CLICUTCL\Server_Side\Adapter_Result
+		 */
+		private static function terminal_rejection(): \CLICUTCL\Server_Side\Adapter_Result {
+			$result       = \CLICUTCL\Server_Side\Adapter_Result::from_http( 400, '' );
+			$result->meta = array( 'queued' => false );
+			return $result;
+		}
+
+		public function test_legacy_terminal_rejection_leaves_the_marker_open_so_each_reload_pushes_again(): void {
+			// Spec 014 FR-006 keeps `thankyou` mode as in 1.13.0, and spec 031 leaves this reprint there:
+			// a terminal rejection is neither queued nor skipped, so it does not mark the order.
+			$GLOBALS['clicktrail_test_dispatch_result'] = self::terminal_rejection();
+			$this->assertFalse( $GLOBALS['clicktrail_test_dispatch_result']->retryable );
+
+			$output = $this->thank_you_load() . $this->thank_you_load();
+
+			$this->assertSame( 2, self::purchase_pushes( $output ), 'Each reload pushes the purchase again.' );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'], 'Each reload re-sends a payload the collector rejected.' );
+			$this->assertSame( '', self::marker() );
+		}
+
+		public function test_marker_written_after_the_order_load_and_before_the_claim_wins(): void {
+			// Another thank-you load saves the marker after this request loaded the order (the bot gate
+			// runs in between) and releases its lock before this request claims it.
+			$GLOBALS['clicktrail_test_filters']['clicutcl_thank_you_bot_user_agents'] = static function ( $tokens ) {
+				$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] = 'yes';
+				return $tokens;
+			};
+
+			$output = $this->thank_you_load_as( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' );
+
+			$this->assertSame( 0, self::purchase_pushes( $output ), 'No second dataLayer purchase.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', self::marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'], 'The lock is released on the early return.' );
 		}
 
 		public function test_lock_held_by_another_request_skips_dispatch_without_marking(): void {
