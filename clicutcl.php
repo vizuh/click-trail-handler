@@ -189,6 +189,13 @@ function clicutcl_init() {
 		\CLICUTCL\Admin\Notice_Suppressor::init();
 	}
 
+	// Free operational view of attributed conversions, and the one-time review
+	// request that depends on it.
+	if ( is_admin() && class_exists( 'CLICUTCL\\Admin\\Conversions_Page' ) ) {
+		\CLICUTCL\Admin\Conversions_Page::init();
+		\CLICUTCL\Admin\Review_Request::init();
+	}
+
 	// Preflight: never fatal the site if a required class is missing.
 	if ( ! class_exists( 'CLICUTCL\\Core\\Context' )
 		|| ! class_exists( 'CLICUTCL\\Modules\\Consent_Mode\\Consent_Mode' )
