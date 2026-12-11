@@ -209,6 +209,29 @@ Legacy messages pass the external-message origin rule (same host or `clicutcl_if
 now includes HubSpot's form host `hsforms.net` by default); the exact origin of iframe-rendered legacy embeds is
 not verified.
 
+### Conversions screen and CSV export (schema 6, unreleased)
+
+- Access: `manage_options` for the screen, the export and the review-request actions; the export and review actions
+  also need a nonce (403 otherwise). Filters are read from GET only with a valid nonce, from POST only on export.
+- What is shown and exported: conversion type, time, integration key, first/last-touch source, medium and campaign,
+  landing **path**, order ID, value and currency. Not shown or exported: click IDs, `visitor_id`, `session_id`,
+  `event_id`, form contents, emails or names. UTM values are free text and can still contain personal data if a
+  campaign was tagged that way; treat the CSV as personal data.
+- `landing_path` keeps only the URL path (no query string, fragment, scheme or host), because query strings can carry
+  click IDs or personal data.
+- CSV cells that a spreadsheet could execute (leading `=`, `+`, `-`, `@`, tab, CR, LF, including after leading spaces,
+  and their full-width forms) are prefixed with `'`; numeric columns are written only when numeric.
+- Multisite: every query is scoped to the current `blog_id`.
+- Trust: only server-side and signed-webhook rows are listed; browser-route conversion events are stored with
+  `intake=browser` and not listed, so a visitor cannot inject rows into the list by posting to `/events/batch`.
+- Trust cannot be pre-empted: a server-side or webhook write with the same event key replaces a row the browser route
+  wrote first, so posting a guessed event ID does not hide a real conversion.
+- No new storage of personal data beyond the landing path: the new columns are derived from data already stored per
+  event; retention and erasure of `wp_clicutcl_touch_events` are unchanged. The personal-data exporter now also returns
+  `ft_source`, `ft_medium`, `ft_campaign`, `landing_path` and `integration` (the first-touch columns were missing before).
+- The review request makes no outbound request from PHP, stores only state and timestamps in
+  `clicutcl_review_request` (deleted on uninstall) and offers no incentive.
+
 The personal-data eraser currently targets matching rows from the events table, the structured touch
 events table (`clicutcl_touch_events`, matched on the exact hashed-email `visitor_id`), and the server-side
 delivery queue (`clicutcl_queue`, matched on raw and SHA-256-hashed email). This is not complete erasure proof:

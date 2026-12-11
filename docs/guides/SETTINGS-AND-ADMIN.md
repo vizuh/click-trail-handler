@@ -18,6 +18,7 @@ Top-level menu:
 Submenus:
 
 - `Settings`
+- `Conversions` (`includes/admin/class-conversions-page.php`, registered at `admin_menu` priority 20, position 1)
 - `Logs`
 - `Diagnostics`
 
@@ -350,6 +351,51 @@ The sGTM setup wizard uses:
 - `wp_ajax_clicutcl_sgtm_preview_check`
 
 That action evaluates the current unsaved Events payload, probes the configured loader and collector URLs when possible, and returns destination template hints for GTM-first rollout checks.
+
+## Conversions Screen
+
+Screen: `page=clicutcl-conversions`. Capability: `manage_options`.
+
+Backed by:
+
+- `includes/admin/class-conversions-page.php` (screen, filters, empty states, CSV handler)
+- `includes/admin/class-conversions-list-table.php` (`WP_List_Table`, 20 rows per page)
+- `includes/admin/class-conversions-query.php` (all SQL, status rules, CSV row building)
+- `wp_clicutcl_touch_events` (schema 6)
+
+Lists trusted conversions (`form_submission`, `purchase`, `lead`, `book_appointment`, `sign_up` with
+`intake` `server` or `webhook`, plus pre-schema-6 `form_submission` / `purchase` rows): date (site
+timezone), type, integration, first and last touch source / medium / campaign, landing path, and an
+attribution status (`Attributed` = source plus medium or campaign; `Partially attributed`; `No campaign
+data`). Missing values show a dash with "Not recorded" for screen readers; nothing is inferred as direct.
+
+Filters (GET, read only when the `_ctnonce` nonce is valid): date from/to, integration, conversion type,
+status, and a search across campaign, source, medium and landing path. Pagination uses LIMIT/OFFSET.
+
+Export: `Export CSV` posts to `admin-post.php?action=clicutcl_export_conversions` with a nonce and the
+current filters. The handler checks `manage_options` and the nonce (403 otherwise), streams UTF-8 with a
+BOM, at most 50 000 rows in keyset batches of 500, and prefixes cells that start with `=`, `+`, `-`, `@`,
+tab, CR or LF (after leading spaces) with `'`. Columns: `conversion_id, created_at_utc, conversion_type,
+integration, attribution_status, ft_source, ft_medium, ft_campaign, lt_source, lt_medium, lt_campaign,
+landing_path, order_id, value, currency`. No click IDs, visitor IDs, session IDs or form contents.
+
+Empty states: storage not ready (links to Diagnostics); attribution capture off; no supported plugin
+detected; first-run guide with a test URL (`?utm_source=clicktrail-test&utm_medium=test&utm_campaign=setup-check`)
+and a reminder about consent; filtered no-results.
+
+The setup wizard now saves first, then redirects here and shows a one-time success notice (per-user
+transient `clicutcl_wizard_done_<user_id>`, 10 minutes).
+
+## Review Request
+
+`includes/admin/class-review-request.php`. Shown only to `manage_options` users, only on ClickTrail
+screens (not the setup wizard), only after `Conversions_Query::has_attributed_conversion()` finds a trusted,
+attributed row. Option `clicutcl_review_request` (autoload off, removed on uninstall) holds `state`
+(`pending`, `dismissed`, `reviewed`, `expired`), `eligible_at` and `shown_at`. The notice expires 14 days
+after first display; a negative eligibility check is cached for 12 hours in a transient. "Leave a review"
+and "Dismiss" are nonce-protected `admin-post.php?action=clicutcl_review_request` links; "Leave a review"
+redirects to the WordPress.org review form with `wp_safe_redirect` (host allowed for that call only).
+No external request is made from PHP and no incentive is offered.
 
 ## Logs Screen
 

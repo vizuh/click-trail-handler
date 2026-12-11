@@ -64,6 +64,17 @@ live hook, consent, identity, and retention behavior still require testing.
 | Calendly, HubSpot, Typeform | Webhook ingress / runtime-unverified | Signed inbound routes and canonical translation | Provider timestamp, identity minimization, replay, consent, and E2E proof |
 | HubSpot embedded forms (updated editor v4 and legacy embeds) | Source-present / runtime-unverified | Browser `lead` on HubSpot's documented v4 submission-success event and legacy `hsFormCallback` `onFormSubmitted` message; `form_submit_failed` on v4 failure; consent-gated, deduplicated; Node VM contract test | A live HubSpot form submission; iframe origin of legacy iframe embeds; attribution written into HubSpot hidden fields (not implemented) |
 
+### Integration keys in the touch-events table (schema 6)
+
+`wp_clicutcl_touch_events.integration` stores the key each integration already uses, and the Conversions screen
+maps it to a display name (`Conversions_Query::integration_label()`): `contact-form-7`, `elementor_forms`,
+`everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`,
+`metform`, `ninjaforms`, `sureforms`, `wpforms`, `woocommerce`, `edd`, `ultimate-member`, and the webhook
+provider keys `calendly`, `hubspot`, `typeform`. WooCommerce purchase meta now carries `platform: woocommerce`
+(EDD already sent `platform: edd`); this is an additive key in the dispatched event's `meta`. Runtime evidence for
+the key: Contact Form 7 only (`tools/qa/e2e/EVIDENCE-2026-12-11-conversions.md`). Verification levels per integration:
+[`INTEGRATION-VERIFICATION-MATRIX.md`](INTEGRATION-VERIFICATION-MATRIX.md).
+
 ### Important platform boundary
 
 The platform-named delivery classes currently receive an endpoint and timeout, serialize the canonical event,

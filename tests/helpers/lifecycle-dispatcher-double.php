@@ -20,11 +20,14 @@ class Dispatcher {
 	/**
 	 * Record the canonical event and report it as sent.
 	 *
-	 * @param array $canonical Canonical v2 event.
+	 * @param array  $canonical   Canonical v2 event.
+	 * @param string $intake      Intake code path.
+	 * @param string $integration Integration slug.
 	 * @return object
 	 */
-	public static function dispatch_from_v2( array $canonical ): object {
+	public static function dispatch_from_v2( array $canonical, string $intake = 'unknown', string $integration = '' ): object {
 		$GLOBALS['ct_lifecycle_dispatches'][] = $canonical;
+		$GLOBALS['ct_lifecycle_intakes'][]    = $intake;
 		return (object) array(
 			'success' => true,
 			'skipped' => false,

@@ -51,6 +51,7 @@ final class LifecycleEndpointHardeningTest extends TestCase {
 		$GLOBALS['clicktrail_test_current_user_can'] = false;
 		$GLOBALS['ct_lifecycle_dispatches']          = array();
 		$GLOBALS['ct_lifecycle_failures']            = array();
+		$GLOBALS['ct_lifecycle_intakes']             = array();
 		$_SERVER['REMOTE_ADDR']                      = '203.0.113.40';
 
 		Option_Cache::set(
@@ -273,5 +274,6 @@ final class LifecycleEndpointHardeningTest extends TestCase {
 
 		$this->assertSame( 'crm-evt-77', $response['event_id'] );
 		$this->assertSame( 'crm-evt-77', $GLOBALS['ct_lifecycle_dispatches'][0]['event_id'] );
+		$this->assertSame( array( 'lifecycle' ), $GLOBALS['ct_lifecycle_intakes'] );
 	}
 }

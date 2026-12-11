@@ -923,7 +923,7 @@ class Privacy_Handler {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned and escaped.
-				"SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, order_id, amount, currency, created_at FROM {$table_escaped} WHERE visitor_id = %s ORDER BY created_at DESC LIMIT %d OFFSET %d",
+				"SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at FROM {$table_escaped} WHERE visitor_id = %s ORDER BY created_at DESC LIMIT %d OFFSET %d",
 				$hashed_email,
 				self::PAGE_SIZE,
 				$offset
@@ -961,6 +961,26 @@ class Privacy_Handler {
 					array(
 						'name'  => __( 'Touch Campaign', 'click-trail-handler' ),
 						'value' => sanitize_text_field( (string) ( $row['touch_campaign'] ?? '' ) ),
+					),
+					array(
+						'name'  => __( 'First Touch Source', 'click-trail-handler' ),
+						'value' => sanitize_text_field( (string) ( $row['ft_source'] ?? '' ) ),
+					),
+					array(
+						'name'  => __( 'First Touch Medium', 'click-trail-handler' ),
+						'value' => sanitize_text_field( (string) ( $row['ft_medium'] ?? '' ) ),
+					),
+					array(
+						'name'  => __( 'First Touch Campaign', 'click-trail-handler' ),
+						'value' => sanitize_text_field( (string) ( $row['ft_campaign'] ?? '' ) ),
+					),
+					array(
+						'name'  => __( 'Landing Page Path', 'click-trail-handler' ),
+						'value' => sanitize_text_field( (string) ( $row['landing_path'] ?? '' ) ),
+					),
+					array(
+						'name'  => __( 'Integration', 'click-trail-handler' ),
+						'value' => sanitize_text_field( (string) ( $row['integration'] ?? '' ) ),
 					),
 					array(
 						'name'  => __( 'Order ID', 'click-trail-handler' ),

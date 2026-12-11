@@ -112,6 +112,7 @@ O ClickTrail pode ser adotado por partes. Uma configuracao basica para formulari
 3. Confirme o resultado esperado:
    - a entrada do formulario ou o pedido do WooCommerce contem os valores de atribuicao
    - os eventos aparecem no preview do GTM ou no `dataLayer` se `Events` estiver ligado
+   - `ClickTrail > Conversions` lista a conversao com source, medium e campaign (gratis; filtros e exportacao CSV)
    - Diagnostics e Logs mostram atividade de intake ou delivery se `Delivery` estiver ligado
 
 ### Rollout padrao recomendado

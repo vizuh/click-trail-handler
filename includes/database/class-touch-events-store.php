@@ -20,15 +20,33 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Touch_Events_Store {
 
 	/**
+	 * Server-side intake paths that may write a row. `source_channel` comes from the
+	 * event payload, which the public browser route lets a visitor set, so the
+	 * Conversions screen trusts only this value, which the caller sets from the
+	 * route that received the event.
+	 *
+	 * @var array<string,true>
+	 */
+	public const INTAKES = array(
+		'server'    => true,
+		'webhook'   => true,
+		'lifecycle' => true,
+		'browser'   => true,
+		'unknown'   => true,
+	);
+
+	/**
 	 * Record a normalized Server_Side\Event payload, subject to consent.
 	 *
-	 * @param array $event_data       Event::to_array() payload.
-	 * @param bool  $consent_allowed  Result of Dispatcher::consent_allows() for this event.
-	 * @param int   $blog_id          Current blog ID (1 on single-site).
+	 * @param array  $event_data      Event::to_array() payload.
+	 * @param bool   $consent_allowed Result of Dispatcher::consent_allows() for this event.
+	 * @param int    $blog_id         Current blog ID (1 on single-site).
+	 * @param string $intake          Route that received the event (see INTAKES).
+	 * @param string $integration     Integration key when the caller knows it (e.g. a webhook provider).
 	 * @return void
 	 */
-	public static function record( array $event_data, bool $consent_allowed, int $blog_id ): void {
-		$row = self::build_row( $event_data, $consent_allowed, $blog_id );
+	public static function record( array $event_data, bool $consent_allowed, int $blog_id, string $intake = 'unknown', string $integration = '' ): void {
+		$row = self::build_row( $event_data, $consent_allowed, $blog_id, $intake, $integration );
 		if ( null === $row ) {
 			return;
 		}
@@ -44,12 +62,14 @@ class Touch_Events_Store {
 	 * persisting a partial/anonymous row -- simplest option of the two the
 	 * roadmap allows, and it keeps this table free of an ungated hit ledger.
 	 *
-	 * @param array $event_data      Event::to_array() payload.
-	 * @param bool  $consent_allowed Whether consent allows this write.
-	 * @param int   $blog_id         Current blog ID.
+	 * @param array  $event_data      Event::to_array() payload.
+	 * @param bool   $consent_allowed Whether consent allows this write.
+	 * @param int    $blog_id         Current blog ID.
+	 * @param string $intake          Route that received the event (see INTAKES).
+	 * @param string $integration     Integration key supplied by the caller, if any.
 	 * @return array<string,mixed>|null
 	 */
-	public static function build_row( array $event_data, bool $consent_allowed, int $blog_id ): ?array {
+	public static function build_row( array $event_data, bool $consent_allowed, int $blog_id, string $intake = 'unknown', string $integration = '' ): ?array {
 		if ( ! $consent_allowed ) {
 			return null;
 		}
@@ -100,8 +120,59 @@ class Touch_Events_Store {
 			'order_id'       => $order_id > 0 ? $order_id : null,
 			'amount'         => isset( $commerce['value'] ) && is_numeric( $commerce['value'] ) ? (float) $commerce['value'] : null,
 			'currency'       => isset( $commerce['currency'] ) && '' !== $commerce['currency'] ? sanitize_text_field( (string) $commerce['currency'] ) : null,
+			'intake'         => isset( self::INTAKES[ $intake ] ) ? $intake : 'unknown',
+			'integration'    => self::integration_key( $event_data, $meta, $integration ),
+			'landing_path'   => self::landing_path( $attribution ),
 			'created_at'     => gmdate( 'Y-m-d H:i:s', $timestamp ),
 		);
+	}
+
+	/**
+	 * Integration that produced the event: the caller's value, else the form platform,
+	 * else the commerce platform recorded in meta. Null when none is known.
+	 *
+	 * @param array  $event_data Event payload.
+	 * @param array  $meta       Event meta.
+	 * @param string $supplied   Caller-supplied integration key.
+	 * @return string|null
+	 */
+	private static function integration_key( array $event_data, array $meta, string $supplied ): ?string {
+		$form = isset( $event_data['form'] ) && is_array( $event_data['form'] ) ? $event_data['form'] : array();
+		$key  = self::first_present( $supplied, $form['platform'] ?? null );
+		if ( null === $key ) {
+			$key = self::first_present( $meta['platform'] ?? null, null );
+		}
+		if ( null === $key ) {
+			return null;
+		}
+		$key = substr( sanitize_key( $key ), 0, 40 );
+		return '' !== $key ? $key : null;
+	}
+
+	/**
+	 * Path of the landing page (last touch, else first touch): no scheme, host,
+	 * query or fragment, so tokens or emails carried in a landing URL's query
+	 * string are never stored here.
+	 *
+	 * @param array $attribution Raw attribution payload.
+	 * @return string|null
+	 */
+	public static function landing_path( array $attribution ): ?string {
+		$ft  = isset( $attribution['first_touch'] ) && is_array( $attribution['first_touch'] ) ? $attribution['first_touch'] : array();
+		$lt  = isset( $attribution['last_touch'] ) && is_array( $attribution['last_touch'] ) ? $attribution['last_touch'] : array();
+		$url = self::first_present( $lt['landing_page'] ?? null, $attribution['lt_landing_page'] ?? null );
+		if ( null === $url ) {
+			$url = self::first_present( $ft['landing_page'] ?? null, $attribution['ft_landing_page'] ?? null );
+		}
+		if ( null === $url ) {
+			return null;
+		}
+		$path = wp_parse_url( $url, PHP_URL_PATH );
+		if ( ! is_string( $path ) || '' === $path || '/' !== $path[0] ) {
+			return null;
+		}
+		$path = sanitize_text_field( $path );
+		return '' !== $path ? substr( $path, 0, 255 ) : null;
 	}
 
 	/**
@@ -186,11 +257,41 @@ class Touch_Events_Store {
 		$columns      = implode( ', ', array_keys( $row ) );
 		$placeholders = implode( ', ', array_map( static fn( $value ) => null === $value ? 'NULL' : '%s', $row ) );
 		$values       = array_values( array_filter( $row, static fn( $value ) => null !== $value ) );
+		$on_duplicate = self::on_duplicate_clause( array_keys( $row ) );
 		// A table dropped after readiness was recorded must not print into the response;
 		// hide_errors() still lets $wpdb log the failure.
 		$shown = $wpdb->hide_errors();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table and columns are plugin-owned; placeholders are generated above and every value is prepared.
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} ({$columns}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE id = id", $values ) );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} ({$columns}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE {$on_duplicate}", $values ) );
 		$wpdb->show_errors( $shown );
+	}
+
+	/**
+	 * ON DUPLICATE KEY UPDATE clause for insert().
+	 *
+	 * A replay keeps the first row, except that a server-side or webhook write replaces a
+	 * row the public browser route wrote first under the same event key. Without this a
+	 * visitor could post a browser event with a predictable trusted event_id (for example
+	 * um_registration_<user_id>) and hide the real conversion, because readers trust rows by
+	 * intake. MySQL and MariaDB apply the assignments left to right, so intake is assigned
+	 * last and every earlier condition still sees the stored intake.
+	 *
+	 * @param string[] $columns Inserted column names (plugin-owned constants).
+	 * @return string
+	 */
+	public static function on_duplicate_clause( array $columns ): string {
+		if ( ! in_array( 'intake', $columns, true ) ) {
+			return 'id = id';
+		}
+		$upgrade     = "intake = 'browser' AND VALUES(intake) IN ('server','webhook')";
+		$assignments = array();
+		foreach ( $columns as $column ) {
+			if ( in_array( $column, array( 'id', 'blog_id', 'event_key', 'intake' ), true ) ) {
+				continue;
+			}
+			$assignments[] = "{$column} = IF({$upgrade}, VALUES({$column}), {$column})";
+		}
+		$assignments[] = "intake = IF({$upgrade}, VALUES(intake), intake)";
+		return implode( ', ', $assignments );
 	}
 }
