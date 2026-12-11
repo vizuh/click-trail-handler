@@ -21,7 +21,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-consent-mode.php';
 require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-diagnostics-ajax.php';
 require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-pages.php';
 
@@ -29,7 +28,6 @@ require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-pages.php';
  * Class Admin
  */
 class Admin {
-	use Admin_Consent_Mode_Trait;
 	use Admin_Diagnostics_Ajax_Trait;
 	use Admin_Pages_Trait;
 
@@ -55,12 +53,10 @@ class Admin {
 	public function init() {
 		// Run early so the parent menu exists before CPT submenus attach.
 		add_action( 'admin_menu', array( $this, 'admin_menu' ), 1 );
-		add_action( 'admin_notices', array( $this, 'display_pii_warning' ) );
 		add_action( 'admin_notices', array( $this, 'display_encryption_notice' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 
 		// AJAX hooks for Admin/Settings functionality.
-		add_action( 'wp_ajax_clicutcl_log_pii_risk', array( $this, 'ajax_log_pii_risk' ) );
 		add_action( 'wp_ajax_clicutcl_test_endpoint', array( $this, 'ajax_test_endpoint' ) );
 		add_action( 'wp_ajax_clicutcl_toggle_debug', array( $this, 'ajax_toggle_debug' ) );
 		add_action( 'wp_ajax_clicutcl_purge_tracking_data', array( $this, 'ajax_purge_tracking_data' ) );

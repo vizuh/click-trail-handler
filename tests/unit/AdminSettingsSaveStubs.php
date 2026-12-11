@@ -76,7 +76,12 @@ namespace {
 		}
 	}
 	if ( ! function_exists( 'check_ajax_referer' ) ) {
+		/**
+		 * Appends `$action` to `$GLOBALS['clicktrail_test_nonce_actions']`, then passes or throws
+		 * `nonce_failed` as `$GLOBALS['clicktrail_test_nonce_ok']` says.
+		 */
 		function check_ajax_referer( $action = -1, $query_arg = false, $stop = true ) {
+			$GLOBALS['clicktrail_test_nonce_actions'][] = $action;
 			if ( empty( $GLOBALS['clicktrail_test_nonce_ok'] ) ) {
 				throw new \RuntimeException( 'nonce_failed' );
 			}
