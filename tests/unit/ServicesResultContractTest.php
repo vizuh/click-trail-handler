@@ -65,7 +65,8 @@ final class ServicesResultContractTest extends TestCase {
 		$expected = in_array( 'critical', $severities, true ) ? 'critical' : ( array_intersect( array( 'high', 'medium' ), $severities ) ? 'attention' : 'ok' );
 		self::assertSame( $expected, $envelope['status'], 'status is derived from the findings only' );
 
-		$json = wp_json_encode( $envelope );
+		// Surfaces encode floats with their zero fraction (6.0 stays a number with a fraction).
+		$json = wp_json_encode( $envelope, JSON_PRESERVE_ZERO_FRACTION );
 		self::assertIsString( $json, 'the envelope is JSON-encodable' );
 		self::assertSame( $envelope, json_decode( $json, true ), 'the JSON round trip returns the same array' );
 	}

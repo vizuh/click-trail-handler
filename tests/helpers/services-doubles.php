@@ -121,6 +121,8 @@ namespace {
 		public $queue = array();
 		/** @var array<int,array{0:string,1:string}> */
 		public $log = array();
+		/** @var string get_var() throws when the SQL contains this; '' never. */
+		public $throw_on = '';
 
 		public function prepare( $query, ...$args ) {
 			if ( 1 === count( $args ) && is_array( $args[0] ) ) {
@@ -157,6 +159,9 @@ namespace {
 		public function get_var( $query ) {
 			$query       = (string) $query;
 			$this->log[] = array( 'get_var', $query );
+			if ( '' !== $this->throw_on && false !== strpos( $query, $this->throw_on ) ) {
+				throw new \RuntimeException( 'Query failed in /home/site/public_html/wp-content/plugins/x.php from 203.0.113.5' );
+			}
 			if ( 0 === strpos( $query, 'SHOW TABLES LIKE' ) ) {
 				return ! empty( $this->queue['exists'] ) ? $this->prefix . 'clicutcl_queue' : null;
 			}
@@ -332,6 +337,176 @@ namespace {
 			$body                              = 'public static function register(): void { $GLOBALS["ct_services_registered"][] = static::class; if ( in_array( static::class, $GLOBALS["ct_services_throwing"], true ) ) { throw new \\RuntimeException( "boot failed in /home/site/public_html/wp-content/x.php from 203.0.113.5" ); } }';
 			eval( 'namespace CLICUTCL\\Abilities; class Registrar { ' . $body . ' }' );
 			eval( 'namespace CLICUTCL\\CLI; class Commands { ' . $body . ' }' );
+		}
+
+		/**
+		 * Fixed clock of the 040b seeds: 2026-12-17T12:00:00Z.
+		 */
+		public const NOW = 1797508800;
+
+		/**
+		 * A site with every table ready, delivery enabled, and a marker in every secret-bearing setting,
+		 * in the last error, the dispatch buffer and the failure telemetry (spec 040 US2).
+		 *
+		 * @param array<string,mixed> $options Extra or replacing options.
+		 * @return Services_Test_Wpdb
+		 */
+		public static function seed_site( array $options = array() ): Services_Test_Wpdb {
+			$wpdb                            = self::reset();
+			$GLOBALS['clicktrail_test_now']  = self::NOW;
+			$GLOBALS['clicktrail_test_cron'] = array( 'clicutcl_dispatch_queue' => self::NOW + 60 );
+			$GLOBALS['clicktrail_test_options'] = array_merge(
+				array(
+					'clicutcl_db_version'                => 6,
+					'clicutcl_events_table_ready'        => 1,
+					'clicutcl_queue_table_ready'         => 1,
+					'clicutcl_queue_table_checked_at'    => time(),
+					'clicutcl_touch_events_table_ready'  => 1,
+					'clicutcl_whatsapp_refs_table_ready' => 1,
+					'clicutcl_sitehealth_status'         => array( 'js_last_seen' => self::NOW - 120 ),
+					'clicutcl_server_side'               => array(
+						'enabled'      => 1,
+						'endpoint_url' => 'https://collect.example.test/ENDPOINT-PATH-MARKER/hook?key=ENDPOINT-QUERY-MARKER',
+						'adapter'      => 'generic',
+						'timeout'      => 5,
+					),
+					'clicutcl_tracking_v2'               => array(
+						'external_forms' => array(
+							'providers' => array(
+								'calendly' => array(
+									'enabled' => 1,
+									'secret'  => 'PROVIDER-SECRET-MARKER',
+								),
+							),
+						),
+						'lifecycle'      => array(
+							'crm_ingestion' => array(
+								'enabled' => 1,
+								'token'   => 'LIFECYCLE-TOKEN-MARKER',
+							),
+						),
+					),
+				),
+				$options
+			);
+			$GLOBALS['clicktrail_test_transients'] = array(
+				'clicutcl_last_error'        => array(
+					'code'    => 'HTTP_500 <b>',
+					'message' => "POST https://collect.example.test/ERROR-URL-MARKER?token=abc for jane@example.test: Failed to connect to 203.0.113.5 in /home/site/public_html/wp-content/x.php: Duplicate entry 'jane@example.test'",
+					'time'    => self::NOW - 300,
+				),
+				'clicutcl_dispatch_buffer'   => array(
+					array(
+						'endpoint' => 'https://collect.example.test/DISPATCH-MARKER',
+						'event'    => 'purchase',
+					),
+					array(
+						'endpoint' => 'https://collect.example.test/DISPATCH-MARKER-2',
+						'event'    => 'lead',
+					),
+				),
+				'clicutcl_failure_telemetry' => array(
+					'2026121711' => array( 'FAILURE-TELEMETRY-MARKER' => 2 ),
+				),
+			);
+			$wpdb->queue = array(
+				'exists'       => true,
+				'pending'      => 3,
+				'failed'       => 1,
+				'due_now'      => 2,
+				'max_attempts' => 4,
+				'oldest_next'  => gmdate( 'Y-m-d H:i:s', self::NOW - 601 ),
+			);
+			return $wpdb;
+		}
+
+		/**
+		 * One stored conversion row with every column of `clicutcl_touch_events` the plan names, plus
+		 * columns `Conversions_Query::COLUMNS` does not select (visitor, session and event ids, a click id,
+		 * an e-mail address), so a pass-through of the row is caught.
+		 *
+		 * @param int                 $id   Row id.
+		 * @param array<string,mixed> $over Replacing columns.
+		 * @return array<string,mixed>
+		 */
+		public static function touch_row( int $id, array $over = array() ): array {
+			return array_merge(
+				array(
+					'id'             => $id,
+					'event_name'     => 'purchase',
+					'intake'         => 'server',
+					'integration'    => 'woocommerce',
+					'ft_source'      => 'google',
+					'ft_medium'      => 'cpc',
+					'ft_campaign'    => 'black-friday-2026-retargeting',
+					'touch_source'   => 'google',
+					'touch_medium'   => 'cpc',
+					'touch_campaign' => 'black-friday-2026-retargeting',
+					'landing_path'   => '/shop/',
+					'order_id'       => 9000 + $id,
+					'amount'         => '10.50',
+					'currency'       => 'USD',
+					'created_at'     => gmdate( 'Y-m-d H:i:s', self::NOW - ( 3600 * $id ) ),
+					'visitor_id'     => 'VISITOR-ID-MARKER',
+					'session_id'     => 'SESSION-ID-MARKER',
+					'event_id'       => 'EVENT-ID-MARKER',
+					'gclid'          => 'GCLID-MARKER',
+					'email'          => 'EMAIL-MARKER@example.test',
+				),
+				$over
+			);
+		}
+
+		/**
+		 * Gravity Forms doubles serving `$GLOBALS['ct_services_gf']` (form id => form array). Declared once
+		 * per process.
+		 *
+		 * @param array<int,array<string,mixed>> $forms Forms keyed by id.
+		 * @return void
+		 */
+		public static function declare_gravity( array $forms ): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/interface-form-adapter.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-abstract-form-adapter.php';
+			if ( ! class_exists( 'GFAPI', false ) ) {
+				eval(
+					'class GFForms {}
+					class GFAPI {
+						public static function get_forms( $active = true ) { return array_values( $GLOBALS["ct_services_gf"] ); }
+						public static function get_form( $id ) { return $GLOBALS["ct_services_gf"][ $id ] ?? false; }
+					}'
+				);
+			}
+			$GLOBALS['ct_services_gf'] = $forms;
+		}
+
+		/**
+		 * WooCommerce order-query doubles on HPOS storage: every count is `$total`.
+		 *
+		 * @param int $total Orders per count query.
+		 * @return void
+		 */
+		public static function declare_woocommerce_orders( int $total = 0 ): void {
+			$GLOBALS['ct_services_wc_total'] = $total;
+			eval(
+				'namespace Automattic\\WooCommerce\\Utilities { class OrderUtil { public static function custom_orders_table_usage_is_enabled() { return true; } } }
+				namespace { function wc_get_orders( $args ) { return (object) array( "total" => $GLOBALS["ct_services_wc_total"] ); } function wc_get_order_statuses() { return array( "wc-completed" => "Completed" ); } }'
+			);
+		}
+
+		/**
+		 * A Gravity Forms hidden field populated from a `ct_*` parameter.
+		 *
+		 * @param int    $id  Field id.
+		 * @param string $key Standard key without the `ct_` prefix.
+		 * @return object
+		 */
+		public static function gravity_field( int $id, string $key ): object {
+			return (object) array(
+				'id'                => $id,
+				'type'              => 'hidden',
+				'allowsPrepopulate' => true,
+				'inputName'         => 'ct_' . $key,
+			);
 		}
 	}
 }
