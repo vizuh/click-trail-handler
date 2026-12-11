@@ -421,7 +421,7 @@ class Tracking_Controller extends WP_REST_Controller {
 			)
 		);
 
-		$dispatch = Dispatcher::dispatch_from_v2( $canonical );
+		$dispatch = Dispatcher::dispatch_from_v2( $canonical, 'browser' );
 		if ( $dispatch->skipped ) {
 			$this->record_intake_debug( $canonical, 'skipped', sanitize_key( (string) $dispatch->message ) );
 			return array( 'status' => 'skipped' );
@@ -869,7 +869,7 @@ class Tracking_Controller extends WP_REST_Controller {
 			);
 		}
 
-		$dispatch = Dispatcher::dispatch_from_v2( $canonical );
+		$dispatch = Dispatcher::dispatch_from_v2( $canonical, 'webhook', $provider );
 		if ( ! $dispatch->success && ! $dispatch->skipped ) {
 			// Persisted for retry: acknowledge, so the provider does not resend an event the queue
 			// already holds. Only an event that was neither delivered nor queued is a 500.
@@ -978,7 +978,7 @@ class Tracking_Controller extends WP_REST_Controller {
 			)
 		);
 
-		$dispatch = Dispatcher::dispatch_from_v2( $canonical );
+		$dispatch = Dispatcher::dispatch_from_v2( $canonical, 'lifecycle' );
 		if ( ! $dispatch->success && ! $dispatch->skipped ) {
 			// Queued for retry is accepted; only neither delivered nor queued is a 500.
 			if ( empty( $dispatch->meta['queued'] ) ) {
