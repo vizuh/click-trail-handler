@@ -361,7 +361,9 @@ class Setup_Detector {
 		}
 
 		// WP Consent API: a banner that writes consent through it (and is not detected above) can
-		// still be read. Listed last so a specific CMP wins the suggestion.
+		// still be read. Listed last, so the setup wizard, which shows only the first detected label,
+		// names a specific CMP when one is also detected. The order does not pick the suggestion:
+		// suggested_cmp_source() returns `auto` whenever more than one source is found.
 		if ( function_exists( 'wp_has_consent' ) ) {
 			$found[] = array(
 				'key'        => 'wp_consent_api',

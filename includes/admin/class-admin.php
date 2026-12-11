@@ -21,7 +21,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-consent-mode.php';
 require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-diagnostics-ajax.php';
 require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-pages.php';
 
@@ -29,7 +28,6 @@ require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-pages.php';
  * Class Admin
  */
 class Admin {
-	use Admin_Consent_Mode_Trait;
 	use Admin_Diagnostics_Ajax_Trait;
 	use Admin_Pages_Trait;
 
@@ -55,12 +53,10 @@ class Admin {
 	public function init() {
 		// Run early so the parent menu exists before CPT submenus attach.
 		add_action( 'admin_menu', array( $this, 'admin_menu' ), 1 );
-		add_action( 'admin_notices', array( $this, 'display_pii_warning' ) );
 		add_action( 'admin_notices', array( $this, 'display_encryption_notice' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 
 		// AJAX hooks for Admin/Settings functionality.
-		add_action( 'wp_ajax_clicutcl_log_pii_risk', array( $this, 'ajax_log_pii_risk' ) );
 		add_action( 'wp_ajax_clicutcl_test_endpoint', array( $this, 'ajax_test_endpoint' ) );
 		add_action( 'wp_ajax_clicutcl_toggle_debug', array( $this, 'ajax_toggle_debug' ) );
 		add_action( 'wp_ajax_clicutcl_purge_tracking_data', array( $this, 'ajax_purge_tracking_data' ) );
@@ -983,6 +979,9 @@ class Admin {
 	/**
 	 * Save the grouped admin settings payload back into the existing option stores.
 	 *
+	 * A field the payload leaves out keeps its stored value, so a client may send only the fields it
+	 * changes. A field it sends is saved even when it is false, 0 or ''.
+	 *
 	 * @param array $payload Settings payload.
 	 * @return array<string, mixed>
 	 */
@@ -1003,138 +1002,183 @@ class Admin {
 
 		$tracking_destinations = array();
 		foreach ( Feature_Registry::destinations() as $destination_key => $destination_row ) {
-			$destination_key                           = sanitize_key( (string) $destination_key );
+			$destination_key = sanitize_key( (string) $destination_key );
+			if ( ! array_key_exists( $destination_key, $events_destinations ) ) {
+				continue;
+			}
 			$tracking_destinations[ $destination_key ] = array(
 				'enabled' => ! empty( $events_destinations[ $destination_key ] ) ? 1 : 0,
 			);
 		}
 
-		$attr_input = array(
-			'enable_attribution'          => ! empty( $capture['enabled'] ) ? 1 : 0,
-			'cookie_days'                 => $capture['retention_days'] ?? 90,
-			'cookie_scope'                => $capture['cookie_scope'] ?? 'host',
-			'cookie_custom_domain'        => $capture['cookie_custom_domain'] ?? '',
-			'attribution_cookie_reissue'  => ! empty( $capture['cookie_reissue'] ) ? 1 : 0,
-			'enable_link_decoration'      => ! empty( $capture['decorate_links'] ) ? 1 : 0,
-			'link_allowed_domains'        => $capture['allowed_domains'] ?? '',
-			'embed_allowed_domains'       => $capture['embed_domains'] ?? '',
-			'link_skip_signed'            => ! empty( $capture['skip_signed_urls'] ) ? 1 : 0,
-			'enable_cross_domain_token'   => ! empty( $capture['pass_token'] ) ? 1 : 0,
-			'enable_js_injection'         => ! empty( $forms['client_fallback'] ) ? 1 : 0,
-			'inject_mutation_observer'    => ! empty( $forms['watch_dynamic_content'] ) ? 1 : 0,
-			'inject_overwrite'            => ! empty( $forms['replace_existing_values'] ) ? 1 : 0,
-			'inject_observer_target'      => $forms['observer_target'] ?? 'body',
-			'enable_whatsapp'             => ! empty( $forms_whatsapp['enabled'] ) ? 1 : 0,
-			'whatsapp_append_attribution' => ! empty( $forms_whatsapp['append_attribution'] ) ? 1 : 0,
+		$tracking_providers = array();
+		foreach ( array( 'calendly', 'hubspot', 'typeform' ) as $provider ) {
+			$provider_row                    = isset( $forms_providers[ $provider ] ) && is_array( $forms_providers[ $provider ] ) ? $forms_providers[ $provider ] : array();
+			$tracking_providers[ $provider ] = $this->sent_fields(
+				array(
+					'enabled' => array( $provider_row, 'enabled', ! empty( $provider_row['enabled'] ) ? 1 : 0 ),
+					'secret'  => array( $provider_row, 'secret', isset( $provider_row['secret'] ) ? (string) $provider_row['secret'] : '' ),
+				)
+			);
+		}
+
+		$attr_input = $this->sent_fields(
+			array(
+				'enable_attribution'          => array( $capture, 'enabled', ! empty( $capture['enabled'] ) ? 1 : 0 ),
+				'cookie_days'                 => array( $capture, 'retention_days', $capture['retention_days'] ?? 90 ),
+				'cookie_scope'                => array( $capture, 'cookie_scope', $capture['cookie_scope'] ?? 'host' ),
+				'cookie_custom_domain'        => array( $capture, 'cookie_custom_domain', $capture['cookie_custom_domain'] ?? '' ),
+				'attribution_cookie_reissue'  => array( $capture, 'cookie_reissue', ! empty( $capture['cookie_reissue'] ) ? 1 : 0 ),
+				'enable_link_decoration'      => array( $capture, 'decorate_links', ! empty( $capture['decorate_links'] ) ? 1 : 0 ),
+				'link_allowed_domains'        => array( $capture, 'allowed_domains', $capture['allowed_domains'] ?? '' ),
+				'embed_allowed_domains'       => array( $capture, 'embed_domains', $capture['embed_domains'] ?? '' ),
+				'link_skip_signed'            => array( $capture, 'skip_signed_urls', ! empty( $capture['skip_signed_urls'] ) ? 1 : 0 ),
+				'enable_cross_domain_token'   => array( $capture, 'pass_token', ! empty( $capture['pass_token'] ) ? 1 : 0 ),
+				'enable_js_injection'         => array( $forms, 'client_fallback', ! empty( $forms['client_fallback'] ) ? 1 : 0 ),
+				'inject_mutation_observer'    => array( $forms, 'watch_dynamic_content', ! empty( $forms['watch_dynamic_content'] ) ? 1 : 0 ),
+				'inject_overwrite'            => array( $forms, 'replace_existing_values', ! empty( $forms['replace_existing_values'] ) ? 1 : 0 ),
+				'inject_observer_target'      => array( $forms, 'observer_target', $forms['observer_target'] ?? 'body' ),
+				'enable_whatsapp'             => array( $forms_whatsapp, 'enabled', ! empty( $forms_whatsapp['enabled'] ) ? 1 : 0 ),
+				'whatsapp_append_attribution' => array( $forms_whatsapp, 'append_attribution', ! empty( $forms_whatsapp['append_attribution'] ) ? 1 : 0 ),
+				'purchase_trigger'            => array( $capture, 'purchase_trigger', $capture['purchase_trigger'] ?? null ),
+				'thank_you_lead'              => array( $capture, 'thank_you_lead', $capture['thank_you_lead'] ?? null ),
+				'ga4_measurement_id'          => array( $capture, 'ga4_measurement_id', $capture['ga4_measurement_id'] ?? null ),
+			)
 		);
-		// A client that does not send these fields keeps the stored conversion semantics.
-		foreach ( array( 'purchase_trigger', 'thank_you_lead' ) as $semantics_key ) {
-			if ( array_key_exists( $semantics_key, $capture ) ) {
-				$attr_input[ $semantics_key ] = $capture[ $semantics_key ];
-			}
-		}
-		// A client that does not send the field must not clear the stored GA4 measurement ID.
-		if ( array_key_exists( 'ga4_measurement_id', $capture ) ) {
-			$attr_input['ga4_measurement_id'] = $capture['ga4_measurement_id'];
-		}
 		update_option( 'clicutcl_attribution_settings', $this->sanitize_settings( $attr_input ), false );
 
-		$consent_input = array(
-			'enabled'        => ! empty( $delivery_privacy['enabled'] ) ? 1 : 0,
-			'mode'           => $delivery_privacy['mode'] ?? 'strict',
-			'regions'        => $delivery_privacy['regions'] ?? '',
-			'cmp_source'     => $delivery_privacy['cmp_source'] ?? 'auto',
-			'cmp_timeout_ms' => $delivery_privacy['cmp_timeout_ms'] ?? 3000,
+		$consent_fields = array(
+			'enabled'        => array( $delivery_privacy, 'enabled', ! empty( $delivery_privacy['enabled'] ) ? 1 : 0 ),
+			'mode'           => array( $delivery_privacy, 'mode', $delivery_privacy['mode'] ?? 'strict' ),
+			'regions'        => array( $delivery_privacy, 'regions', $delivery_privacy['regions'] ?? '' ),
+			'cmp_source'     => array( $delivery_privacy, 'cmp_source', $delivery_privacy['cmp_source'] ?? 'auto' ),
+			'cmp_timeout_ms' => array( $delivery_privacy, 'cmp_timeout_ms', $delivery_privacy['cmp_timeout_ms'] ?? 3000 ),
+		);
+		// The consent sanitiser resets most fields missing from its input, so an unsent field is passed its stored value.
+		$consent_current = ( new Consent_Mode_Settings() )->get();
+		$consent_input   = array_merge(
+			array_intersect_key( is_array( $consent_current ) ? $consent_current : array(), $consent_fields ),
+			$this->sent_fields( $consent_fields )
 		);
 		update_option( Consent_Mode_Settings::OPTION, sanitize_option( Consent_Mode_Settings::OPTION, $consent_input ), false );
 
-		$gtm_input = array(
-			'container_id'           => isset( $events['gtm_container_id'] ) ? (string) $events['gtm_container_id'] : '',
-			'mode'                   => isset( $events['gtm_mode'] ) ? (string) $events['gtm_mode'] : 'standard',
-			'tagging_server_url'     => isset( $events['gtm_tagging_server_url'] ) ? (string) $events['gtm_tagging_server_url'] : '',
-			'first_party_script'     => ! empty( $events['gtm_first_party_script'] ) ? 1 : 0,
-			'custom_loader_enabled'  => ! empty( $events['gtm_custom_loader_enabled'] ) ? 1 : 0,
-			'custom_loader_url'      => isset( $events['gtm_custom_loader_url'] ) ? (string) $events['gtm_custom_loader_url'] : '',
-			'woo_enhanced_datalayer' => ! empty( $events['woo_enhanced_datalayer'] ) ? 1 : 0,
-			'woo_include_user_data'  => ! empty( $events['woo_include_user_data'] ) ? 1 : 0,
+		$gtm_input = $this->sent_fields(
+			array(
+				'container_id'           => array( $events, 'gtm_container_id', isset( $events['gtm_container_id'] ) ? (string) $events['gtm_container_id'] : '' ),
+				'mode'                   => array( $events, 'gtm_mode', isset( $events['gtm_mode'] ) ? (string) $events['gtm_mode'] : 'standard' ),
+				'tagging_server_url'     => array( $events, 'gtm_tagging_server_url', isset( $events['gtm_tagging_server_url'] ) ? (string) $events['gtm_tagging_server_url'] : '' ),
+				'first_party_script'     => array( $events, 'gtm_first_party_script', ! empty( $events['gtm_first_party_script'] ) ? 1 : 0 ),
+				'custom_loader_enabled'  => array( $events, 'gtm_custom_loader_enabled', ! empty( $events['gtm_custom_loader_enabled'] ) ? 1 : 0 ),
+				'custom_loader_url'      => array( $events, 'gtm_custom_loader_url', isset( $events['gtm_custom_loader_url'] ) ? (string) $events['gtm_custom_loader_url'] : '' ),
+				'woo_enhanced_datalayer' => array( $events, 'woo_enhanced_datalayer', ! empty( $events['woo_enhanced_datalayer'] ) ? 1 : 0 ),
+				'woo_include_user_data'  => array( $events, 'woo_include_user_data', ! empty( $events['woo_include_user_data'] ) ? 1 : 0 ),
+			)
 		);
 		update_option( GTM_Settings::OPTION, GTM_Settings::sanitize( $gtm_input, is_array( $gtm_current ) ? $gtm_current : array() ), false );
 
 		$server_current = get_option( Settings::OPTION_SITE, array() );
 		$server_current = is_array( $server_current ) ? $server_current : array();
 		$server_network = Settings::get_network();
-		$use_network    = is_multisite() && ! empty( $server_network ) && ! empty( $delivery_server['use_network'] );
+		// An unsent use_network keeps the stored choice: a site option without the key follows the network, as in Settings::get().
+		$follow_network = array_key_exists( 'use_network', $delivery_server )
+			? ! empty( $delivery_server['use_network'] )
+			: ( ! isset( $server_current['use_network'] ) || 1 === (int) $server_current['use_network'] );
+		$use_network    = is_multisite() && ! empty( $server_network ) && $follow_network;
 		if ( $use_network ) {
 			$server_input                = $server_current;
 			$server_input['use_network'] = 1;
 		} else {
-			$server_input = array(
-				'enabled'                  => ! empty( $delivery_server['enabled'] ) ? 1 : 0,
-				'endpoint_url'             => isset( $delivery_server['endpoint_url'] ) ? (string) $delivery_server['endpoint_url'] : '',
-				'adapter'                  => isset( $delivery_server['adapter'] ) ? (string) $delivery_server['adapter'] : 'generic',
-				'timeout'                  => $delivery_server['timeout'] ?? 5,
-				'remote_failure_telemetry' => ! empty( $delivery_server['remote_failure_telemetry'] ) ? 1 : 0,
-				'use_network'              => ! empty( $delivery_server['use_network'] ) ? 1 : 0,
+			// The server-side sanitiser reads a missing enabled or telemetry flag as off (unchecked boxes of the
+			// network settings form), so an unsent flag is passed its stored value.
+			$server_input = array_merge(
+				array_intersect_key( $server_current, array_flip( array( 'enabled', 'remote_failure_telemetry' ) ) ),
+				$this->sent_fields(
+					array(
+						'enabled'                  => array( $delivery_server, 'enabled', ! empty( $delivery_server['enabled'] ) ? 1 : 0 ),
+						'endpoint_url'             => array( $delivery_server, 'endpoint_url', isset( $delivery_server['endpoint_url'] ) ? (string) $delivery_server['endpoint_url'] : '' ),
+						'adapter'                  => array( $delivery_server, 'adapter', isset( $delivery_server['adapter'] ) ? (string) $delivery_server['adapter'] : 'generic' ),
+						'timeout'                  => array( $delivery_server, 'timeout', $delivery_server['timeout'] ?? 5 ),
+						'remote_failure_telemetry' => array( $delivery_server, 'remote_failure_telemetry', ! empty( $delivery_server['remote_failure_telemetry'] ) ? 1 : 0 ),
+						'use_network'              => array( $delivery_server, 'use_network', ! empty( $delivery_server['use_network'] ) ? 1 : 0 ),
+					)
+				)
 			);
 		}
 		update_option( Settings::OPTION_SITE, $this->sanitize_server_side_settings( $server_input ), false );
 
 		$tracking_input = array(
-			'feature_flags'  => array(
-				'event_v2'                      => ! empty( $events['browser_pipeline'] ) ? 1 : 0,
-				'woocommerce_storefront_events' => ! empty( $events['woocommerce_storefront_events'] ) ? 1 : 0,
-				'external_webhooks'             => ! empty( $forms['webhook_sources_enabled'] ) ? 1 : 0,
-				'connector_native'              => ! empty( $delivery_advanced['use_native_adapters'] ) ? 1 : 0,
-				'diagnostics_v2'                => ! empty( $delivery_advanced['store_event_diagnostics'] ) ? 1 : 0,
-				'lifecycle_ingestion'           => ! empty( $events_lifecycle['accept_updates'] ) ? 1 : 0,
+			'feature_flags'  => $this->sent_fields(
+				array(
+					'event_v2'                      => array( $events, 'browser_pipeline', ! empty( $events['browser_pipeline'] ) ? 1 : 0 ),
+					'woocommerce_storefront_events' => array( $events, 'woocommerce_storefront_events', ! empty( $events['woocommerce_storefront_events'] ) ? 1 : 0 ),
+					'external_webhooks'             => array( $forms, 'webhook_sources_enabled', ! empty( $forms['webhook_sources_enabled'] ) ? 1 : 0 ),
+					'connector_native'              => array( $delivery_advanced, 'use_native_adapters', ! empty( $delivery_advanced['use_native_adapters'] ) ? 1 : 0 ),
+					'diagnostics_v2'                => array( $delivery_advanced, 'store_event_diagnostics', ! empty( $delivery_advanced['store_event_diagnostics'] ) ? 1 : 0 ),
+					'lifecycle_ingestion'           => array( $events_lifecycle, 'accept_updates', ! empty( $events_lifecycle['accept_updates'] ) ? 1 : 0 ),
+				)
 			),
 			'destinations'   => array(
 				...$tracking_destinations,
 			),
 			'external_forms' => array(
-				'providers' => array(
-					'calendly' => array(
-						'enabled' => ! empty( $forms_providers['calendly']['enabled'] ) ? 1 : 0,
-						'secret'  => isset( $forms_providers['calendly']['secret'] ) ? (string) $forms_providers['calendly']['secret'] : '',
-					),
-					'hubspot'  => array(
-						'enabled' => ! empty( $forms_providers['hubspot']['enabled'] ) ? 1 : 0,
-						'secret'  => isset( $forms_providers['hubspot']['secret'] ) ? (string) $forms_providers['hubspot']['secret'] : '',
-					),
-					'typeform' => array(
-						'enabled' => ! empty( $forms_providers['typeform']['enabled'] ) ? 1 : 0,
-						'secret'  => isset( $forms_providers['typeform']['secret'] ) ? (string) $forms_providers['typeform']['secret'] : '',
-					),
-				),
+				'providers' => $tracking_providers,
 			),
 			'lifecycle'      => array(
-				'crm_ingestion' => array(
-					'enabled' => ! empty( $events_lifecycle['endpoint_enabled'] ) ? 1 : 0,
-					'token'   => isset( $events_lifecycle['token'] ) ? (string) $events_lifecycle['token'] : '',
+				'crm_ingestion' => $this->sent_fields(
+					array(
+						'enabled' => array( $events_lifecycle, 'endpoint_enabled', ! empty( $events_lifecycle['endpoint_enabled'] ) ? 1 : 0 ),
+						'token'   => array( $events_lifecycle, 'token', isset( $events_lifecycle['token'] ) ? (string) $events_lifecycle['token'] : '' ),
+					)
 				),
 			),
-			'security'       => array(
-				'token_ttl_seconds'       => $delivery_advanced['token_ttl_seconds'] ?? 0,
-				'token_nonce_limit'       => $delivery_advanced['token_nonce_limit'] ?? 0,
-				'webhook_replay_window'   => $delivery_advanced['webhook_replay_window'] ?? 0,
-				'rate_limit_window'       => $delivery_advanced['rate_limit_window'] ?? 0,
-				'rate_limit_limit'        => $delivery_advanced['rate_limit_limit'] ?? 0,
-				'trusted_proxies'         => $delivery_advanced['trusted_proxies'] ?? '',
-				'allowed_token_hosts'     => $delivery_advanced['allowed_token_hosts'] ?? '',
-				'encrypt_secrets_at_rest' => ! empty( $delivery_advanced['encrypt_saved_secrets'] ) ? 1 : 0,
+			'security'       => $this->sent_fields(
+				array(
+					'token_ttl_seconds'       => array( $delivery_advanced, 'token_ttl_seconds', $delivery_advanced['token_ttl_seconds'] ?? 0 ),
+					'token_nonce_limit'       => array( $delivery_advanced, 'token_nonce_limit', $delivery_advanced['token_nonce_limit'] ?? 0 ),
+					'webhook_replay_window'   => array( $delivery_advanced, 'webhook_replay_window', $delivery_advanced['webhook_replay_window'] ?? 0 ),
+					'rate_limit_window'       => array( $delivery_advanced, 'rate_limit_window', $delivery_advanced['rate_limit_window'] ?? 0 ),
+					'rate_limit_limit'        => array( $delivery_advanced, 'rate_limit_limit', $delivery_advanced['rate_limit_limit'] ?? 0 ),
+					'trusted_proxies'         => array( $delivery_advanced, 'trusted_proxies', $delivery_advanced['trusted_proxies'] ?? '' ),
+					'allowed_token_hosts'     => array( $delivery_advanced, 'allowed_token_hosts', $delivery_advanced['allowed_token_hosts'] ?? '' ),
+					'encrypt_secrets_at_rest' => array( $delivery_advanced, 'encrypt_saved_secrets', ! empty( $delivery_advanced['encrypt_saved_secrets'] ) ? 1 : 0 ),
+				)
 			),
-			'diagnostics'    => array(
-				'dispatch_buffer_size'     => $delivery_advanced['dispatch_buffer_size'] ?? 20,
-				'failure_flush_interval'   => $delivery_advanced['failure_flush_interval'] ?? 10,
-				'failure_bucket_retention' => $delivery_advanced['failure_bucket_retention'] ?? 72,
+			'diagnostics'    => $this->sent_fields(
+				array(
+					'dispatch_buffer_size'     => array( $delivery_advanced, 'dispatch_buffer_size', $delivery_advanced['dispatch_buffer_size'] ?? 20 ),
+					'failure_flush_interval'   => array( $delivery_advanced, 'failure_flush_interval', $delivery_advanced['failure_flush_interval'] ?? 10 ),
+					'failure_bucket_retention' => array( $delivery_advanced, 'failure_bucket_retention', $delivery_advanced['failure_bucket_retention'] ?? 72 ),
+				)
 			),
-			'dedup'          => array(
-				'ttl_seconds' => $delivery_advanced['dedup_ttl_seconds'] ?? ( 7 * DAY_IN_SECONDS ),
+			'dedup'          => $this->sent_fields(
+				array(
+					'ttl_seconds' => array( $delivery_advanced, 'dedup_ttl_seconds', $delivery_advanced['dedup_ttl_seconds'] ?? ( 7 * DAY_IN_SECONDS ) ),
+				)
 			),
 		);
 		update_option( Tracking_Settings::OPTION, Tracking_Settings::sanitize( $tracking_input ), false );
 
 		return $this->get_unified_admin_settings();
+	}
+
+	/**
+	 * Keep the option fields whose payload key the client sent.
+	 *
+	 * An unsent field is left out, so the option sanitiser keeps its stored value. A sent field is kept
+	 * whatever its value.
+	 *
+	 * @param array<string, array{0: array<mixed>, 1: string, 2: mixed}> $fields Option key => array( payload group, payload key, value to save when sent ).
+	 * @return array<string, mixed>
+	 */
+	private function sent_fields( array $fields ): array {
+		$sent = array();
+		foreach ( $fields as $option_key => $field ) {
+			if ( array_key_exists( $field[1], $field[0] ) ) {
+				$sent[ $option_key ] = $field[2];
+			}
+		}
+
+		return $sent;
 	}
 
 	/**

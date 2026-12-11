@@ -726,16 +726,15 @@ Since #246 a visit is labelled from `utm_source` when it names one of these host
 assistants actually append a `utm_source` is not verified here; the table only decides what a value means when one
 arrives. To add an assistant, add one row to both tables and a case to `tests/fixtures/ai-channel/cases.json`,
 which both `tools/qa/ai-channel.test.js` and `tests/unit/AiChannelParityTest.php` run. The same fixture also holds click-ID, email,
-organic and `Unknown` cases (#259) on which both classifiers agree today; the JS paid-medium step (a paid
-`utm_medium` with no click ID) is not in the PHP resolver until #266, so those cases are not in the fixture yet.
+organic and `Unknown` cases (#259), and paid-medium cases without a click ID (#266), on which both classifiers
+agree.
 
 Medium rule: `utm_medium` decides the channel only when it is a paid medium. The browser list is `PAID_MEDIUMS`
 (`cpc`, `ppc`, `paid`, `paidsearch`, `paid_social`): with `fbclid` it gives `Facebook Ads`, and without a click ID
 it gives an ads label from `utm_source` (`Paid Search` / `Paid Social` for an unknown source). Any other medium
 (`email`, `social`, `cpm`, `paid-social`) never decides the channel; source, AI-source and referrer rules do, so a
-link tagged only `utm_source=newsletter&utm_medium=email` with no referrer is stored as `Unknown`. On `main` the PHP
-resolver checks only `cpc`, `paid_social` and `paid` with `fbclid` and has no paid-medium step without a click ID;
-the shared constant and that step arrive with #266. Cases with `utm_medium` live in
+link tagged only `utm_source=newsletter&utm_medium=email` with no referrer is stored as `Unknown`. The PHP resolver
+uses the same list (`Gf_Channel_Resolver::PAID_MEDIUMS`) and the same paid-medium step (#266). Cases with `utm_medium` live in
 `tests/fixtures/channel-medium/cases.json`, run by the same two tests and by `tests/unit/UtmLinkBuilderTest.php`.
 The Settings Capture tab's UTM link builder shows this result for a link before it is used (see
 `docs/guides/SETTINGS-AND-ADMIN.md`).
