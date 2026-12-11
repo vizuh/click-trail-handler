@@ -546,6 +546,21 @@ namespace {
 			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
 		}
 
+		public function test_legacy_terminal_rejection_leaves_the_marker_open_so_each_reload_pushes_again(): void {
+			// Spec 014 FR-006 keeps `thankyou` mode as in 1.13.0, and spec 031 leaves this reprint there:
+			// a terminal rejection (what Dispatcher::dispatch() returns for a 400) is neither queued nor skipped.
+			$rejected       = \CLICUTCL\Server_Side\Adapter_Result::from_http( 400, '' );
+			$rejected->meta = array( 'queued' => false );
+			$this->assertFalse( $rejected->retryable );
+			$GLOBALS['clicktrail_test_dispatch_result'] = $rejected;
+
+			$output = $this->receipt() . $this->receipt();
+
+			$this->assertSame( 2, self::purchase_pushes( $output ), 'Each reload pushes the purchase again.' );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'], 'Each reload re-sends a payload the collector rejected.' );
+			$this->assertSame( '', $this->marker() );
+		}
+
 		public function test_payload_filter_can_adjust_the_dispatch(): void {
 			$GLOBALS['clicktrail_test_filters']['clicutcl_edd_purchase_payload'] = static function ( $payload ) {
 				$payload['value'] = 1.5;

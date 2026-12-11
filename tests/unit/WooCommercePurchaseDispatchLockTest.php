@@ -14,13 +14,16 @@ namespace CLICUTCL\Server_Side {
 		 */
 		class Dispatcher {
 			/**
-			 * Record a commerce dispatch and report success unless a test forces an error.
+			 * Record a commerce dispatch and report success unless a test forces an error or a result.
 			 *
 			 * @param array $payload Purchase payload.
 			 * @return Adapter_Result
 			 */
 			public static function dispatch_commerce_event( $payload ) {
 				$GLOBALS['clicktrail_test_dispatches'][] = $payload;
+				if ( isset( $GLOBALS['clicktrail_test_dispatch_result'] ) ) {
+					return $GLOBALS['clicktrail_test_dispatch_result'];
+				}
 				if ( ! empty( $GLOBALS['clicktrail_test_dispatch_fails'] ) ) {
 					return Adapter_Result::error( 500, 'collector_down' );
 				}
@@ -627,6 +630,30 @@ namespace {
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertArrayNotHasKey( '_clicutcl_tracking_sent', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ], 'A failed dispatch must stay retryable on reload.' );
 			$this->assertArrayNotHasKey( 'clicutcl_purchase_lock_' . self::ORDER_ID, $GLOBALS['clicktrail_test_options'], 'Lock released even when the dispatch did not mark the order.' );
+		}
+
+		/**
+		 * What Dispatcher::dispatch() returns for a terminal 4xx: not retryable, not queued.
+		 *
+		 * @return \CLICUTCL\Server_Side\Adapter_Result
+		 */
+		private static function terminal_rejection(): \CLICUTCL\Server_Side\Adapter_Result {
+			$result       = \CLICUTCL\Server_Side\Adapter_Result::from_http( 400, '' );
+			$result->meta = array( 'queued' => false );
+			return $result;
+		}
+
+		public function test_legacy_terminal_rejection_leaves_the_marker_open_so_each_reload_pushes_again(): void {
+			// Spec 014 FR-006 keeps `thankyou` mode as in 1.13.0, and spec 031 leaves this reprint there:
+			// a terminal rejection is neither queued nor skipped, so it does not mark the order.
+			$GLOBALS['clicktrail_test_dispatch_result'] = self::terminal_rejection();
+			$this->assertFalse( $GLOBALS['clicktrail_test_dispatch_result']->retryable );
+
+			$output = $this->thank_you_load() . $this->thank_you_load();
+
+			$this->assertSame( 2, self::purchase_pushes( $output ), 'Each reload pushes the purchase again.' );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'], 'Each reload re-sends a payload the collector rejected.' );
+			$this->assertSame( '', self::marker() );
 		}
 
 		public function test_marker_written_after_the_order_load_and_before_the_claim_wins(): void {
