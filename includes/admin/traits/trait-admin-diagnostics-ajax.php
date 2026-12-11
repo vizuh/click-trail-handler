@@ -1100,19 +1100,25 @@ trait Admin_Diagnostics_Ajax_Trait {
 	 * one-click field setup in Settings > Forms (#247).
 	 *
 	 * @param string $edit_url Form editor URL.
+	 * @param bool   $connect  Whether the builder supports the one-click Connect action (not Everest Forms).
 	 * @return array<int,array{label:string,url:string}>
 	 */
-	private function form_finding_actions( string $edit_url ): array {
-		return array(
+	private function form_finding_actions( string $edit_url, bool $connect = true ): array {
+		$actions = array(
 			array(
 				'label' => __( 'Edit form', 'click-trail-handler' ),
 				'url'   => $edit_url,
 			),
-			array(
+		);
+
+		if ( $connect ) {
+			$actions[] = array(
 				'label' => __( 'Connect ClickTrail fields', 'click-trail-handler' ),
 				'url'   => admin_url( 'admin.php?page=clicutcl-settings&tab=forms#forms-field-setup' ),
-			),
-		);
+			);
+		}
+
+		return $actions;
 	}
 
 	/**
@@ -1236,11 +1242,8 @@ trait Admin_Diagnostics_Ajax_Trait {
 									__( 'Everest Forms: "%s" has no ct_* attribution fields', 'click-trail-handler' ),
 									$form_title
 								),
-								'detail'   => sprintf(
-									/* translators: %s: edit form URL. */
-									__( 'Add Hidden fields labelled ct_lt_source, ct_gclid, etc. (or with that CSS class) to capture attribution in this entry. ClickTrail fills them when the form is submitted. <a href="%s">Edit form &rarr;</a>', 'click-trail-handler' ),
-									esc_url( $edit_url )
-								),
+								'detail'   => __( 'Add Hidden fields labelled ct_lt_source, ct_gclid, etc. (or with that CSS class) to capture attribution in this entry. ClickTrail fills them when the form is submitted.', 'click-trail-handler' ),
+								'actions'  => $this->form_finding_actions( $edit_url, false ),
 							);
 						}
 					}
