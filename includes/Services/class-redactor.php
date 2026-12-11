@@ -141,6 +141,28 @@ final class Redactor {
 	}
 
 	/**
+	 * A translated template filled with arguments. Only plain `%s` / `%d` placeholders (optionally
+	 * numbered) and `%%` are accepted from a translation: a width or precision such as `%1$999999999s`
+	 * would allocate before any bound, so such a translation, or one whose placeholders do not match the
+	 * arguments, falls back to the English source instead of throwing (SEC-005).
+	 *
+	 * @param string                $translated Translated template.
+	 * @param string                $source     English source template.
+	 * @param array<int,string|int> $args       Arguments.
+	 * @return string
+	 */
+	public static function fill( string $translated, string $source, array $args ): string {
+		if ( false !== strpos( (string) preg_replace( '/%(?:%|(?:[1-9]\d?\$)?[sd])/', '', $translated ), '%' ) ) {
+			$translated = $source;
+		}
+		try {
+			return vsprintf( $translated, $args );
+		} catch ( \Throwable $e ) {
+			return vsprintf( $source, $args );
+		}
+	}
+
+	/**
 	 * Lowercased key of `[a-z0-9_-]` only (integration keys, error codes).
 	 *
 	 * @param mixed $value Value.

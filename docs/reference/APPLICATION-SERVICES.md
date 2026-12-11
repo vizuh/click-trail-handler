@@ -219,6 +219,7 @@ An operation is read-only when it changes no ClickTrail data, schedules nothing,
 | `check-consent` | operational | consent configuration |
 | `get-compatibility` | operational | environment detection |
 | `doctor` | operational | findings with fixed messages |
+| `plan-repair` | operational | option keys, set/unset states and form ids and titles; proposals only, nothing applied (spec 044, `REPAIR-PLANS.md`) |
 
 Data returned to an agent leaves the site for the agent host and its model provider. The personal-adjacent operations are `get-attribution-summary` and `list-conversions`. `include_order_id` should not be used with third-party agents.
 

@@ -49,6 +49,7 @@ final class ServicesReadOnlyContractTest extends TestCase {
 		'check-consent',
 		'get-compatibility',
 		'doctor',
+		'plan-repair',
 	);
 
 	/**

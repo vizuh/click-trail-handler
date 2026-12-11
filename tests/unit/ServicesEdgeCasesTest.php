@@ -40,6 +40,7 @@ final class ServicesEdgeCasesTest extends TestCase {
 		'check-consent',
 		'get-compatibility',
 		'doctor',
+		'plan-repair',
 	);
 
 	/**

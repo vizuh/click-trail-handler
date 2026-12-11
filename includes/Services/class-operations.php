@@ -227,8 +227,15 @@ final class Operations {
 		foreach ( $warnings as $field ) {
 			$result->add_warning(
 				'input.clamped',
-				/* translators: %s: input field name. */
-				sprintf( __( 'The value of %s was outside its bounds and was clamped.', 'click-trail-handler' ), $field )
+				Redactor::text(
+					Redactor::fill(
+						/* translators: %s: input field name. */
+						__( 'The value of %s was outside its bounds and was clamped.', 'click-trail-handler' ),
+						'The value of %s was outside its bounds and was clamped.',
+						array( $field )
+					),
+					Result::MAX_MESSAGE
+				)
 			);
 		}
 
@@ -401,8 +408,15 @@ final class Operations {
 	private static function invalid( string $field ): \WP_Error {
 		return new \WP_Error(
 			'clicktrail_invalid_input',
-			/* translators: %s: input field name. */
-			sprintf( __( 'Invalid value for %s.', 'click-trail-handler' ), $field ),
+			Redactor::text(
+				Redactor::fill(
+					/* translators: %s: input field name. */
+					__( 'Invalid value for %s.', 'click-trail-handler' ),
+					'Invalid value for %s.',
+					array( $field )
+				),
+				Result::MAX_MESSAGE
+			),
 			array(
 				'status' => 400,
 				'field'  => $field,
