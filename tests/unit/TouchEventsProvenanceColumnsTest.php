@@ -48,9 +48,9 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 	private const BASE_SELECT = 'SELECT id, event_name, intake, integration, ft_source, ft_medium, ft_campaign, touch_source, touch_medium, touch_campaign, landing_path, order_id, amount, currency, created_at FROM wp_clicutcl_touch_events ';
 
 	/**
-	 * The personal-data export select list on the base commit.
+	 * The personal-data export select list without the schema-7 columns (table name quoted by %i).
 	 */
-	private const BASE_EXPORT_SELECT = 'SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at FROM wp_clicutcl_touch_events WHERE';
+	private const BASE_EXPORT_SELECT = 'SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at FROM `wp_clicutcl_touch_events` WHERE';
 
 	private const UNKNOWN = array(
 		'interaction_type'             => 'unknown',
@@ -699,7 +699,7 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 
 		$export = $this->export_row( $this->subject_row( $this->expect( 'browser_agent', 'observed', 'web_form', 'verified' ) ) );
 
-		$this->assertStringStartsWith( 'SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at, interaction_type, interaction_provenance, conversion_origin, conversion_origin_provenance FROM wp_clicutcl_touch_events WHERE', $export['select'] );
+		$this->assertStringStartsWith( 'SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at, interaction_type, interaction_provenance, conversion_origin, conversion_origin_provenance FROM `wp_clicutcl_touch_events` WHERE', $export['select'] );
 		$this->assertSame( 'browser_agent', $export['data']['Interaction Type'] );
 		$this->assertSame( 'observed', $export['data']['Interaction Type Provenance'] );
 		$this->assertSame( 'web_form', $export['data']['Conversion Origin'] );

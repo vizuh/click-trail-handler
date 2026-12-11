@@ -929,18 +929,17 @@ class Privacy_Handler {
 				'done'  => true,
 			);
 		}
-		$table_escaped = esc_sql( $table );
-		$hashed_email  = hash( 'sha256', strtolower( trim( $email ) ) );
-		$offset        = ( max( 1, $page ) - 1 ) * self::PAGE_SIZE;
-		// The schema-7 columns are named only once the installer confirmed them, so an access
-		// request never fails on a site where they could not be added (class constants only).
-		$provenance_columns = $this->touch_events_provenance_ready() ? ', ' . implode( ', ', Interaction_Classifier::COLUMNS ) : '';
+		$hashed_email = hash( 'sha256', strtolower( trim( $email ) ) );
+		$offset       = ( max( 1, $page ) - 1 ) * self::PAGE_SIZE;
 
+		// The schema-7 columns are named only once the installer confirmed them, so an access
+		// request never fails on a site where they could not be added.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy export callbacks.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned and escaped.
-				"SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at{$provenance_columns} FROM {$table_escaped} WHERE visitor_id = %s ORDER BY created_at DESC LIMIT %d OFFSET %d",
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The optional select list is the Interaction_Classifier::COLUMNS class constant.
+				'SELECT id, event_name, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, landing_path, integration, order_id, amount, currency, created_at' . ( $this->touch_events_provenance_ready() ? ', ' . implode( ', ', Interaction_Classifier::COLUMNS ) : '' ) . ' FROM %i WHERE visitor_id = %s ORDER BY created_at DESC LIMIT %d OFFSET %d',
+				$table,
 				$hashed_email,
 				self::PAGE_SIZE,
 				$offset
