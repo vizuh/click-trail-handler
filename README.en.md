@@ -133,6 +133,10 @@ Start with `Capture` and the integrations you already use. Add `Events` next if 
 - [WooCommerce order attribution](docs/tutorials/02-woocommerce-order-attribution.md)
 - [Consent and browser events](docs/tutorials/03-consent-and-events.md)
 
+## Agent skills
+
+ClickTrail has agent skills: instruction files that tell an AI agent how to check a site with ClickTrail's read-only operations (status, doctor, attribution summary and the others) through WP-CLI or the WordPress Abilities API. They contain no code, tell the agent to use read-only operations only and do not change a site; any change is left to a person. They are not part of the plugin zip. Read [skills/README.md](skills/README.md) in the repository, or download `clicktrail-skills-<version>.zip` from the [GitHub releases page](https://github.com/vizuh/click-trail-handler/releases) (from 2.0.0).
+
 ## Repository Docs
 
 - [Implementation playbook](docs/guides/IMPLEMENTATION-PLAYBOOK.md)

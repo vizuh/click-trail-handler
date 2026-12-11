@@ -1,0 +1,46 @@
+{
+    "provider": "core",
+    "contract": 1,
+    "capability": "manage_options",
+    "operations": [
+        {
+            "id": "get-status",
+            "ability": "clicktrail/get-status",
+            "cli": "status",
+            "schema": "clicktrail/status.v1",
+            "readonly": true,
+            "capability": "manage_options",
+            "input_schema": { "type": "object", "properties": {}, "default": {} }
+        },
+        {
+            "id": "list-conversions",
+            "ability": "clicktrail/list-conversions",
+            "cli": "conversions list",
+            "schema": "clicktrail/conversions.v1",
+            "readonly": true,
+            "capability": "manage_options",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "page": { "type": "integer", "default": 1, "description": "Page number. 1 to 100; values outside are clamped." },
+                    "per_page": { "type": "integer", "default": 20, "description": "Rows per page. 1 to 100; values outside are clamped." }
+                },
+                "default": {}
+            }
+        },
+        {
+            "id": "doctor",
+            "ability": "clicktrail/run-doctor",
+            "cli": "doctor",
+            "schema": "clicktrail/doctor.v1",
+            "readonly": true,
+            "capability": "manage_options",
+            "input_schema": { "type": "object", "properties": {}, "default": {} }
+        }
+    ],
+    "reserved": [
+        { "id": "plan-repair", "ability": "clicktrail/plan-repair", "cli": "repair plan", "status": "planned" },
+        { "id": "run-test", "ability": "clicktrail/run-test", "cli": null, "status": "planned" },
+        { "id": "apply-repair", "ability": "clicktrail/apply-repair", "cli": null, "status": "planned" }
+    ]
+}

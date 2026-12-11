@@ -1,0 +1,17 @@
+{
+    "provider": "mutating",
+    "contract": 1,
+    "capability": "manage_options",
+    "operations": [
+        {
+            "id": "reset-data",
+            "ability": "clicktrail/reset-data",
+            "cli": "reset",
+            "schema": "clicktrail/reset.v1",
+            "readonly": false,
+            "capability": "manage_options",
+            "input_schema": { "type": "object", "properties": {}, "default": {} }
+        }
+    ],
+    "reserved": []
+}
