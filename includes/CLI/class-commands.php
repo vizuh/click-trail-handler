@@ -9,6 +9,7 @@ namespace CLICUTCL\CLI;
 
 use CLICUTCL\Services\Access;
 use CLICUTCL\Services\Operations;
+use CLICUTCL\Services\Result;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -424,18 +425,7 @@ final class Commands {
 	 * @return string JSON, or '' when encoding fails.
 	 */
 	public static function encode( array $envelope ): string {
-		if ( array_key_exists( 'data', $envelope ) && array() === $envelope['data'] ) {
-			$envelope['data'] = new \stdClass();
-		}
-		if ( isset( $envelope['findings'] ) && is_array( $envelope['findings'] ) ) {
-			foreach ( $envelope['findings'] as $i => $finding ) {
-				if ( is_array( $finding ) && array_key_exists( 'context', $finding ) && array() === $finding['context'] ) {
-					$envelope['findings'][ $i ]['context'] = new \stdClass();
-				}
-			}
-		}
-
-		$json = wp_json_encode( $envelope, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
+		$json = wp_json_encode( Result::json_shape( $envelope ), JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
 		if ( ! is_string( $json ) ) {
 			return '';
 		}

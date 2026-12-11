@@ -158,7 +158,8 @@ if ( $ct_e2e_api ) {
 		$ct_e2e_out['abilities'][] = $ct_e2e_row;
 	}
 
-	$ct_e2e_list_ability = wp_get_ability( 'clicktrail/list-conversions' );
+	// wp_get_ability() logs _doing_it_wrong() for a name that is not registered (the flag-off probes).
+	$ct_e2e_list_ability = wp_has_ability( 'clicktrail/list-conversions' ) ? wp_get_ability( 'clicktrail/list-conversions' ) : null;
 	if ( $ct_e2e_list_ability ) {
 		wp_set_current_user( $ct_e2e_admin_id );
 		$ct_e2e_clamp        = $ct_e2e_list_ability->execute( array( 'per_page' => 5000 ) );

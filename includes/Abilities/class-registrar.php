@@ -9,6 +9,7 @@ namespace CLICUTCL\Abilities;
 
 use CLICUTCL\Services\Access;
 use CLICUTCL\Services\Operations;
+use CLICUTCL\Services\Result;
 use CLICUTCL\Tracking\Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -20,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Started by `Services\Surfaces::boot()` at plugin load. Does nothing below WordPress 6.9 (no Abilities
  * API) and registers nothing while `feature_flags.abilities_enabled` is off. Holds no business logic:
- * every ability returns what `Operations::run()` returns.
+ * every ability returns the envelope `Operations::run` builds, in the JSON shape of `Result::json_shape()`.
  */
 final class Registrar {
 
@@ -174,7 +175,9 @@ final class Registrar {
 			'output_schema'       => isset( $operation['output_schema'] ) && is_array( $operation['output_schema'] ) ? $operation['output_schema'] : array(),
 			'execute_callback'    => static function ( $input = null ) use ( $id, $access ) {
 				try {
-					return Operations::run( $id, is_array( $input ) ? $input : array(), $access );
+					$result = Operations::run( $id, is_array( $input ) ? $input : array(), $access );
+					// The same document as `wp clicktrail ... --format=json`: empty objects stay `{}` in REST.
+					return is_array( $result ) ? Result::json_shape( $result ) : $result;
 				} catch ( \Throwable $e ) {
 					return new \WP_Error(
 						'clicktrail_ability_failed',

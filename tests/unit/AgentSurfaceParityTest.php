@@ -251,10 +251,18 @@ final class AgentSurfaceParityTest extends TestCase {
 			$this->assertSame( $before, time(), $label . ': the three calls did not run within one second' );
 
 			$this->assertIsArray( $direct, $label );
-			$this->assertSame( $direct, $ability, $label . ': ability' );
+			$this->assertIsArray( $ability, $label . ': ability' );
+			$this->assertSame( $direct, json_decode( (string) wp_json_encode( $ability, JSON_PRESERVE_ZERO_FRACTION ), true ), $label . ': ability' );
 			$this->assertSame( array(), $cli['stderr'], $label . ': CLI stderr' );
 			$this->assertCount( 1, $cli['stdout'], $label . ': CLI prints one JSON line' );
 			$this->assertSame( $direct, json_decode( $cli['stdout'][0], true ), $label . ': CLI' );
+			// The documents themselves, not only their decoded values: a REST client reads the ability
+			// as JSON, so an empty `data` or finding `context` must be `{}` there as in the CLI line.
+			$this->assertSame(
+				$cli['stdout'][0],
+				str_replace( "\x7F", '\u007f', (string) wp_json_encode( $ability, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION ) ),
+				$label . ': ability JSON equals the CLI line'
+			);
 			$gated = 'doctor' === $id && 'critical' === $direct['status'];
 			$this->assertSame( $gated ? 2 : 0, $cli['exit'], $label . ': CLI exit code' );
 		}
@@ -263,6 +271,47 @@ final class AgentSurfaceParityTest extends TestCase {
 	/**
 	 * A value the service refuses is refused by every surface, and none of them prints an envelope.
 	 */
+	/**
+	 * A finding with no context (no heartbeat yet) reaches REST clients as `"context":{}`, the same
+	 * document `wp clicktrail tracking health --format=json` prints; it once came back as `[]`.
+	 */
+	public function test_empty_finding_context_is_an_object_on_both_surfaces(): void {
+		self::seed();
+		unset( $GLOBALS['clicktrail_test_options']['clicutcl_sitehealth_status'] );
+		self::boot();
+
+		$execute = null;
+		foreach ( $GLOBALS['clicktrail_test_abilities'] as $entry ) {
+			if ( 'clicktrail/get-tracking-health' === $entry[0] ) {
+				$execute = $entry[1]['execute_callback'];
+			}
+		}
+		$this->assertIsCallable( $execute );
+
+		$attempts = 0;
+		do {
+			$before  = time();
+			$ability = call_user_func( $execute, array() );
+			$cli     = $this->cli( 'tracking health', array( 'format' => 'json' ) );
+			++$attempts;
+		} while ( time() !== $before && $attempts < 5 );
+		$this->assertSame( $before, time(), 'the two calls did not run within one second' );
+
+		$this->assertIsArray( $ability );
+		$codes = array_column( $ability['findings'], 'code' );
+		$this->assertContains( 'tracking.heartbeat_missing', $codes );
+		$finding = $ability['findings'][ array_search( 'tracking.heartbeat_missing', $codes, true ) ];
+		$this->assertEquals( new \stdClass(), $finding['context'] );
+
+		$this->assertCount( 1, $cli['stdout'] );
+		$this->assertStringContainsString( '"code":"tracking.heartbeat_missing"', $cli['stdout'][0] );
+		$this->assertStringNotContainsString( '"context":[]', $cli['stdout'][0] );
+		$this->assertSame(
+			$cli['stdout'][0],
+			str_replace( "\x7F", '\u007f', (string) wp_json_encode( $ability, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION ) )
+		);
+	}
+
 	public function test_invalid_input_is_refused_on_every_surface(): void {
 		self::seed();
 		self::boot();

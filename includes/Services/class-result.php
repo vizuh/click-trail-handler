@@ -331,6 +331,28 @@ final class Result {
 	}
 
 	/**
+	 * An envelope as every surface hands it out: empty `data` and empty finding `context` become
+	 * `stdClass`, so JSON shows `{}` (the schema type) and not `[]`. The WP-CLI encoder and the
+	 * abilities both use this, so a REST client and `--format=json` read the same document.
+	 *
+	 * @param array<string,mixed> $envelope Envelope from to_array() or Operations::run().
+	 * @return array<string,mixed>
+	 */
+	public static function json_shape( array $envelope ): array {
+		if ( array_key_exists( 'data', $envelope ) && array() === $envelope['data'] ) {
+			$envelope['data'] = new \stdClass();
+		}
+		if ( isset( $envelope['findings'] ) && is_array( $envelope['findings'] ) ) {
+			foreach ( $envelope['findings'] as $i => $finding ) {
+				if ( is_array( $finding ) && array_key_exists( 'context', $finding ) && array() === $finding['context'] ) {
+					$envelope['findings'][ $i ]['context'] = new \stdClass();
+				}
+			}
+		}
+		return $envelope;
+	}
+
+	/**
 	 * The envelope.
 	 *
 	 * Empty `data` and `context` are returned as `array()`; a surface encodes them as `{}`.

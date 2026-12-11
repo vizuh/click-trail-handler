@@ -47,7 +47,7 @@ Main files (see [CODE-MAP.md](../architecture/CODE-MAP.md#application-services))
 
 Encoding notes for surfaces:
 
-- An empty array in the position of `data`, `findings[].context` or an object property means an empty object (`{}`). `to_array()` returns `array()`; the surface casts to `object` when it calls `wp_json_encode()`.
+- An empty array in the position of `data`, `findings[].context` or an object property means an empty object (`{}`). `to_array()` returns `array()`; both surfaces pass the envelope through `Result::json_shape()`, which turns an empty `data` and an empty finding `context` into `stdClass`. The WP-CLI encoder does this before `wp_json_encode()`, and the ability callback returns the shaped envelope, so a REST client reads `{}` as `--format=json` prints it.
 - Amounts and shares are floats. Encode with `JSON_PRESERVE_ZERO_FRACTION` so that `6.0` stays a number with a fraction and matches `"type": "number"` everywhere.
 - Every value is JSON-safe: arrays, valid UTF-8 strings, integers, finite floats, booleans and null.
 - A translated site changes `message` and `summary` only. `code`, `severity`, `basis`, `status`, every `data` key and every enum value stay the same in every locale.

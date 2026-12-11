@@ -62,10 +62,21 @@ def load_json(name):
 
 
 def without_generated_at(envelope):
+    """The envelope without its read time: `generated_at`, and each `evidence[].as_of` equal to it.
+
+    Evidence stamped with the time of the read carries the same clock as `generated_at`, so two
+    separate processes differ there too (spec 048 FR-014). An `as_of` that is any other time (a stored
+    timestamp) is kept and compared.
+    """
     if not isinstance(envelope, dict):
         return envelope
     copy = dict(envelope)
-    copy.pop('generated_at', None)
+    stamp = copy.pop('generated_at', None)
+    if isinstance(copy.get('evidence'), list):
+        copy['evidence'] = [
+            dict(item, as_of='<generated_at>') if isinstance(item, dict) and stamp is not None and item.get('as_of') == stamp else item
+            for item in copy['evidence']
+        ]
     return copy
 
 
@@ -84,6 +95,18 @@ def differences(left, right, path='$', limit=8):
     elif left != right:
         found.append('%s: %s != %s' % (path, json.dumps(left)[:120], json.dumps(right)[:120]))
     return found[:limit]
+
+
+def flag_split(left, right):
+    """Both envelopes without data.feature_flags.abilities_enabled, and the two values removed."""
+    values = []
+    copies = []
+    for envelope in (left, right):
+        envelope = json.loads(json.dumps(envelope)) if isinstance(envelope, dict) else envelope
+        flags = ((envelope or {}).get('data') or {}).get('feature_flags') if isinstance(envelope, dict) else None
+        values.append(flags.pop('abilities_enabled', None) if isinstance(flags, dict) else None)
+        copies.append(envelope)
+    return copies[0], copies[1], tuple(values)
 
 
 def compare(left, right, label):
@@ -199,8 +222,13 @@ if api:
         check('8.' + name + '.ok', run.get('ok') is True and run.get('schema') == schema_by_ability.get(name), str(run.get('error')))
         command = next((n for n, (cli, _) in COMMANDS.items() if cli == cli_by_ability.get(name) and n not in ('doctor-attention', 'conversions-clamp')), None)
         if command:
-            check('8.' + name + '.equals_command', *compare(run.get('envelope'), documents.get(command),
-                  'ability envelope vs %s.out' % command))
+            left, right = run.get('envelope'), documents.get(command)
+            if name == 'clicktrail/get-status':
+                # The commands ran with the flag off, the abilities with it on: status reports each
+                # truthfully. Assert both values, then compare the rest.
+                left, right, flags = flag_split(left, right)
+                check('8.' + name + '.abilities_flag', flags == (True, False), 'ability %s, command %s' % flags)
+            check('8.' + name + '.equals_command', *compare(left, right, 'ability envelope vs %s.out' % command))
 
     # 9. per_page 5000 through WP_Ability::execute().
     clamp = on.get('clamp') or {}

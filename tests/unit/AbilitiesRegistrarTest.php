@@ -704,7 +704,9 @@ final class AbilitiesRegistrarTest extends TestCase {
 		}
 		$this->assertSame( 2, substr_count( $source, 'Settings::feature_enabled( self::ENABLED_FLAG )' ) );
 		$this->assertSame( 1, substr_count( $source, 'foreach ( Operations::all() as' ) );
-		$this->assertSame( 1, substr_count( $source, 'return Operations::run(' ) );
+		// One call into the catalog; its envelope is returned through Result::json_shape() (FR-014 parity).
+		$this->assertSame( 1, substr_count( $source, 'Operations::run(' ) );
+		$this->assertSame( 1, substr_count( $source, 'Result::json_shape( $result )' ) );
 	}
 
 	public function test_executing_every_ability_writes_nothing(): void {
