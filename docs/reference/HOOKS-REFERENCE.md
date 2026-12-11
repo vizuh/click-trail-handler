@@ -691,6 +691,8 @@ Purpose:
 - matching is a case-insensitive substring test against the current request's `User-Agent` header, never the order's
   stored checkout user agent; an empty or missing user agent is never treated as a bot
 - non-string and empty entries are dropped; a non-array return disables the gate
+- the filter does not affect the `interaction_type` stored on touch events; that uses the built-in list only
+  (`Bot_Request::matched_default_token()`, spec 045)
 
 Arguments:
 

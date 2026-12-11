@@ -38,9 +38,10 @@ Operational and readiness keys:
 - `clicutcl_queue_table_checked_at`
 - `clicutcl_touch_events_table_ready`
 - `clicutcl_touch_events_table_checked_at`
+- `clicutcl_touch_events_provenance_ready` (schema 7, `1` / `0`, not autoloaded): written by `Installer::create_tables()`, `1` when the touch events table is ready and the four interaction / conversion-origin columns exist. Writers and readers name those four columns only when it is `1`; it gates nothing else (see [`wp_clicutcl_touch_events`](#wp_clicutcl_touch_events))
 - `clicutcl_whatsapp_refs_table_ready`
 - `clicutcl_whatsapp_refs_table_checked_at`
-- `clicutcl_db_version` (schema version; `Installer::maybe_upgrade()` re-runs `dbDelta` on existing installs until it matches `Installer::DB_VERSION`)
+- `clicutcl_db_version` (schema version; `Installer::maybe_upgrade()` re-runs `dbDelta` on existing installs until it matches `Installer::DB_VERSION`, currently 7. Touch writes and the Conversions screen need schema 6 (`Installer::TOUCH_EVENTS_MIN_DB_VERSION`), not 7. On a site already at 6, the schema-7 step runs only in a `wp-admin` screen request that is not AJAX, a cron run or WP-CLI, never in a visitor's request; `7` is recorded only once the four schema-7 columns exist, and a failed attempt leaves the site at `6` and is retried at most once an hour. A stored version is never lowered)
 - Claim-lock option rows, without a persistent object cache: `clicutcl_purchase_lock_<order_id>`, `clicutcl_edd_purchase_lock_<order_id>`, `clicutcl_um_signup_lock_<user_id>` and `clicutcl_form_claim_<hash>` (all `<token>|<unix time>`, see below). A request that dies holding one leaves the row behind, so the daily cleanup (`Claim_Lock::purge_stale()`, before the events-table check) deletes rows of those names whose stored time is more than a day old (oldest 500 examined per run, each through the row-conditional delete) and uninstall deletes all of them unless `clicutcl_preserve_data_on_uninstall`.
 - `clicutcl_purchase_lock_<order_id>` (short-lived, `autoload = no`, value `<uuid4>|<unix time>`; written by `WooCommerce::push_purchase_event()` only when no persistent object cache is present, deleted by a row-conditional `$wpdb->delete()` on its exact value after `_clicutcl_tracking_sent` is saved, taken over the same way after 30 s if a request died holding it; with a persistent object cache the same key holds the uuid in cache group `clicutcl` with a 30 s TTL instead)
 - `clicutcl_queue_lock`: the queue worker lock (`Queue::acquire_lock()`). An option row, not a transient: it is created with an atomic `INSERT IGNORE` into the options table (`autoload = no`, value = the acquisition unix time), so only one of two concurrent runs gets it. A run that finds a row older than `Queue::LOCK_TTL` (120 s) takes it over with a compare-and-swap `UPDATE` on the exact stale value; `release_lock()` deletes the row only while it still holds the value this run wrote. The row normally exists only while a queue run is in progress. It does not match the claim-lock pattern `clicutcl_%_lock_%` (no trailing `_`), so the claim-lock cleanup leaves a crashed run's row behind (for uninstall, see [Uninstall Behavior](#uninstall-behavior))
@@ -261,8 +262,106 @@ Columns:
   last-touch landing page, else first-touch; at most 255 characters. Query strings are dropped
   because they can carry click IDs and personal data.
 
+- `interaction_type`, `interaction_provenance`, `conversion_origin`, `conversion_origin_provenance`
+  (schema 7) -- how the converting party interacted and which kind of system produced the
+  conversion, each with how the value was obtained. Enum strings only, each `NOT NULL DEFAULT
+  'unknown'`; decided by `CLICUTCL\Tracking\Interaction_Classifier` and clamped again when the
+  row is built. See [Interaction type and conversion origin](#interaction-type-and-conversion-origin).
+
 Index `blog_event_created (blog_id, event_name, created_at)` was added in schema 6 for the
 Conversions list.
+
+### Interaction type and conversion origin
+
+Three separate dimensions describe a touch row, in separate columns, and none is derived from
+another: acquisition source (`touch_*`, `ft_*`, `source_channel`), interaction type
+(`interaction_type`) and conversion origin (`conversion_origin`). The classifier reads none of the
+acquisition fields, the referrer, click IDs, the landing page or `source`.
+
+| Column | Values |
+|---|---|
+| `interaction_type` | `human_browser`, `browser_agent`, `api_client`, `unknown` |
+| `conversion_origin` | `web_form`, `checkout`, `rest_api`, `commerce_protocol`, `booking_system`, `unknown` |
+| `interaction_provenance`, `conversion_origin_provenance` | `declared`, `observed`, `verified`, `unknown` |
+
+Provenance levels, weakest to strongest:
+
+- `unknown`: no usable signal. The value is `unknown` too; a value is `unknown` if and only if its
+  provenance is.
+- `declared`: the value was read from the event payload (`meta.interaction_type`,
+  `meta.conversion_origin`, through `sanitize_key()`, accepted only as an enum member other than
+  `unknown`). Whoever built the payload chose it. A payload value never gets more than `declared`,
+  on any intake, and provenance is never read from the payload.
+- `observed`: the server derived the value from the request it received (a listed user-agent
+  token, an in-process hook firing). Nothing authenticates it.
+- `verified`: the value follows from a server-side fact the client cannot set (a signed webhook, the lifecycle token, a form plugin's server-side hook, `created_via`); it does not mean the sender was authenticated, except for webhook and lifecycle intakes.
+
+`verified` describes how the value was established, not the person: it does not say a human was
+present, it does not say the person was identified, and it is not a fraud verdict. A form plugin's
+hook also fires for a submission sent to that plugin's public REST endpoint by an unauthenticated
+client.
+
+Rules. Each dimension is decided on its own; the strongest level that yields a value wins and a
+weaker value that disagrees is discarded. Every `observed` or `verified` rule tests the
+server-set `intake` first, because the integration key can come from the payload (`form.platform`,
+`meta.platform`) on the public browser route.
+
+Interaction:
+
+1. `lifecycle` intake: `api_client` / `verified` (a program holding the lifecycle token created the
+   event; there is no end-user request).
+2. `browser` or `server` intake and the request's user agent contains one of the ten built-in
+   `Bot_Request` tokens (`Bot_Request::matched_default_token()`, which applies no filter):
+   `browser_agent` / `observed`. The same user agent on `webhook`, `lifecycle` or `unknown` intake
+   has no effect: those requests come from another server.
+3. A declared `meta.interaction_type`: that value / `declared`.
+4. Otherwise `unknown` / `unknown`. A signed webhook proves who sent it, not how the person behind
+   it interacted, so webhook rows stay `unknown` unless declared.
+
+Origin:
+
+1. `webhook` intake, provider `calendly`: `booking_system` / `verified`; provider `typeform`:
+   `web_form` / `verified`. Other providers (HubSpot's `lead` / `qualified_lead`) get nothing from
+   this rule.
+2. `lifecycle` intake: `rest_api` / `verified`.
+3. `server` intake with a form integration key (the thirteen `Form_Integration_Manager::PLATFORM_KEYS`
+   values and `ultimate-member`): `web_form` / `verified`.
+4. `server` intake, integration `woocommerce` or `edd`, event `purchase`: `meta.created_via`
+   `checkout` or `store-api` gives `checkout` / `verified`, `rest-api` gives `rest_api` /
+   `verified`; any other non-empty value (`admin`) gives nothing from this rule; no `created_via`
+   gives `checkout` / `observed`. `meta.created_via` is read only on `server` intake, where PHP in
+   this process built the payload. Cart and checkout milestones get nothing from this rule.
+5. A declared `meta.conversion_origin`: that value / `declared`.
+6. Otherwise `unknown` / `unknown`.
+
+Definitions: `web_form` means a supported form plugin's server-side submission hook fired (it does
+not claim the submission came from a rendered page rather than that plugin's own API), or a
+signed form-provider webhook arrived. `checkout` means a commerce purchase hook fired; with
+`verified` the order's `created_via` says a storefront checkout (classic or Store API) created
+it. `browser_agent` means an automated client that requests the site's pages, including crawlers
+and link previewers; the ten built-in tokens are crawler and link-preview tokens, so a
+`browser_agent` row is not evidence of an AI agent. `human_browser` and `commerce_protocol` have no
+server-side producer in this release and can only be `declared`; the attribution script declares
+neither. Unknown `meta` keys reach the classifier unchanged from the public `/events/batch` route
+(`EventV2::sanitize_array()` keeps them), which is why a payload value is capped at `declared`.
+
+No filter, new or existing, sets or changes any of the four values: `clicutcl_thank_you_bot_user_agents`
+feeds the thank-you gate only. The user agent and the matched token are never stored.
+
+Storage: existing rows read `unknown` in all four columns; there is no backfill. The four columns
+follow the replay rule above as a group, together with `intake`. They are optional for the write
+path: until `clicutcl_touch_events_provenance_ready` is `1`, `Touch_Events_Store::record()` writes
+the schema-6 columns only, so a site whose upgrade is pending or failed keeps recording and listing
+conversions; rows written meanwhile read `unknown` afterwards.
+
+Readers: `Conversions_Query::page()` and `each()` select the four columns when the marker is `1`
+(the CSV export and the admin list do not show them). `Conversions_Query` lists only `server` and
+`webhook` rows, so `lifecycle` rows (`api_client` / `verified`, `rest_api` / `verified`) and
+`browser` rows (every `declared` value sent over the public route, and `browser_agent` /
+`observed` on that route) are stored but not listed; in this release they are visible only in the
+personal-data export and in the database. Interaction is `unknown` on almost every listed row.
+Stored values are data for display: they never select a code path, a capability or a trust
+decision, and readers clamp them again (`Interaction_Classifier::from_row()`).
 
 Replay rule since schema 6: a replay with the same `event_key` keeps the first row, except that a
 `server` or `webhook` write replaces a row first written with `intake=browser` (all columns plus
@@ -282,9 +381,12 @@ the columns and complete unique index are verified; event delivery remains indep
 
 Disposable database verification: `CLICKTRAIL_DISPOSABLE_DB_TEST=1 wp eval-file
 tools/qa/touch-events-db.test.php` against a fresh local WordPress installation. The check
-exercises fresh install, v3 migration, preserved historical rows, replay, and site/ID isolation.
+exercises fresh install, v3 migration, preserved historical rows, replay, and site/ID isolation,
+the schema 6 to 7 upgrade, the classification under the replay rule, and a site whose schema-7
+columns are missing.
 
-GDPR: exported and erased by `Privacy_Handler`, matched on `visitor_id = <hashed_email>` (an
+GDPR: exported (including the four interaction / conversion-origin values with their labels,
+`unknown` when the columns are missing) and erased by `Privacy_Handler`, matched on `visitor_id = <hashed_email>` (an
 exact match against the same hash format `Identity_Resolver` and the queue matcher use).
 Rows whose `visitor_id` fell back to a session ID (no identity was ever resolved for that
 visitor, e.g. anonymous browsing that never converted) are not reachable by an email-keyed
