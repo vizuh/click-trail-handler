@@ -331,7 +331,7 @@ Text is normalised to `\n` first. Every rule that names `wp` reads the normalise
 | `requirements.incomplete` | Requirements lacks the range string or `manage_options` | FR-008 |
 | `operations.table` | no table with the four columns under Operations | FR-009 |
 | `operations.mismatch` | a row's id, ability and CLI do not all belong to one catalog entry | FR-009 |
-| `operations.not_readonly` | a row's operation is available and not `readonly` | FR-009, FR-018 |
+| `operations.not_readonly` | a row's operation is available and not `readonly`; also any `clicktrail/<ability>` reference or resolved `wp clicktrail <path>` line, outside the table too, whose operation is available and not `readonly` | FR-009, FR-018 |
 | `operations.set` | the row ids differ from `SKILL_OPERATIONS` for this skill | FR-009 |
 | `procedure.first_step` | step 1 names neither `clicktrail/get-status` nor `wp clicktrail status` | FR-010 |
 | `canonical.drift` | a block is absent from its section or differs from the master | FR-011, FR-012 |
@@ -341,6 +341,7 @@ Text is normalised to `\n` first. Every rule that names `wp` reads the normalise
 | `cli.alias` | the alias token of a WP-CLI line does not match `ALIAS_PATTERN`, or is `@all` (case-insensitive) | FR-015 |
 | `planned.unmarked` | a planned ability, CLI path or id in an Operations row, in a unit without the marker | FR-016 |
 | `cli.flag_unknown` | on a normalised `wp clicktrail` line: a `--flag` after the path that is not in that operation's `flags`, or a leading flag that is not in `LEADING_FLAGS` | FR-017 |
+| `cli.flag_value` | on a `wp clicktrail` line: a `--flag=value` value, before or after the path, outside `FLAG_VALUE_PATTERN` (letters, digits, `_ . , : / @ + = -`, or a `<placeholder>`), for example `--format=json;reboot` or `--url=$(id)` | SEC-002 |
 | `forbidden.php_exec` | `\bwp\s+(eval|eval-file|shell)\b`, `\beval\s*\(`, `<\?php` | FR-019 |
 | `forbidden.sql` | `\bwp\s+db\b`, `\$wpdb`, `\bselect\b.+\bfrom\b`, `\binsert\s+into\b`, `\bupdate\s+\S+\s+set\b`, `\bdelete\s+from\b`, `\b(drop|alter)\s+table\b`, `\btruncate\s+(table\s+)?\S` | FR-020 |
 | `forbidden.option` | `\bwp\s+(option|site\s+option|transient)\b`, `\b(get|update|add|delete)_(site_)?(option|transient)\s*\(`, `\bset_(site_)?transient\s*\(` | FR-021 |

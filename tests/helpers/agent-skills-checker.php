@@ -55,6 +55,13 @@ final class Agent_Skills_Checker {
 	/** Flags allowed between `wp` and `clicktrail`. */
 	public const LEADING_FLAGS = array( 'url' );
 
+	/**
+	 * A `--flag=value` value on a `wp clicktrail` line: letters, digits and `_ . , : / @ + = -`, or a
+	 * `<placeholder>`. Anything else (`; & | $ ( ) < >`, a backtick, quotes, globs, a backslash) is
+	 * shell syntax that would run or redirect something besides the command.
+	 */
+	public const FLAG_VALUE_PATTERN = '/^(?:[A-Za-z0-9_.,:\/@+=-]|<[A-Za-z0-9_.:\/-]+>)*$/';
+
 	/** Alias tokens a skill may write; `@all` is refused separately. */
 	public const ALIAS_PATTERN = '/^@(?:[a-z0-9_-]+|<alias>)$/';
 
@@ -96,6 +103,7 @@ final class Agent_Skills_Checker {
 		'cli.alias',
 		'planned.unmarked',
 		'cli.flag_unknown',
+		'cli.flag_value',
 		'forbidden.php_exec',
 		'forbidden.sql',
 		'forbidden.option',
@@ -594,7 +602,17 @@ final class Agent_Skills_Checker {
 			}
 		}
 
+		// A mutating row of the Operations table is already reported by the table rule.
+		$table = array();
+		foreach ( $out as $v ) {
+			if ( 'operations.not_readonly' === $v['rule'] ) {
+				$table[ $v['line'] ] = true;
+			}
+		}
 		foreach ( self::reference_violations( $text, $catalog, true ) as $v ) {
+			if ( 'operations.not_readonly' === $v[1] && isset( $table[ $v[0] ] ) ) {
+				continue;
+			}
 			$add( $v[0], $v[1], $v[2] );
 		}
 
@@ -872,12 +890,17 @@ final class Agent_Skills_Checker {
 		$cli    = array();
 		$abil   = array();
 		$schema = array();
+		// FR-018, SEC-007: an available mutating operation is reported wherever it is named.
+		$mutating = array();
 		foreach ( $catalog['operations'] as $op ) {
 			if ( null !== $op['cli'] ) {
-				$cli[ $op['cli'] ] = array( 'planned' => false, 'flags' => $op['flags'] );
+				$cli[ $op['cli'] ] = array( 'planned' => false, 'flags' => $op['flags'], 'readonly' => $op['readonly'] );
 			}
 			if ( null !== $op['ability'] ) {
 				$abil[ $op['ability'] ] = false;
+				if ( ! $op['readonly'] ) {
+					$mutating[ $op['ability'] ] = true;
+				}
 			}
 			if ( null !== $op['schema'] ) {
 				$schema[ $op['schema'] ] = true;
@@ -885,7 +908,7 @@ final class Agent_Skills_Checker {
 		}
 		foreach ( $catalog['planned'] as $op ) {
 			if ( null !== $op['cli'] && ! isset( $cli[ $op['cli'] ] ) ) {
-				$cli[ $op['cli'] ] = array( 'planned' => true, 'flags' => self::EXTRA_FLAGS );
+				$cli[ $op['cli'] ] = array( 'planned' => true, 'flags' => self::EXTRA_FLAGS, 'readonly' => true );
 			}
 			if ( null !== $op['ability'] && ! isset( $abil[ $op['ability'] ] ) ) {
 				$abil[ $op['ability'] ] = true;
@@ -910,6 +933,8 @@ final class Agent_Skills_Checker {
 						$out[] = array( $number, 'ability.unknown', $detail );
 					} elseif ( $abil[ $name ] && ! $marked ) {
 						$out[] = array( $number, 'planned.unmarked', $detail );
+					} elseif ( isset( $mutating[ $name ] ) ) {
+						$out[] = array( $number, 'operations.not_readonly', $detail );
 					}
 				}
 			}
@@ -956,6 +981,13 @@ final class Agent_Skills_Checker {
 					continue;
 				}
 				array_shift( $tokens );
+				// SEC-002: the flag name alone let `--format=json;reboot` through.
+				foreach ( self::flag_values( $wp['raw'] ) as $value ) {
+					if ( 1 !== preg_match( self::FLAG_VALUE_PATTERN, $value ) ) {
+						$out[] = array( $number, 'cli.flag_value', $raw );
+						break;
+					}
+				}
 				if ( array() === $tokens ) {
 					continue;
 				}
@@ -975,6 +1007,9 @@ final class Agent_Skills_Checker {
 				}
 				if ( $cli[ $path ]['planned'] && ! $marked ) {
 					$out[] = array( $number, 'planned.unmarked', $raw );
+				}
+				if ( ! $cli[ $path ]['readonly'] ) {
+					$out[] = array( $number, 'operations.not_readonly', $raw );
 				}
 				foreach ( $tokens as $token ) {
 					if ( 0 !== strpos( $token, '--' ) ) {
@@ -1119,6 +1154,22 @@ final class Agent_Skills_Checker {
 			}
 		}
 		return $line;
+	}
+
+	/**
+	 * Values of every `--flag=value` token of a WP-CLI line, before and after the command path.
+	 *
+	 * @param string $raw WP-CLI line starting with `wp`.
+	 * @return string[]
+	 */
+	private static function flag_values( string $raw ): array {
+		$values = array();
+		foreach ( preg_split( '/\s+/', trim( $raw ) ) ?: array() as $token ) {
+			if ( 0 === strpos( $token, '--' ) && false !== strpos( $token, '=' ) ) {
+				$values[] = explode( '=', $token, 2 )[1];
+			}
+		}
+		return $values;
 	}
 
 	/**

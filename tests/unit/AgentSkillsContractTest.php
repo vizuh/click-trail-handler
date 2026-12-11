@@ -137,8 +137,10 @@ final class AgentSkillsContractTest extends TestCase {
 		self::assertIsString( $text, $dir );
 		$catalog  = array( 'core.json' );
 		$expected = self::FIXTURE_OPERATIONS;
+		if ( 0 === strpos( $dir, 'bad-operations-not-readonly' ) ) {
+			$catalog[] = 'mutating.json';
+		}
 		if ( 'bad-operations-not-readonly' === $dir ) {
-			$catalog[]               = 'mutating.json';
 			$expected['available'][] = 'reset-data';
 		}
 		return Agent_Skills_Checker::check_skill( self::FIXTURE_NAME, $text, self::fixture_catalog( $catalog ), self::fixture_blocks(), $expected, $dir . '/SKILL.md' );
@@ -306,6 +308,80 @@ final class AgentSkillsContractTest extends TestCase {
 			$text = str_replace( 'Run `wp clicktrail conversions list --limit=100 --page=2 --format=json`.', 'Run `' . $line . '`.', $good );
 			$this->assertSame( array(), Agent_Skills_Checker::check_skill( self::FIXTURE_NAME, $text, $catalog, $blocks, self::FIXTURE_OPERATIONS ), $line );
 		}
+	}
+
+	/**
+	 * A flag value on a `wp clicktrail` line carries no shell metacharacter, before or after the
+	 * path (SEC-002: the flag name alone let `--format=json;reboot` through).
+	 */
+	public function test_flag_values_carry_no_shell_syntax(): void {
+		$catalog = self::catalog();
+		$blocks  = self::fixture_blocks();
+		$good    = (string) file_get_contents( self::FIXTURES . '/good-minimal/SKILL.md' );
+		$step    = 'Run `wp clicktrail conversions list --limit=100 --page=2 --format=json`.';
+		foreach ( array(
+			'wp clicktrail status --format=json|sh',
+			'wp clicktrail status --format=json;reboot',
+			'wp clicktrail status --format=$(touch${IFS}x)',
+			'wp clicktrail status --format=$(id)',
+			'wp clicktrail status --format=json>/tmp/x',
+			'wp clicktrail status --format=json<x',
+			'wp clicktrail status --format=json&&rm',
+			'wp clicktrail status --format=json&',
+			'wp clicktrail status --url=x;sh',
+			'wp clicktrail status --url=x|sh',
+			'wp clicktrail status --url=$(id)',
+			'wp clicktrail status --url=x&&rm',
+			'wp clicktrail status --url=x>y',
+			'wp --url=x;sh clicktrail status',
+			'wp --url=$(id) clicktrail status',
+			'wp clicktrail conversions list --from=2026-01-01;bash',
+			"wp clicktrail status --format='json'",
+			'wp clicktrail status --format="json"',
+			'wp clicktrail status --format=json\\',
+			'wp clicktrail status --format=*',
+		) as $line ) {
+			$text  = str_replace( $step, 'Run `' . $line . '`.', $good );
+			$found = Agent_Skills_Checker::check_skill( self::FIXTURE_NAME, $text, $catalog, $blocks, self::FIXTURE_OPERATIONS );
+			$this->assertSame( array( 'cli.flag_value' ), array_values( array_unique( array_column( $found, 'rule' ) ) ), $line . "\n" . self::describe( $found ) );
+			$readme = Agent_Skills_Checker::check_readme( 'Run `' . $line . '`.', $catalog );
+			$this->assertSame( array( 'cli.flag_value' ), array_values( array_unique( array_column( $readme, 'rule' ) ) ), 'README: ' . $line );
+		}
+
+		foreach ( array(
+			'wp clicktrail conversions list --from=<YYYY-MM-DD> --per-page=20 --format=json',
+			'wp --url=<site> clicktrail status --format=json',
+			'wp clicktrail attribution summary --days=30 --group-by=source_medium --format=json',
+			'wp clicktrail conversions list --from=2026-01-01 --to=2026-01-31',
+		) as $line ) {
+			$text = str_replace( $step, 'Run `' . $line . '`.', $good );
+			$this->assertSame( array(), Agent_Skills_Checker::check_skill( self::FIXTURE_NAME, $text, $catalog, $blocks, self::FIXTURE_OPERATIONS ), $line );
+		}
+	}
+
+	/**
+	 * A mutating operation is reported wherever a skill names it, not only in the Operations
+	 * table (FR-018, SEC-007).
+	 */
+	public function test_mutating_operation_is_reported_outside_the_table(): void {
+		$catalog = self::fixture_catalog( array( 'core.json', 'mutating.json' ) );
+		$blocks  = self::fixture_blocks();
+		$good    = (string) file_get_contents( self::FIXTURES . '/good-minimal/SKILL.md' );
+		$this->assertSame( array(), Agent_Skills_Checker::check_skill( self::FIXTURE_NAME, $good, $catalog, $blocks, self::FIXTURE_OPERATIONS ) );
+		foreach ( array(
+			'Then run `wp clicktrail reset --format=json`.',
+			'Then run `wp @<alias> clicktrail reset`.',
+			'Then call `clicktrail/reset-data`.',
+		) as $line ) {
+			$text  = str_replace( 'Each statement with its basis; what was not checked and why.', 'Each statement with its basis; what was not checked and why. ' . $line, $good );
+			$found = Agent_Skills_Checker::check_skill( self::FIXTURE_NAME, $text, $catalog, $blocks, self::FIXTURE_OPERATIONS );
+			$this->assertSame( array( 'operations.not_readonly' ), array_values( array_unique( array_column( $found, 'rule' ) ) ), $line . "\n" . self::describe( $found ) );
+			$this->assertSame( array( 'operations.not_readonly' ), array_values( array_unique( array_column( Agent_Skills_Checker::check_readme( $line, $catalog ), 'rule' ) ) ), 'README: ' . $line );
+		}
+
+		// The table row of a mutating operation is reported once, by the table rule.
+		$table = array_values( array_filter( self::check_fixture( 'bad-operations-not-readonly' ), static fn( array $v ): bool => false !== strpos( $v['detail'], 'reset-data' ) ) );
+		$this->assertCount( 1, $table, self::describe( $table ) );
 	}
 
 	/**
@@ -776,7 +852,7 @@ final class AgentSkillsContractTest extends TestCase {
 			'clicktrail-install' => array( '`compat.abilities_api_unavailable`', 'not yet available' ),
 			'clicktrail-doctor'  => array( 'exits with code 2', 'not yet available', 'never to apply' ),
 			'clicktrail-upgrade' => array( 'backup', 'Do not attempt a rollback', 'not yet available' ),
-			'clicktrail-verify'  => array( '`integrations.detected_not_runtime_tested`', 'not yet available' ),
+			'clicktrail-verify'  => array( '`integrations.detected_not_runtime_tested`', 'not yet available', '`from` set to the day before the test day', 'site time zone' ),
 			'clicktrail-report'  => array( '`include_order_id`', 'only when the operator asked for order ids', 'Stop after 5 pages' ),
 			'clicktrail-consent' => array( '`consent.needs_verification`', 'No statement about legal compliance' ),
 			'clicktrail-woo'     => array( '`tracking.order_coverage_low`', 'Do not set `include_order_id` unless the operator asked' ),

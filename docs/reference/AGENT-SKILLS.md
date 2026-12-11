@@ -115,7 +115,7 @@ Text is normalised to `\n` first. A unit is a table row, else a list item (with 
 | `requirements.incomplete` | Requirements lacks the range string or `manage_options` |
 | `operations.table` | no table with the four columns under Operations |
 | `operations.mismatch` | a row's id, ability and CLI path do not all belong to one catalog entry |
-| `operations.not_readonly` | a row names an available operation that is not `readonly` |
+| `operations.not_readonly` | a row names an available operation that is not `readonly`, or any other line names one (`clicktrail/<ability>` or `wp clicktrail <path>`) |
 | `operations.set` | the row ids differ from the skill's fixed set (or repeat) |
 | `procedure.first_step` | step 1 does not name both `clicktrail/get-status` and a `wp clicktrail status` line |
 | `canonical.drift` | a block is absent from its section or differs from the master |
@@ -125,6 +125,7 @@ Text is normalised to `\n` first. A unit is a table row, else a list item (with 
 | `cli.alias` | the alias token does not match `@[a-z0-9_-]+` or `@<alias>`, or is `@all` |
 | `planned.unmarked` | a planned ability, CLI path, or Operations row in a unit without the phrase `not yet available` |
 | `cli.flag_unknown` | a flag after the path that is not `--format`, `--url` or an input of that operation (dashes read as underscores; `--limit` where the input is `per_page`), or a leading flag other than `--url` |
+| `cli.flag_value` | a `--flag=value` value, before or after the path, with anything but letters, digits, `_ . , : / @ + = -` or a `<placeholder>`: `--format=json;reboot`, `--format=$(id)`, `--url=x|sh` are reported |
 | `forbidden.php_exec` | `wp eval`, `wp eval-file`, `wp shell` (normalised, case-sensitive), `eval(`, `<?php`, `php` followed by an option or a `.php`/`.phar` argument (`php -r`, `php wp-cli.phar …`), and lower-case `wp-cli` or `wp-cli.phar` followed by a word (WP-CLI under another binary name) |
 | `forbidden.sql` | `wp db` (normalised, case-sensitive), `$wpdb`, `select … from` on one line, `insert into`, `update X set`, `delete from`, `drop table`, `alter table`, `truncate X`, and lower-case `mysql`, `mariadb` or `mysqldump` followed by an option or `<` |
 | `forbidden.option` | `wp option`, `wp site option`, `wp transient` (normalised, case-sensitive), `get_/update_/add_/delete_` plus `option`, `site_option`, `transient` or `site_transient` followed by `(`, `set_transient(`, `set_site_transient(` |
