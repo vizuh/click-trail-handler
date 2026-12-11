@@ -43,9 +43,9 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 	private const ROOT = __DIR__ . '/../..';
 
 	/**
-	 * The Conversions_Query select list on the base commit.
+	 * The Conversions_Query select list without the schema-7 columns (table name quoted by %i).
 	 */
-	private const BASE_SELECT = 'SELECT id, event_name, intake, integration, ft_source, ft_medium, ft_campaign, touch_source, touch_medium, touch_campaign, landing_path, order_id, amount, currency, created_at FROM wp_clicutcl_touch_events ';
+	private const BASE_SELECT = 'SELECT id, event_name, intake, integration, ft_source, ft_medium, ft_campaign, touch_source, touch_medium, touch_campaign, landing_path, order_id, amount, currency, created_at FROM `wp_clicutcl_touch_events` ';
 
 	/**
 	 * The personal-data export select list without the schema-7 columns (table name quoted by %i).
@@ -606,7 +606,7 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 		$this->site( 7, 1 );
 
 		foreach ( $this->selects() as $sql ) {
-			$this->assertStringStartsWith( 'SELECT id, event_name, intake, integration, ft_source, ft_medium, ft_campaign, touch_source, touch_medium, touch_campaign, landing_path, order_id, amount, currency, created_at, interaction_type, interaction_provenance, conversion_origin, conversion_origin_provenance FROM wp_clicutcl_touch_events ', $sql );
+			$this->assertStringStartsWith( 'SELECT id, event_name, intake, integration, ft_source, ft_medium, ft_campaign, touch_source, touch_medium, touch_campaign, landing_path, order_id, amount, currency, created_at, interaction_type, interaction_provenance, conversion_origin, conversion_origin_provenance FROM `wp_clicutcl_touch_events` ', $sql );
 			foreach ( array( 'visitor_id', 'session_id', 'event_id' ) as $hidden ) {
 				$this->assertStringNotContainsString( $hidden, $sql );
 			}
