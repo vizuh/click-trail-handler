@@ -506,7 +506,9 @@ Consent source for server-side order events (`order_paid`, `order_refunded`,
   sends nothing
 - a consent-skipped order event writes no trace snapshot; it increments the
   `consent_denied` failure-telemetry counter
-- EDD does not use this rule yet (its receipt purchase runs only in the buyer's request)
+- EDD orders use this rule for the server `purchase` (receipt and `paid` status
+  hook), with EDD's own request context (see Easy Digital Downloads below); an
+  EDD consent skip increments no counter
 
 Canonical order metadata for external connectors:
 
@@ -585,6 +587,7 @@ Behavior:
 - `edd_built_order` writes `_clicutcl_consent` (always) and the `_clicutcl_*` attribution keys (only when `Attribution_Provider::should_populate()` allows, and only keys the privacy allowlist recognizes; the provider does not allowlist cookie keys itself)
 - requests from cron, WP-CLI and plain admin screens write nothing; `admin-ajax.php` and REST requests count as the buyer's, because EDD checks out through them
 - the receipt emits one `purchase` only for a complete `sale` order (`complete`, `completed`, `publish`; refunded and revoked orders excluded), only while current marketing consent is granted, once per order and only for orders created within the retention window (the cookie duration, default 90 days; an older order, or one with an unreadable creation date, emits nothing because retention already expired its data): `Claim_Lock` key `clicutcl_edd_purchase_lock_<order_id>` plus `_clicutcl_tracking_sent`, re-read after the lock is won
+- the receipt's server copy follows the order consent rule (see "Consent source for server-side order events" above): a receipt request with no consent cookie sends it only when the order's `_clicutcl_consent` snapshot grants marketing, so a buyer who denied at checkout gets no server copy even where the receipt request itself needs no consent (geo mode). The browser push still follows current consent. In `thankyou` mode that consent skip still sets the marker; in `paid` mode it leaves the server channel open
 - an order that is still `pending` when the receipt loads pushes no `purchase`; in `thankyou` mode the purchase is emitted by a later receipt load once the order is complete. The customer-request context guard is a denylist: cron, WP-CLI and plain admin screens are excluded, everything else counts as the buyer's request
 - every receipt load that passes the consent and bot gates pushes `ct_thank_you_view` (`event_id` `thank_you_view_edd_<order_id>`, `thank_you.context = order_confirmation`, status, `payment_state`, order number) once per order per tab (`ct_thankyou_view_edd_<order_id>`), for any status
 - with `purchase_trigger = paid` (spec 014), `edd_update_payment_status( $order_id, $new_status, $old_status )` also dispatches the server `purchase` when a `sale` order becomes `complete`, `completed` or `publish` (renewals in `edd_subscription` and refund rows never count), with the same event ID, lock, marker values (`server` / `browser` / `yes`, as for WooCommerce), a creation-date retention guard, and the order's consent snapshot deciding outside the buyer's own request. Source-present on EDD 3.7.3: `EDD\Database\Query::transition_item()` fires `edd_transition_order_status` on every order status write, and `includes/orders/functions/transitions.php` relays it as `edd_update_payment_status`; not yet run in the harness (spec 014 T013/T025). The receipt then pushes the browser copy once without a second dispatch

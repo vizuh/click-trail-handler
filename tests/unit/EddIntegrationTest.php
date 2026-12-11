@@ -749,6 +749,67 @@ namespace {
 			$this->assertSame( 'yes', $this->marker() );
 		}
 
+		/**
+		 * A receipt request with no consent cookie, in geo mode, from a location where consent is not required.
+		 *
+		 * @param bool $granted Marketing decision of the stored checkout snapshot.
+		 */
+		private function given_cookieless_geo_receipt( bool $granted ): void {
+			require_once dirname( __DIR__ ) . '/helpers/consent-mode-settings-stub.php';
+			$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
+			$GLOBALS['clicktrail_test_consent_mode']         = 'geo';
+			$GLOBALS['clicktrail_test_consent_required']     = false;
+			$_COOKIE = array();
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = wp_json_encode(
+				\CLICUTCL\Consent\Snapshot_V1::capture(
+					array(
+						'marketing' => $granted,
+						'analytics' => $granted,
+					),
+					true
+				)
+			);
+		}
+
+		public function test_cookieless_receipt_in_geo_mode_follows_a_denied_snapshot(): void {
+			$this->given_cookieless_geo_receipt( false );
+
+			$output = $this->receipt();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'The browser push follows the visitor\'s current consent.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'The requester\'s geography does not override a denied snapshot.' );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		public function test_cookieless_paid_mode_receipt_in_geo_mode_follows_a_denied_snapshot(): void {
+			self::paid_mode();
+			$this->given_cookieless_geo_receipt( false );
+
+			$output = $this->receipt();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'The requester\'s geography does not override a denied snapshot.' );
+			$this->assertSame( 'browser', $this->marker(), 'A consent skip leaves the server channel open, as in the status hook.' );
+		}
+
+		public function test_cookieless_receipt_in_geo_mode_sends_with_a_granted_snapshot(): void {
+			$this->given_cookieless_geo_receipt( true );
+			$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+
+			try {
+				$output = $this->receipt();
+			} finally {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertTrue( $GLOBALS['clicktrail_test_dispatches'][0]['consent']['marketing'] );
+			$this->assertSame( 'legacy_unversioned', $GLOBALS['clicktrail_test_dispatches'][0]['consent']['basis'] );
+			$this->assertArrayHasKey( 'user_agent', $GLOBALS['clicktrail_test_identity_input'], 'The receipt is the buyer\'s own page load.' );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
 		public function test_registers_the_status_hook(): void {
 			$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/integrations/class-edd.php' );
 
