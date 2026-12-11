@@ -29,7 +29,9 @@ final class SurfacesBootTest extends TestCase {
 
 		// The Abilities surface ships in spec 041 and is inert without the Abilities API (WordPress < 6.9).
 		$this->assertFalse( function_exists( 'wp_register_ability' ) );
-		$this->assertFalse( class_exists( 'CLICUTCL\\CLI\\Commands', false ) );
+		// Spec 042 ships the WP-CLI surface: boot() now loads it, and outside WP-CLI it must stay inert,
+		// which the assertions below (no hook, option read, write, query or failure) still check.
+		$this->assertTrue( class_exists( 'CLICUTCL\CLI\Commands', false ) );
 		$this->assertSame( array(), $GLOBALS['ct_services_hooks'] );
 		$this->assertSame( array(), $GLOBALS['ct_services_option_reads'] );
 		$this->assertSame( array(), $GLOBALS['clicktrail_test_update_option_calls'] );
