@@ -200,6 +200,10 @@ final class Repair_Planner {
 			}
 			$findings          = $found->findings();
 			$meta['truncated'] = $found->is_truncated();
+			// A source that caught a failing section reports it only as a warning; keep it on the plan.
+			foreach ( $found->warnings() as $warning ) {
+				$meta['warnings'][] = array( $warning['code'], $warning['message'] );
+			}
 		} catch ( \Throwable $e ) {
 			$meta['warnings'][] = array( 'section.unavailable', self::unavailable( $e ) );
 		}
@@ -472,7 +476,7 @@ final class Repair_Planner {
 		$result = new Result( self::SCHEMA, $now );
 		$input  = self::normalize_input( $input, $result );
 		foreach ( isset( $meta['warnings'] ) && is_array( $meta['warnings'] ) ? $meta['warnings'] : array() as $warning ) {
-			$result->add_warning( (string) $warning[0], (string) $warning[1] );
+			$result->add_warning( (string) $warning[0], Redactor::text( (string) $warning[1], Result::MAX_MESSAGE ) );
 		}
 		if ( ! empty( $meta['truncated'] ) ) {
 			$result->mark_truncated();
@@ -501,11 +505,13 @@ final class Repair_Planner {
 			$considered[]       = $finding;
 		}
 
-		$rank      = array_flip( Result::SEVERITIES );
-		$proposals = array();
-		$unplanned = array();
+		$state['form_index'] = self::index_forms( $state );
+		$rank                = array_flip( Result::SEVERITIES );
+		$proposals           = array();
+		$unplanned           = array();
 		foreach ( $input['codes'] as $code ) {
-			if ( ! isset( $present[ $code ] ) ) {
+			// A truncated source may have cut a finding the site has: `truncated` says so instead.
+			if ( ! isset( $present[ $code ] ) && empty( $meta['truncated'] ) ) {
 				$unplanned[ $code . '|not_present' ] = self::unplanned( $code, 'not_present' );
 			}
 		}
@@ -564,23 +570,36 @@ final class Repair_Planner {
 			)
 		);
 
+		// `$considered` is already unique by code and context, so each run of findings from one source
+		// is merged in a single call instead of one merge per finding (which is quadratic).
 		$default_source = self::SOURCE_IDS[ $input['source'] ];
+		$batch          = null;
+		$batch_source   = '';
 		foreach ( $considered as $finding ) {
-			$one = new Result( self::SCHEMA, $now );
-			$one->add_finding(
+			$source = Redactor::key( $finding['source'] ?? $default_source );
+			if ( null === $batch || $source !== $batch_source ) {
+				if ( null !== $batch ) {
+					$result->merge_findings( $batch, $batch_source );
+				}
+				$batch        = new Result( self::SCHEMA, $now );
+				$batch_source = $source;
+			}
+			$batch->add_finding(
 				$finding['code'],
 				Redactor::enum( $finding['severity'] ?? 'info', Result::SEVERITIES, 'info' ),
 				Redactor::enum( $finding['basis'] ?? 'configuration', Result::BASES, 'configuration' ),
 				(string) ( $finding['message'] ?? '' ),
 				$finding['context']
 			);
-			$result->merge_findings( $one, Redactor::key( $finding['source'] ?? $default_source ) );
+		}
+		if ( null !== $batch ) {
+			$result->merge_findings( $batch, $batch_source );
 		}
 
-		$result->add_evidence( 'repair.findings', 'configuration', $now, __( 'Current findings of the requested source; the planner adds none of its own.', 'click-trail-handler' ) );
-		$result->add_evidence( 'repair.settings', 'configuration', $now, __( 'ClickTrail, GTM and delivery settings as stored, read again by each rule.', 'click-trail-handler' ) );
+		$result->add_evidence( 'repair.findings', 'configuration', $now, Redactor::text( __( 'Current findings of the requested source; the planner adds none of its own.', 'click-trail-handler' ), Result::MAX_SUMMARY ) );
+		$result->add_evidence( 'repair.settings', 'configuration', $now, Redactor::text( __( 'ClickTrail, GTM and delivery settings as stored, read again by each rule.', 'click-trail-handler' ), Result::MAX_SUMMARY ) );
 		if ( ! empty( $meta['forms_read'] ) ) {
-			$result->add_evidence( 'repair.forms', 'configuration', $now, __( 'Published forms of the supported builders and their ct_* fields.', 'click-trail-handler' ) );
+			$result->add_evidence( 'repair.forms', 'configuration', $now, Redactor::text( __( 'Published forms of the supported builders and their ct_* fields.', 'click-trail-handler' ), Result::MAX_SUMMARY ) );
 		}
 
 		return $result;
@@ -732,11 +751,14 @@ final class Repair_Planner {
 		if ( $parsed['invalid'] > 0 ) {
 			$result->add_warning(
 				'input.invalid_code',
-				self::fill(
-					/* translators: %d: number of ignored entries. */
-					_n( '%d requested code was not a well-formed finding code and was ignored.', '%d requested codes were not well-formed finding codes and were ignored.', $parsed['invalid'], 'click-trail-handler' ),
-					'%d requested codes were not well-formed finding codes and were ignored.',
-					array( $parsed['invalid'] )
+				Redactor::text(
+					Redactor::fill(
+						/* translators: %d: number of ignored entries. */
+						_n( '%d requested code was not a well-formed finding code and was ignored.', '%d requested codes were not well-formed finding codes and were ignored.', $parsed['invalid'], 'click-trail-handler' ),
+						'%d requested codes were not well-formed finding codes and were ignored.',
+						array( $parsed['invalid'] )
+					),
+					Result::MAX_MESSAGE
 				)
 			);
 		}
@@ -801,6 +823,29 @@ final class Repair_Planner {
 			'invalid' => $invalid,
 			'clamped' => $clamped,
 		);
+	}
+
+	/**
+	 * The `forms` state indexed once per plan: builder => the last group of that builder and its form
+	 * rows by id (a later row with the same id wins), so a form finding does not scan every form.
+	 *
+	 * @param array<string,mixed> $state State.
+	 * @return array<string,array{group:array<string,mixed>,forms:array<int,array<string,mixed>>}>
+	 */
+	private static function index_forms( array $state ): array {
+		$index = array();
+		foreach ( is_array( $state['forms'] ?? null ) ? $state['forms'] : array() as $candidate ) {
+			$builder = (string) ( $candidate['builder'] ?? '' );
+			$forms   = $index[ $builder ]['forms'] ?? array();
+			foreach ( $candidate['forms'] ?? array() as $row ) {
+				$forms[ (int) ( $row['id'] ?? 0 ) ] = $row;
+			}
+			$index[ $builder ] = array(
+				'group' => $candidate,
+				'forms' => $forms,
+			);
+		}
+		return $index;
 	}
 
 	/**
@@ -1114,21 +1159,9 @@ final class Repair_Planner {
 			return null;
 		}
 
-		$group = null;
-		$form  = null;
-		foreach ( is_array( $state['forms'] ?? null ) ? $state['forms'] : array() as $candidate ) {
-			$candidate_builder = (string) ( $candidate['builder'] ?? '' );
-			if ( $candidate_builder !== $builder ) {
-				continue;
-			}
-			$group = $candidate;
-			foreach ( $candidate['forms'] ?? array() as $row ) {
-				$row_id = (int) ( $row['id'] ?? 0 );
-				if ( $row_id === $form_id ) {
-					$form = $row;
-				}
-			}
-		}
+		$index = $state['form_index'] ?? self::index_forms( $state );
+		$group = $index[ $builder ]['group'] ?? null;
+		$form  = $index[ $builder ]['forms'][ $form_id ] ?? null;
 
 		$standard = self::standard_fields();
 		if ( null !== $form && array() === $form['missing'] ) {
@@ -1354,19 +1387,19 @@ final class Repair_Planner {
 		switch ( $action ) {
 			case 'turn_on':
 				/* translators: 1: settings tab, 2: card title, 3: control label. */
-				$text = self::fill( __( 'ClickTrail > Settings > %1$s > %2$s: turn on "%3$s".', 'click-trail-handler' ), 'ClickTrail > Settings > %1$s > %2$s: turn on "%3$s".', array( $tab, $card, $label ) );
+				$text = Redactor::fill( __( 'ClickTrail > Settings > %1$s > %2$s: turn on "%3$s".', 'click-trail-handler' ), 'ClickTrail > Settings > %1$s > %2$s: turn on "%3$s".', array( $tab, $card, $label ) );
 				break;
 			case 'turn_off':
 				/* translators: 1: settings tab, 2: card title, 3: control label. */
-				$text = self::fill( __( 'ClickTrail > Settings > %1$s > %2$s: turn off "%3$s".', 'click-trail-handler' ), 'ClickTrail > Settings > %1$s > %2$s: turn off "%3$s".', array( $tab, $card, $label ) );
+				$text = Redactor::fill( __( 'ClickTrail > Settings > %1$s > %2$s: turn off "%3$s".', 'click-trail-handler' ), 'ClickTrail > Settings > %1$s > %2$s: turn off "%3$s".', array( $tab, $card, $label ) );
 				break;
 			case 'connect':
 				/* translators: 1: settings tab, 2: card title. */
-				$text = self::fill( __( 'ClickTrail > Settings > %1$s > %2$s: click Connect on this form\'s row.', 'click-trail-handler' ), 'ClickTrail > Settings > %1$s > %2$s: click Connect on this form\'s row.', array( $tab, $card ) );
+				$text = Redactor::fill( __( 'ClickTrail > Settings > %1$s > %2$s: click Connect on this form\'s row.', 'click-trail-handler' ), 'ClickTrail > Settings > %1$s > %2$s: click Connect on this form\'s row.', array( $tab, $card ) );
 				break;
 			default:
 				/* translators: %s: form plugin slug, such as gravityforms. */
-				$text = self::fill( __( 'No ClickTrail screen has this switch in this release: set form_capture.%s to 1 in the clicutcl_tracking_v2 option.', 'click-trail-handler' ), 'No ClickTrail screen has this switch in this release: set form_capture.%s to 1 in the clicutcl_tracking_v2 option.', array( $platform ) );
+				$text = Redactor::fill( __( 'No ClickTrail screen has this switch in this release: set form_capture.%s to 1 in the clicutcl_tracking_v2 option.', 'click-trail-handler' ), 'No ClickTrail screen has this switch in this release: set form_capture.%s to 1 in the clicutcl_tracking_v2 option.', array( $platform ) );
 		}
 
 		return Redactor::text( $text, self::MAX_HOW_TO );
@@ -1394,28 +1427,6 @@ final class Repair_Planner {
 				return array( __( 'Delivery', 'click-trail-handler' ), __( 'Server-side transport', 'click-trail-handler' ) );
 		}
 		return array( '', '' );
-	}
-
-	/**
-	 * A translated template filled with arguments. A translation whose placeholders do not match the
-	 * arguments (a broken language pack) falls back to the English source instead of throwing.
-	 *
-	 * @param string                $translated Translated template.
-	 * @param string                $source     English source template.
-	 * @param array<int,string|int> $args       Arguments.
-	 * @return string
-	 */
-	private static function fill( string $translated, string $source, array $args ): string {
-		// Only plain `%s` / `%d` placeholders (optionally numbered) and `%%` are accepted from a
-		// translation: a width or precision such as `%1$999999999s` would allocate before any bound.
-		if ( false !== strpos( (string) preg_replace( '/%(?:%|(?:[1-9]\d?\$)?[sd])/', '', $translated ), '%' ) ) {
-			$translated = $source;
-		}
-		try {
-			return vsprintf( $translated, $args );
-		} catch ( \Throwable $e ) {
-			return vsprintf( $source, $args );
-		}
 	}
 
 	/**
@@ -1513,7 +1524,7 @@ final class Repair_Planner {
 			case 'step.add_ct_fields_in_form_builder':
 				$list = implode( ', ', array_values( array_intersect( self::standard_fields(), $keys ) ) );
 				/* translators: %s: comma-separated ClickTrail field keys, such as ct_ft_source, ct_gclid. */
-				$text = self::fill( __( 'In the form builder\'s own editor, add hidden fields for these ClickTrail keys: %s.', 'click-trail-handler' ), 'In the form builder\'s own editor, add hidden fields for these ClickTrail keys: %s.', array( $list ) );
+				$text = Redactor::fill( __( 'In the form builder\'s own editor, add hidden fields for these ClickTrail keys: %s.', 'click-trail-handler' ), 'In the form builder\'s own editor, add hidden fields for these ClickTrail keys: %s.', array( $list ) );
 				break;
 			case 'step.review_form_capture_filter':
 				$text = __( 'A clicutcl_form_capture_enabled filter in site code turns capture off for this form plugin; the stored switch is already on. Change the filter there.', 'click-trail-handler' );
@@ -1660,11 +1671,14 @@ final class Repair_Planner {
 	 * @return string
 	 */
 	private static function unavailable( \Throwable $e ): string {
-		return self::fill(
-			/* translators: %s: redacted error text. */
-			__( 'The findings or settings could not be read: %s', 'click-trail-handler' ),
-			'The findings or settings could not be read: %s',
-			array( Redactor::error_text( $e->getMessage() ) )
+		return Redactor::text(
+			Redactor::fill(
+				/* translators: %s: redacted error text. */
+				__( 'The findings or settings could not be read: %s', 'click-trail-handler' ),
+				'The findings or settings could not be read: %s',
+				array( Redactor::error_text( $e->getMessage() ) )
+			),
+			Result::MAX_MESSAGE
 		);
 	}
 
@@ -1675,11 +1689,14 @@ final class Repair_Planner {
 	 * @return string
 	 */
 	private static function clamped( string $field ): string {
-		return self::fill(
-			/* translators: %s: input field name. */
-			__( 'The value of %s was outside its bounds and was clamped.', 'click-trail-handler' ),
-			'The value of %s was outside its bounds and was clamped.',
-			array( $field )
+		return Redactor::text(
+			Redactor::fill(
+				/* translators: %s: input field name. */
+				__( 'The value of %s was outside its bounds and was clamped.', 'click-trail-handler' ),
+				'The value of %s was outside its bounds and was clamped.',
+				array( $field )
+			),
+			Result::MAX_MESSAGE
 		);
 	}
 }
