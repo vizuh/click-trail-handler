@@ -41,6 +41,9 @@ defs="$(grep_code "(function[[:space:]]+&?${esc}[[:space:]]*\(|(class|interface|
 calls="$(grep_code "(^|[^A-Za-z0-9_\$'\"])${esc}[[:space:]]*\(|(->|::|\.)${esc}\b|new[[:space:]]+\\\\?([A-Za-z0-9_]+\\\\)*${esc}\b|\b${esc}::|instanceof[[:space:]]+\\\\?([A-Za-z0-9_]+\\\\)*${esc}\b" | grep -v -E "function[[:space:]]+&?${esc}[[:space:]]*\(" || true)"
 strings="$(grep_code "['\"]([A-Za-z0-9_\\\\]*::)?${esc}['\"]|['\"][A-Za-z0-9_\\\\]*\\\\${esc}['\"]")"
 docs="$(grep_docs "\b${esc}\b")"
+# Any other code line naming it as a word: trait `use`, extends, implements, type hints, catch,
+# docblocks. Lines already listed above are left out.
+other="$(grep_code "\b${esc}\b" | grep -v -F -x -f <(printf '%s\n%s\n%s\n' "$defs" "$calls" "$strings" | sed '/^$/d') || true)"
 
 prefix_hits=''
 IFS='_' read -r -a parts <<< "$short"
@@ -67,10 +70,11 @@ echo "# References to '${sym}'"
 show "Definitions" "$defs"
 show "Direct calls and class uses" "$calls"
 show "String references (hook callbacks, callables, names in arrays or config)" "$strings"
+show "Other code mentions (use, extends, implements, type hints, comments)" "$other"
 show "Docs and config mentions" "$docs"
 show "Names possibly built at runtime from a prefix" "$(printf '%s' "$prefix_hits" | sort -u | sed '/^$/d')"
 
-others="$(printf '%s\n%s\n%s\n%s\n' "$calls" "$strings" "$docs" "$prefix_hits" | sed '/^$/d' | sort -u | wc -l | tr -d ' ')"
+others="$(printf '%s\n%s\n%s\n%s\n%s\n' "$calls" "$strings" "$other" "$docs" "$prefix_hits" | sed '/^$/d' | sort -u | wc -l | tr -d ' ')"
 echo
 if [ -z "$defs" ] && [ "$others" -eq 0 ]; then
 	echo "Verdict: no definition and no reference found. Check the spelling and the pathspec before"

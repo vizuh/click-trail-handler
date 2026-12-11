@@ -56,11 +56,13 @@ commands given.
 .claude/skills/untangle-production-codebase/scripts/find-references.sh ct_source_summary includes assets
 ```
 
-At commit `95172ec` this finds no definition, no call and no string `ct_source_summary` in
-`includes/` or `assets/`, yet the field is live: `source_summary` is a derived key
+At commit `95172ec` this finds no definition, no call and no string literal `ct_source_summary` in
+`includes/` or `assets/`; only comments name it (the "Other code mentions" section). Yet the field
+is live: `source_summary` is a derived key
 (`includes/integrations/forms/class-abstract-form-adapter.php`) and hidden field names are built as
 `'ct_' . $key` (nine places, listed by the script under "Names possibly built at runtime from a
-prefix"). A plain search would have called it unused.
+prefix"). A search for the literal finds only comments, so without the prefix check the field
+looks unused.
 
 ## Replaying cases to test the skill
 
