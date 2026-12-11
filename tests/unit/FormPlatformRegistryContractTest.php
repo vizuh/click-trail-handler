@@ -145,4 +145,145 @@ final class FormPlatformRegistryContractTest extends TestCase {
 		sort( $slugs );
 		self::assertSame( $slugs, self::doc_slugs( $path, $marker ), "{$path} slug list is out of date" );
 	}
+
+	/**
+	 * Class name => adapter source file, from the manager's register map.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function adapter_files(): array {
+		$manager = self::read( 'includes/integrations/class-form-integration-manager.php' );
+		preg_match_all( "/'(CLICUTCL\\\\Integrations\\\\Forms\\\\[A-Za-z0-9_]+)'\s*=>\s*'forms\/(class-[a-z0-9-]+\.php)'/", $manager, $rows, PREG_SET_ORDER );
+		$files = array();
+		foreach ( $rows as $row ) {
+			$files[ str_replace( '\\\\', '\\', $row[1] ) ] = 'includes/integrations/forms/' . $row[2];
+		}
+		self::assertNotEmpty( $files );
+		return $files;
+	}
+
+	/**
+	 * The slug each adapter passes to log_submission() is its PLATFORM_KEYS value.
+	 */
+	public function test_log_submission_slug_equals_platform_key(): void {
+		$keys  = self::platform_keys();
+		$files = self::adapter_files();
+		foreach ( $keys as $class => $slug ) {
+			self::assertArrayHasKey( $class, $files, "{$class} is not in the register map" );
+			$count = preg_match_all( "/->log_submission\(\s*'([^']*)'/", self::read( $files[ $class ] ), $calls );
+			self::assertSame( 1, $count, "{$class}: expected exactly one log_submission() call with a literal slug" );
+			self::assertSame( $slug, $calls[1][0], "{$class} logs under a slug that differs from PLATFORM_KEYS" );
+		}
+	}
+
+	/**
+	 * Every value of the browser provider map is a PLATFORM_KEYS slug.
+	 */
+	public function test_browser_provider_map_values_are_platform_keys(): void {
+		$source = self::read( 'includes/class-clicutcl-core.php' );
+		self::assertSame( 1, preg_match( '/function disabled_form_capture_providers\(\).*?\$slugs\s*=\s*array\((.*?)\);/s', $source, $block ) );
+		preg_match_all( "/'[a-z0-9_]+'\s*=>\s*'([a-z0-9_-]+)'/", $block[1], $pairs );
+		self::assertNotEmpty( $pairs[1] );
+		foreach ( $pairs[1] as $slug ) {
+			self::assertContains( $slug, self::platform_keys(), "browser map slug {$slug} is not a PLATFORM_KEYS value" );
+		}
+	}
+
+	/**
+	 * Setup_Detector::detect_forms() rows as label => presence expression (whitespace collapsed).
+	 *
+	 * @return array<int,array{0:string,1:string}>
+	 */
+	private static function detector_rows(): array {
+		$source = self::read( 'includes/admin/class-setup-detector.php' );
+		self::assertSame( 1, preg_match( '/function detect_forms\(\): array \{(.*?)\n\t\}/s', $source, $block ) );
+		preg_match_all( "/'label'\s*=>\s*'([^']+)',\s*'active'\s*=>\s*(.*?),\s*\)/s", $block[1], $rows, PREG_SET_ORDER );
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[] = array( $row[1], (string) preg_replace( '/\s+/', ' ', trim( $row[2] ) ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * detect_forms() has exactly one row per adapter, with the adapter's label and presence check.
+	 */
+	public function test_setup_detector_rows_mirror_the_adapters(): void {
+		$rows   = self::detector_rows();
+		$files  = self::adapter_files();
+		$labels = array_column( $rows, 1, 0 );
+		self::assertCount( count( self::platform_keys() ), $rows, 'detect_forms() needs one row per PLATFORM_KEYS adapter' );
+		self::assertCount( count( $rows ), $labels, 'detect_forms() repeats a label' );
+
+		foreach ( array_keys( self::platform_keys() ) as $class ) {
+			$source = self::read( $files[ $class ] );
+			self::assertSame( 1, preg_match( "/function get_platform_name\(\) \{\s*return '([^']+)';/", $source, $name ), "{$class}: platform name" );
+			self::assertSame( 1, preg_match( '/function is_active\(\) \{\s*return (.*?);\s*\}/s', $source, $active ), "{$class}: is_active()" );
+			self::assertArrayHasKey( $name[1], $labels, "detect_forms() has no row labelled {$name[1]}" );
+			self::assertSame( (string) preg_replace( '/\s+/', ' ', trim( $active[1] ) ), $labels[ $name[1] ], "{$name[1]}: detect_forms() check differs from is_active()" );
+		}
+	}
+
+	/**
+	 * The wizard and the Conflict Scan share one cache-plugin list.
+	 */
+	public function test_cache_detection_has_one_shared_list(): void {
+		$detector = self::read( 'includes/admin/class-setup-detector.php' );
+		$trait    = self::read( 'includes/admin/traits/trait-admin-diagnostics-ajax.php' );
+
+		self::assertSame( 1, preg_match( '/function detect_cache_conflict_labels\(\): array \{(.*?)\n\t\}/s', $trait, $body ) );
+		self::assertSame( 'return Setup_Detector::detect_caching();', trim( $body[1] ), 'the scan must use the shared list' );
+		self::assertStringNotContainsString( "defined( 'WP_ROCKET_VERSION' )", $trait, 'the scan carries its own copy of the list' );
+
+		self::assertSame( 1, preg_match( '/function detect_caching\(\): array \{(.*?)\n\t\}/s', $detector, $list ) );
+		foreach ( array( 'WP Rocket', 'LiteSpeed Cache', 'WP Super Cache', 'Autoptimize', 'NitroPack', 'SiteGround Optimizer', 'W3 Total Cache', 'WP Engine', 'Cloudflare' ) as $label ) {
+			self::assertStringContainsString( "'{$label}'", $list[1], "{$label} is missing from the shared cache list" );
+		}
+	}
+
+	/**
+	 * Form-readiness analyzer id => platform slug. The analyzer uses its own ids; this map is the one
+	 * place that ties them to PLATFORM_KEYS.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function readiness_slugs(): array {
+		return array(
+			'cf7'        => 'contact-form-7',
+			'elementor'  => 'elementor_forms',
+			'everest'    => 'everestforms',
+			'fluent'     => 'fluentform',
+			'formidable' => 'formidable',
+			'forminator' => 'forminator',
+			'gravity'    => 'gravityforms',
+			'jetform'    => 'jetformbuilder',
+			'kadence'    => 'kadence_forms',
+			'metform'    => 'metform',
+			'ninja'      => 'ninjaforms',
+			'sureforms'  => 'sureforms',
+			'wpforms'    => 'wpforms',
+		);
+	}
+
+	/**
+	 * The readiness ids are exactly the analyzer's ADAPTER_PATTERNS keys and map onto exactly the platform slugs.
+	 */
+	public function test_readiness_ids_map_onto_platform_slugs(): void {
+		$source = self::read( 'includes/Intelligence/class-form-readiness-analyzer.php' );
+		self::assertSame( 1, preg_match( '/const ADAPTER_PATTERNS = array\((.*?)\);/s', $source, $block ) );
+		preg_match_all( "/'([a-z0-9_]+)'\s*=>\s*'[a-z_]+'/", $block[1], $ids );
+
+		$map = self::readiness_slugs();
+		$got = $ids[1];
+		$ids = array_keys( $map );
+		sort( $got );
+		sort( $ids );
+		self::assertSame( $got, $ids, 'readiness map and ADAPTER_PATTERNS keys differ' );
+
+		$slugs    = array_values( $map );
+		$expected = array_values( self::platform_keys() );
+		sort( $slugs );
+		sort( $expected );
+		self::assertSame( $expected, $slugs, 'readiness map does not cover exactly the PLATFORM_KEYS slugs' );
+	}
 }

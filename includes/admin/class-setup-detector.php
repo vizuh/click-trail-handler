@@ -211,8 +211,8 @@ class Setup_Detector {
 	/**
 	 * Detect active caching, optimisation, and CDN layers.
 	 *
-	 * Returns an array of label strings for detected tools — same logic as
-	 * `detect_cache_conflict_labels()` in the diagnostics trait, kept in sync.
+	 * Returns an array of label strings for detected tools. This is the one list: the diagnostics
+	 * trait's `detect_cache_conflict_labels()` delegates here, so the wizard and the Conflict Scan agree.
 	 *
 	 * @return array<int,string>
 	 */
@@ -230,6 +230,9 @@ class Setup_Detector {
 		}
 		if ( defined( 'AUTOPTIMIZE_PLUGIN_VERSION' ) ) {
 			$found[] = 'Autoptimize';
+		}
+		if ( defined( 'NITROPACK_VERSION' ) ) {
+			$found[] = 'NitroPack';
 		}
 		if ( defined( 'SiteGround_Optimizer\VERSION' ) || defined( 'SITEGROUND_OPTIMIZER_VERSION' ) ) {
 			$found[] = 'SiteGround Optimizer';

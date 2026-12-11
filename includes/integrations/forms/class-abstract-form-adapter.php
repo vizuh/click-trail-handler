@@ -19,6 +19,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// The plugin autoloader maps names to class-*.php files, so it cannot find this interface.
+require_once __DIR__ . '/interface-form-adapter.php';
+
 /**
  * Class Abstract_Form_Adapter
  */

@@ -21,7 +21,7 @@ namespace {
 	final class ConflictScanFormFieldsTest extends TestCase {
 		protected function setUp(): void {
 			require_once __DIR__ . '/AdminSettingsSaveStubs.php';
-			// Production loads these through Form_Integration_Manager::register_adapters(); the autoloader cannot.
+			// Production loads these through Form_Integration_Manager::register_adapters().
 			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/interface-form-adapter.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-abstract-form-adapter.php';
 			if ( ! function_exists( 'esc_url' ) ) {
@@ -158,6 +158,33 @@ namespace {
 
 			$this->assertStringContainsString( '<a href="https://www.example.com/wp-admin/admin.php?page=gf_edit_forms&id=1">Edit form &rarr;</a>', $html );
 			$this->assertStringContainsString( '<a href="https://www.example.com/wp-admin/admin.php?page=clicutcl-settings&tab=forms#forms-field-setup">Connect ClickTrail fields &rarr;</a>', $html );
+		}
+
+		public function test_everest_finding_carries_only_an_edit_action_and_no_markup_in_detail(): void {
+			if ( ! function_exists( 'evf' ) ) {
+				eval( 'function evf() { $form = new class() { public function get_multiple() { return array( (object) array( "ID" => 5, "post_title" => "Everest 5", "post_content" => json_encode( array( "form_fields" => array() ) ) ) ); } }; return (object) array( "form" => $form ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Test-only stub.
+			}
+			$this->gravity_forms( array( array( 'id' => 1, 'title' => 'G', 'fields' => array() ) ) );
+
+			$findings = $this->scan();
+			$by_title = array();
+			foreach ( $findings as $finding ) {
+				$by_title[ (string) $finding['title'] ] = $finding;
+			}
+
+			$this->assertArrayHasKey( 'Everest Forms: "Everest 5" has no ct_* attribution fields', $by_title );
+			$everest = $by_title['Everest Forms: "Everest 5" has no ct_* attribution fields'];
+
+			$this->assertSame( (string) $everest['detail'], strip_tags( (string) $everest['detail'] ), 'detail is rendered as plain text, so it carries no markup' );
+			$this->assertArrayHasKey( 'actions', $everest );
+			$this->assertSame(
+				array( array( 'label' => 'Edit form', 'url' => 'https://www.example.com/wp-admin/admin.php?page=evf-builder&tab=fields&form_id=5' ) ),
+				$everest['actions'],
+				'Everest is not a Connect builder, so only the edit link is offered'
+			);
+
+			$gravity = $by_title['Gravity Forms: "G" has no ct_* attribution fields'];
+			$this->assertCount( 2, $gravity['actions'], 'the other builders keep Edit and Connect' );
 		}
 
 		public function test_hints_never_suggest_ct_utm_keys(): void {
