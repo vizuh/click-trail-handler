@@ -474,16 +474,22 @@
             return url.split(/[?#]/)[0];
         }
 
-        getAttributionPayload() {
+        // ClickTrail.getData() unfiltered; getAttributionPayload() is the allowlisted part sent as `attribution`.
+        getStoredAttribution() {
             if (window.ClickTrail && typeof window.ClickTrail.getData === 'function') {
                 const data = window.ClickTrail.getData();
-                if (data && typeof data === 'object') return this.sanitizeAttribution(data);
+                if (data && typeof data === 'object') return data;
             }
             return {};
         }
 
+        getAttributionPayload() {
+            return this.sanitizeAttribution(this.getStoredAttribution());
+        }
+
         buildMarketingTrailEnvelope(eventName, eventData = {}, eventId = '') {
-            const attribution = this.getAttributionPayload();
+            const stored = this.getStoredAttribution();
+            const attribution = this.sanitizeAttribution(stored);
             const supplied = eventData && typeof eventData.marketing_trail === 'object' ? eventData.marketing_trail : {};
             const leadEvent = ['lead', 'lead.submitted', 'lead_submitted', 'form_submission'].includes(eventName);
             const prefix = (value, name) => {
@@ -493,11 +499,11 @@
             };
             const first = (...values) => values.map((value) => this.safeText(value, 255)).find(Boolean) || '';
             const redact = (value) => this.redactUrl(value);
-            const touch = (key) => first(
+            const touch = (key, data = attribution) => first(
                 eventData[key],
-                attribution['lt_' + key],
-                attribution['ft_' + key],
-                attribution[key]
+                data['lt_' + key],
+                data['ft_' + key],
+                data[key]
             );
             const visitorId = first(eventData.visitor_id, attribution.visitor_id, this.visitorId);
             const consent = this.getConsentState();
@@ -529,8 +535,9 @@
                 site_id: first(supplied.site_id, eventData.site_id, window.clicutclEventsConfig && window.clicutclEventsConfig.siteId),
                 event_name: first(supplied.event_name, normalizedEventName),
                 occurred_at: first(supplied.occurred_at, eventData.occurred_at, eventData.event_time, new Date().toISOString()),
-                landing_page: first(redact(supplied.landing_page), redact(touch('landing_page')), window.location.pathname),
-                referrer: first(redact(supplied.referrer), redact(touch('referrer')), redact(document.referrer)),
+                // The attribution payload leaves out the landing page and referrer: read the stored touch's.
+                landing_page: first(redact(supplied.landing_page), redact(touch('landing_page', stored)), window.location.pathname),
+                referrer: first(redact(supplied.referrer), redact(touch('referrer', stored)), redact(document.referrer)),
                 source: first(supplied.source, touch('source')),
                 medium: first(supplied.medium, touch('medium')),
                 campaign: first(supplied.campaign, touch('campaign')),
