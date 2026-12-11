@@ -389,6 +389,77 @@ if ( ! function_exists( 'delete_transient' ) ) {
 	}
 }
 
+// Core functions the application services (includes/Services/) call. Each is guarded and driven by a
+// `$GLOBALS['clicktrail_test_*']` value; the global names match the ones existing tests already use.
+
+if ( ! function_exists( 'get_bloginfo' ) ) {
+	function get_bloginfo( $show = '', $filter = 'raw' ) {
+		return 'version' === $show ? (string) ( $GLOBALS['clicktrail_test_wp_version'] ?? '6.8' ) : '';
+	}
+}
+
+if ( ! function_exists( 'is_multisite' ) ) {
+	function is_multisite() {
+		return ! empty( $GLOBALS['clicktrail_test_is_multisite'] );
+	}
+}
+
+if ( ! function_exists( 'wp_next_scheduled' ) ) {
+	function wp_next_scheduled( $hook, $args = array() ) {
+		return $GLOBALS['clicktrail_test_cron'][ $hook ] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wp_strip_all_tags' ) ) {
+	/**
+	 * Mirrors core: drops script/style elements with their content, then every tag.
+	 */
+	function wp_strip_all_tags( $text, $remove_breaks = false ) {
+		$text = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', (string) $text );
+		$text = strip_tags( (string) $text );
+		if ( $remove_breaks ) {
+			$text = preg_replace( '/[\r\n\t ]+/', ' ', $text );
+		}
+		return trim( $text );
+	}
+}
+
+if ( ! function_exists( 'wp_check_invalid_utf8' ) ) {
+	/**
+	 * Mirrors core: valid UTF-8 is returned unchanged; invalid input is '' unless `$strip`, which
+	 * drops the invalid sequences.
+	 */
+	function wp_check_invalid_utf8( $text, $strip = false ) {
+		$text = (string) $text;
+		if ( '' === $text || 1 === preg_match( '//u', $text ) ) {
+			return $text;
+		}
+		if ( ! $strip ) {
+			return '';
+		}
+		preg_match_all( '/[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}/', $text, $valid );
+		return implode( '', $valid[0] );
+	}
+}
+
+if ( ! function_exists( 'wp_date' ) ) {
+	function wp_date( $format, $timestamp = null, $timezone = null ) {
+		return gmdate( (string) $format, null === $timestamp ? time() : (int) $timestamp );
+	}
+}
+
+if ( ! function_exists( 'get_current_user_id' ) ) {
+	function get_current_user_id() {
+		return (int) ( $GLOBALS['clicktrail_test_current_user_id'] ?? 0 );
+	}
+}
+
+if ( ! function_exists( 'wp_doing_cron' ) ) {
+	function wp_doing_cron() {
+		return (bool) ( $GLOBALS['clicktrail_test_doing_cron'] ?? false );
+	}
+}
+
 // Each test file is responsible for `require_once`-ing its target classes.
 
 if ( ! trait_exists( 'Claim_Options_Wpdb' ) ) {
