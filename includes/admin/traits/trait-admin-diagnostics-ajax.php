@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Abilities\Registrar;
 use CLICUTCL\Database\Whatsapp_Ref_Store;
 use CLICUTCL\Modules\Consent_Mode\Consent_Mode_Settings;
 use CLICUTCL\Modules\GTM\GTM_Settings;
@@ -1219,6 +1220,9 @@ trait Admin_Diagnostics_Ajax_Trait {
 		$tracking = isset( $options[ Tracking_Settings::OPTION ] ) && is_array( $options[ Tracking_Settings::OPTION ] )
 			? Tracking_Settings::sanitize( $options[ Tracking_Settings::OPTION ] )
 			: Tracking_Settings::sanitize( array() );
+		// The remote abilities switch is not restored from a file: only the Settings > Delivery card turns
+		// it on (spec 048 FR-024, SEC-002), so an imported backup keeps this site's current value.
+		$tracking['feature_flags'][ Registrar::ENABLED_FLAG ] = Tracking_Settings::feature_enabled( Registrar::ENABLED_FLAG ) ? 1 : 0;
 		update_option( Tracking_Settings::OPTION, $tracking, false );
 
 		return true;

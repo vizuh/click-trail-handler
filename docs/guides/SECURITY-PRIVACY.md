@@ -580,7 +580,7 @@ Turning it on opens (see "What enabling opens" in [ABILITIES.md](../reference/AB
 
 What was observed: this is tested with unit doubles only (`AgentSurfaceParityTest`, `AbilitiesExposureToggleTest`). The real-WordPress check `tools/qa/e2e/agent-surfaces.sh` exists but has not run, so no route behaviour on a running site is claimed.
 
-Lifecycle: the flag is kept on deactivation, deleted with the rest of `clicutcl_tracking_v2` by a full uninstall, and set back to `0` by an uninstall that preserves data (`clicutcl_preserve_data_on_uninstall`), so a later reinstall does not expose the abilities again until an administrator turns them on.
+Lifecycle: the flag is kept on deactivation, deleted with the rest of `clicutcl_tracking_v2` by a full uninstall, and set back to `0` by an uninstall that preserves data (`clicutcl_preserve_data_on_uninstall`), so a later reinstall does not expose the abilities again until an administrator turns them on. A settings backup import ("Restore Backup", Settings > Diagnostics) keeps this site's current value of the flag whatever the file says, so a backup exported from a site with the flag on, or edited by hand, does not turn it on.
 
 ### Site Health Info
 

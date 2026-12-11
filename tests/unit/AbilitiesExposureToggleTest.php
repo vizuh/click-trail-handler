@@ -193,6 +193,110 @@ namespace {
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_update_option_calls'] );
 		}
 
+		/**
+		 * Import a settings backup whose tracking option is the given array (null: no tracking option).
+		 *
+		 * @param array<string,mixed>|null $tracking Tracking option in the backup.
+		 */
+		private function import_backup( ?array $tracking ): \AdminSettingsSaveResponse {
+			$options = array( 'clicutcl_attribution_settings' => array() );
+			if ( null !== $tracking ) {
+				$options['clicutcl_tracking_v2'] = $tracking;
+			}
+			$_POST['snapshot'] = addslashes(
+				(string) json_encode(
+					array(
+						'meta'    => array( 'format' => 'clicktrail-settings-backup' ),
+						'options' => $options,
+					)
+				)
+			);
+			$_POST['nonce']    = 'n';
+			try {
+				$this->admin()->ajax_import_settings_backup();
+			} catch ( \AdminSettingsSaveResponse $response ) {
+				return $response;
+			}
+			$this->fail( 'Handler did not respond.' );
+		}
+
+		/**
+		 * FR-024 / SEC-002: a settings backup is a second writer of the tracking option. A file exported
+		 * from a site with the switch on (or edited by hand) must not turn remote access on here.
+		 */
+		public function test_backup_import_does_not_turn_the_flag_on(): void {
+			$this->store_flag( 0 );
+
+			$response = $this->import_backup( array( 'feature_flags' => array( 'abilities_enabled' => 1, 'event_v2' => 0 ) ) );
+
+			$this->assertTrue( $response->ok );
+			$this->assertSame( 0, $this->stored_flag() );
+			// The rest of the backup is still restored.
+			$this->assertSame( 0, $GLOBALS['clicktrail_test_options']['clicutcl_tracking_v2']['feature_flags']['event_v2'] );
+		}
+
+		/**
+		 * @return array<string,array{0:array<string,mixed>|null}>
+		 */
+		public function backup_without_the_flag_on_provider(): array {
+			return array(
+				'flag 0 in the backup'        => array( array( 'feature_flags' => array( 'abilities_enabled' => 0 ) ) ),
+				'flag absent in the backup'   => array( array( 'feature_flags' => array( 'event_v2' => 1 ) ) ),
+				'no tracking option in it'    => array( null ),
+			);
+		}
+
+		/**
+		 * The switch keeps this site's value on import either way: only the card changes it.
+		 *
+		 * @dataProvider backup_without_the_flag_on_provider
+		 *
+		 * @param array<string,mixed>|null $tracking Tracking option in the backup.
+		 */
+		public function test_backup_import_keeps_the_current_flag( ?array $tracking ): void {
+			$this->store_flag( 1 );
+
+			$this->assertTrue( $this->import_backup( $tracking )->ok );
+
+			$this->assertSame( 1, $this->stored_flag() );
+		}
+
+		/**
+		 * FR-024: no filter, constant, CLI command or ability writes the switch. Every PHP file that names
+		 * it is one of the known readers or writers: the default (0), the settings card mapping, the backup
+		 * import (keeps the current value), the registrar (reads) and uninstall.php (resets to 0).
+		 */
+		public function test_only_known_code_names_the_flag(): void {
+			$root  = dirname( __DIR__, 2 );
+			$files = array( $root . '/clicutcl.php', $root . '/uninstall.php' );
+			$iter  = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root . '/includes', \FilesystemIterator::SKIP_DOTS ) );
+			foreach ( $iter as $file ) {
+				if ( 'php' === $file->getExtension() ) {
+					$files[] = $file->getPathname();
+				}
+			}
+
+			$naming = array();
+			foreach ( $files as $file ) {
+				$src = (string) file_get_contents( $file );
+				if ( 1 === preg_match( '/abilities_enabled|ENABLED_FLAG/', $src ) ) {
+					$naming[] = substr( $file, strlen( $root ) + 1 );
+				}
+			}
+			sort( $naming );
+
+			$this->assertSame(
+				array(
+					'includes/Abilities/class-registrar.php',
+					'includes/admin/class-admin.php',
+					'includes/admin/traits/trait-admin-diagnostics-ajax.php',
+					'includes/tracking/class-settings.php',
+					'uninstall.php',
+				),
+				$naming
+			);
+		}
+
 		public function test_settings_app_config_reports_the_abilities_api(): void {
 			$config = $this->call_private( 'get_settings_app_config' );
 
