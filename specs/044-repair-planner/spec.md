@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft, revised after the PM, PO and security review (see Review decisions at the end). Nothing in this spec has been implemented or run. Statements about existing code were read from `main` @ `5a77d42` (plugin 1.16.0). Statements about `CLICUTCL\Services\*` were read from `specs/040-application-services/` (spec and plan, as revised after the same review), not from code: 040 is not merged yet.
+**Status**: Implemented on branch `claude/agentic-044-repair-planner` (on top of spec 040 as built). Verified with PHPUnit doubles only: full suite, phpcs, PHPStan and the quality ratchet green; `composer phpcompat`, `npm run smoke`, `npm run test:admin` and `npm run test:quality` not run in this environment; no real-site run (T030). Deviations from this spec are listed under "Implementation notes" in tasks.md: notably `codes` is a PHP-only input and surfaces take one `code`, and `forms.capture_disabled` does not exist in 040 (the capture rule plans `integrations.detected_capture_off` only).
 
 **Input**: Release plan for agent readiness, slice 044: "Read-only repair planner (plan-repair proposals with before/after diff)". Depends on 040-application-services. Related slices: 041 (abilities) and 042 (WP-CLI) surface the operation without edits; 046 (skills) and 047 (Playground lab) validate names against the snapshot this slice commits; 048 runs the cross-surface parity gate.
 
