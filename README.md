@@ -64,7 +64,7 @@ ClickTrail only acts on the parts you turn on and set up. That is what "configur
 
 ## Consent and privacy
 
-When your settings require consent, ClickTrail stores nothing until the visitor agrees. It can follow its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, Google Tag Manager or a custom source, or detect the source for you. When consent is withdrawn, ClickTrail clears its storage and removes the parameters it added to links, and queued deliveries check consent again right before they are sent. Stored landing pages and referrers drop parameters such as email, phone and token. ClickTrail needs no account and sends nothing to Vizuh.
+When your settings require consent, ClickTrail stores nothing until the visitor agrees. It can follow its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, Google Tag Manager or a custom source, or detect the source for you. When consent is withdrawn, ClickTrail clears its storage and removes the parameters it added to links, and queued deliveries check consent again right before they are sent. Stored landing pages and referrers drop parameters such as email, phone and token. Campaign data older than the retention period you choose (90 days by default) is deleted, including what is saved on orders. ClickTrail needs no account and sends nothing to Vizuh.
 
 ClickTrail helps you implement consent. Whether your site complies still depends on your legal requirements and your settings.
 
@@ -74,13 +74,13 @@ ClickTrail helps you implement consent. Whether your site complies still depends
 - It does not follow one person across devices, and it does not capture visitors with JavaScript disabled or blocked.
 - It is not an analytics or reporting platform, a hosted server-side GTM platform, a lead manager or an ad optimizer. It works alongside GA4 and GTM.
 - It does not install ad pixels. The Meta Pixel, Google tag and the rest stay yours, usually in GTM.
-- Server-side delivery sends JSON to the endpoint you configure. The payload formats named after Meta, Google Ads / GA4, LinkedIn, Pinterest and TikTok exist in the code, but we have not verified that any of those platforms accepts them end to end.
+- It does not send events straight to Meta, Google, LinkedIn, Pinterest, TikTok or Reddit. Server-side delivery posts ClickTrail's own JSON to the collector URL you set; the delivery options named after Meta, Google Ads / GA4, LinkedIn, Pinterest and TikTok only add a label for your collector.
 
 ## What we have tested
 
 Ran end to end on a disposable WordPress test site with a real browser: Contact Form 7, Fluent Forms, WPForms Lite, Formidable Forms, Forminator, MetForm, SureForms, Easy Digital Downloads (Store gateway only), Ultimate Member, WooCommerce block checkout with a test cash-on-delivery order, and the signed Calendly webhook with a test payload. Contact Form 7 and the Calendly webhook run again in CI on every change to `main`; the others ran on earlier releases.
 
-Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms, JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live Calendly booking, real payment gateways and real cache or optimizer plugins.
+Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms, JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live Calendly booking, server-side delivery to a real collector, real payment gateways (Stripe, PayPal, Square), Safari, and real cache or optimizer plugins.
 
 Having code for an integration is not proof that it works in production. Current status lives in the [integration reference](docs/reference/INTEGRATIONS.md) and the [machine-readable ledger](docs/reference/integration-capabilities.json). The [release-phasing plan](docs/guides/RELEASE-PHASING-AND-INTEGRATION-DOCS.md) shows what gets checked next.
 

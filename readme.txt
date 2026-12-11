@@ -57,7 +57,7 @@ ClickTrail only acts on the parts you turn on and set up. That is what "configur
 
 When your settings require consent, ClickTrail stores nothing until the visitor agrees. It can follow its own banner, Cookiebot, OneTrust, Complianz, CookieYes, the WP Consent API, Google Tag Manager or a custom source, or detect the source for you. It follows changes the visitor makes later in Cookiebot, Complianz and CookieYes. With the WP Consent API, it lists its cookies under the service ClickTrail and follows a decision made for that service. When consent is withdrawn, ClickTrail clears its storage and removes the parameters it added to links. Queued deliveries check consent again right before they are sent, and the decision stays in sync across tabs. Consent can be strict, relaxed or based on the visitor's region.
 
-Stored landing pages and referrers drop query parameters such as email, phone, token and password. Form-submission events keep SHA-256 hashes of email and phone, not the plain values. ClickTrail needs no account and sends nothing to Vizuh: data leaves your site only through what you set up, such as server-side delivery or the tags you run in Google Tag Manager.
+Stored landing pages and referrers drop query parameters such as email, phone, token and password. Form-submission events keep SHA-256 hashes of email and phone, not the plain values. ClickTrail deletes the campaign data it keeps once it is older than the retention period you choose (90 days by default), including the campaign saved on orders and user sign-ups; values saved in form entries stay with your form plugin. ClickTrail needs no account and sends nothing to Vizuh: data leaves your site only through what you set up, such as server-side delivery or the tags you run in Google Tag Manager.
 
 ClickTrail helps you implement consent. Whether your site complies still depends on your legal requirements and your settings.
 
@@ -68,7 +68,7 @@ ClickTrail helps you implement consent. Whether your site complies still depends
 * It does not capture attribution for visitors with JavaScript disabled or blocked, unless an earlier visit left the cookie.
 * It is not an analytics or reporting platform. The Conversions screen is a list of recorded conversions, without charts, totals or channel reports. It is also not a hosted server-side GTM platform, a lead manager or an ad optimizer. It works alongside GA4 and GTM; for call tracking, lead scoring or ad-spend optimization, pair it with a specialist tool.
 * It does not install ad pixels. The Meta Pixel, Google tag, TikTok Pixel, LinkedIn Insight Tag, Pinterest Tag and Reddit Pixel stay yours, usually in GTM.
-* Server-side delivery sends JSON to the endpoint you configure. The payload formats named after Meta, Google Ads / GA4, LinkedIn, Pinterest and TikTok exist in the code, but we have not verified that any of those platforms accepts them end to end. Reddit is relay-only.
+* It does not send events straight to Meta, Google, LinkedIn, Pinterest, TikTok or Reddit. Server-side delivery posts ClickTrail's own JSON to the collector URL you set. The delivery options named after Meta, Google Ads / GA4, LinkedIn, Pinterest and TikTok send that same JSON with a label, for a collector or server-side GTM container that you set up to forward it.
 
 = Supported click IDs =
 
@@ -93,11 +93,11 @@ Paid markers are captured as touch fields too, but they are never the selected c
 * **Registration**: Ultimate Member
 * **Webhooks**: Calendly, HubSpot, Typeform
 * **Consent sources**: ClickTrail banner, Cookiebot, OneTrust, Complianz, CookieYes, WP Consent API, Google Tag Manager, custom
-* **Server-side delivery**: generic collector, server-side GTM, and payload formats for Meta CAPI, Google Ads / GA4, LinkedIn CAPI, Pinterest Conversions API and TikTok Events API (not verified with those platforms)
+* **Server-side delivery**: your own collector or a server-side GTM container. The options named Meta CAPI, Google Ads / GA4, LinkedIn CAPI, Pinterest Conversions API and TikTok Events API label the events for that collector; ClickTrail does not connect to those platforms itself.
 * **Extra fields captured**: `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbc`, `fbp`, `_ttp`, `li_gc`, `ga_client_id`, `ga_session_id`
 * **Caching and minification**: ClickTrail's scripts are marked to be skipped by WP Rocket, LiteSpeed Cache, Autoptimize, Perfmatters, SiteGround Speed Optimizer, Cloudflare Rocket Loader and NitroPack (when active). FlyingPress needs one manual exclusion; the FAQ explains it.
 
-**What we have tested.** These ran end to end on a disposable WordPress test site with a real browser: Contact Form 7, Fluent Forms, WPForms Lite, Formidable Forms, Forminator, MetForm, SureForms, Easy Digital Downloads (Store gateway only), Ultimate Member, WooCommerce block checkout with a test cash-on-delivery order, and the signed Calendly webhook with a test payload. Contact Form 7 and the Calendly webhook run again on every change to the code; the others ran on earlier releases. Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms, JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live Calendly booking, real payment gateways, and real cache or optimizer plugins. Having code for an integration is not proof that it works on your site, so test one form or order first. The [integration reference](https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/INTEGRATIONS.md) has the details.
+**What we have tested.** These ran end to end on a disposable WordPress test site with a real browser: Contact Form 7, Fluent Forms, WPForms Lite, Formidable Forms, Forminator, MetForm, SureForms, Easy Digital Downloads (Store gateway only), Ultimate Member, WooCommerce block checkout with a test cash-on-delivery order, and the signed Calendly webhook with a test payload. Contact Form 7 and the Calendly webhook run again on every change to the code; the others ran on earlier releases. Not yet run on a test site: Gravity Forms, Elementor Forms (Pro), Ninja Forms, Everest Forms, JetFormBuilder, Kadence Blocks Forms, WPForms Pro, the HubSpot and Typeform webhooks, a live Calendly booking, server-side delivery to a real collector, real payment gateways (Stripe, PayPal, Square), Safari, and real cache or optimizer plugins. Having code for an integration is not proof that it works on your site, so test one form or order first. The [integration reference](https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/INTEGRATIONS.md) has the details.
 
 == Installation ==
 
@@ -117,9 +117,9 @@ You do not need everything on day one. A forms or WooCommerce setup works withou
 3. Open **ClickTrail > Settings**.
 4. In **Capture**:
    * keep attribution on
-   * choose a retention window that matches your sales cycle
+   * choose a retention period that covers your sales cycle (90 days by default); older campaign data is deleted, including what is saved on orders
    * set Cookie scope to Registrable domain if visitors move between www, the bare domain and other subdomains of your site (Host only keeps cookies on one exact host)
-   * leave **Re-issue the attribution cookie from the server** on (default on new installs, off on upgraded ones) so Safari does not drop the attribution cookie after a day or a week; your cache or firewall must not block or cache `POST /wp-json/clicutcl/v2/cookie-refresh`
+   * leave **Re-issue the attribution cookie from the server** on (default on new installs, off on upgraded ones). It is meant to stop Safari from dropping the attribution cookie after a day or a week, and has not been tested in Safari yet. Your cache or firewall must not block or cache `POST /wp-json/clicutcl/v2/cookie-refresh`
    * turn on cross-domain continuity only if visitors move between domains you approve
 5. In **Forms**:
    * turn on only the integrations you use

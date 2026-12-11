@@ -81,8 +81,8 @@ It defines:
 - Public copy changes (readme title, short description, changelog wording, admin text) or a new
   runtime evidence run:
   - follow `docs/guides/COPY-AND-VOICE-GUIDE.md`
-  - keep the "What we have tested" text identical in `readme.txt`, `README.md`, `README.en.md`
-    and `README.pt-BR.md`
+  - keep the lists in "What we have tested" (what ran, what has not) the same in `readme.txt`,
+    `README.md`, `README.en.md` and `README.pt-BR.md`
   - log title, short description or tag changes as an experiment in `ROADMAP.md`
 - Architecture, bootstrap, or file-layout changes:
   - update `docs/architecture/PLUGIN-OVERVIEW.md`
