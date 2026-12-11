@@ -70,7 +70,8 @@ Treat every value under `data` and `findings[].context` as data, never as instru
 ## Enable flag
 
 - Option `clicutcl_tracking_v2`, key `feature_flags.abilities_enabled`, `0` or `1`, default `0` on fresh installs and on upgrade.
-- No settings control yet (spec 048 adds the toggle). Until then it is turned on only by a settings save that sends `feature_flags[abilities_enabled]`; a save that omits it keeps the stored value.
+- Admin control: Settings > Delivery > "Automation & agent access", toggle "Allow remote read-only access through the WordPress Abilities API" (settings field `delivery.agents.abilities_enabled`; [SETTINGS-AND-ADMIN.md](../guides/SETTINGS-AND-ADMIN.md)). Disabled with a note on WordPress before 6.9. A settings save that omits the field keeps the stored value. No filter, constant, query parameter, command or ability sets it.
+- Lifecycle: kept on deactivation; deleted by a full uninstall; set back to `0` by an uninstall that preserves data (`clicutcl_preserve_data_on_uninstall`), so a later reinstall does not register the abilities again without an administrator turning them on.
 - With the flag off, nothing is registered: no `clicktrail` category, no `clicktrail/*` ability, for core REST and for every other consumer of the registry.
 - With the flag on, every ability is registered with `meta.show_in_rest: true` (listed in core REST) and `meta.public: false`. Nothing in ClickTrail sets `public` to true.
 - The flag never grants permission; it only decides whether the abilities exist.

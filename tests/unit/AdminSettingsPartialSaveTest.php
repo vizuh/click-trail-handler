@@ -204,8 +204,6 @@ namespace {
 			foreach ( array_keys( $tracking['feature_flags'] ) as $flag ) {
 				$tracking['feature_flags'][ $flag ] = 0;
 			}
-			// No admin field sends abilities_enabled yet (spec 041; the toggle ships in 048): the stored value stays.
-			$tracking['feature_flags']['abilities_enabled'] = 1;
 			foreach ( array_keys( $tracking['destinations'] ) as $destination ) {
 				$tracking['destinations'][ $destination ]['enabled'] = 'google' === $destination ? 1 : 0;
 			}
@@ -565,6 +563,9 @@ namespace {
 						'failure_flush_interval'   => 0,
 						'failure_bucket_retention' => 0,
 						'dedup_ttl_seconds'        => 0,
+					),
+					'agents'   => array(
+						'abilities_enabled' => false,
 					),
 				),
 			);

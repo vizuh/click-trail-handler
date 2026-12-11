@@ -1303,6 +1303,35 @@
             ];
         }
 
+        // Spec 048 FR-022 to FR-025: one default-off switch for the Abilities API, in its own card.
+        function renderDeliveryAgents() {
+            var abilitiesApiAvailable = !!(config.environment && config.environment.abilities_api);
+
+            return el(AppCard, {
+                key: 'delivery-agents',
+                sectionId: 'delivery-agents',
+                icon: 'dashicons-rest-api',
+                title: __('Automation & agent access', 'click-trail-handler'),
+                description: __('Read-only access to ClickTrail diagnostics and attribution data for scripts and agents. WP-CLI needs no setting; the switch below adds remote access.', 'click-trail-handler')
+            }, [
+                renderToggle(
+                    'delivery.agents.abilities_enabled',
+                    __('Allow remote read-only access through the WordPress Abilities API', 'click-trail-handler'),
+                    abilitiesApiAvailable
+                        ? __('Off by default. When on, any logged-in user can see that these read-only operations exist; only administrators can run them (for example with an Application Password). They return diagnostics, conversion lists and attribution data (source, medium, campaign), never secrets or visitor IDs. Nothing can be changed through them. WP-CLI commands (wp clicktrail …) work whether this is on or off.', 'click-trail-handler')
+                        : __('Requires WordPress 6.9 or later. WP-CLI commands (wp clicktrail …) work on this site.', 'click-trail-handler'),
+                    { disabled: !abilitiesApiAvailable }
+                ),
+                el('p', { key: 'delivery-agents-note', className: 'description' }, __('Before you turn this on: every Application Password of every administrator can then run these operations, and other plugins on this site that use the Abilities API can offer them to their own clients. Data returned to an agent leaves the site for the agent host and its model provider. Conversion lists and attribution summaries can point to an order and its customer; do not let third-party agents request order numbers (include_order_id). Uninstalling ClickTrail with data preserved turns this off again.', 'click-trail-handler')),
+                el('p', { key: 'delivery-agents-link' },
+                    el('a', {
+                        href: 'https://github.com/vizuh/click-trail-handler/blob/main/docs/reference/ABILITIES.md',
+                        target: '_blank',
+                        rel: 'noopener noreferrer'
+                    }, __('What this opens, in detail (ABILITIES.md on GitHub)', 'click-trail-handler')))
+            ]);
+        }
+
         function renderDeliveryHealth() {
             var ops = getIn(settings, 'delivery.operations', {});
             var lastError = ops.last_error_code ? ops.last_error_code : __('None', 'click-trail-handler');
@@ -1448,6 +1477,7 @@
                     })
                 ]),
                 renderDeliveryHealth(),
+                renderDeliveryAgents(),
                 el(AppCard, {
                     key: 'delivery-advanced',
                     sectionId: 'delivery-advanced',

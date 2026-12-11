@@ -158,6 +158,19 @@ Primary controls:
 - consent mode
 - advanced delivery and security settings
 - delivery health summary with links to Logs and Diagnostics
+- `Automation & agent access` (see below)
+
+### Automation & agent access card
+
+- Card `sectionId` `delivery-agents`, title "Automation & agent access", on the Delivery tab after the delivery health summary and before "Advanced delivery controls". It is not collapsible and starts open.
+- One control: "Allow remote read-only access through the WordPress Abilities API", settings field `delivery.agents.abilities_enabled`, stored as `clicutcl_tracking_v2.feature_flags.abilities_enabled` (`0` or `1`, default `0` on install and on upgrade). Saved through `wp_ajax_clicutcl_save_admin_settings` like every other field (capability `manage_options`, nonce `clicutcl_admin_settings`); a save that does not send the field keeps the stored value.
+- Needs WordPress 6.9 or later (`function_exists( 'wp_register_ability' )`, passed to the app as `config.environment.abilities_api`). On older WordPress the toggle is disabled and its help says that WordPress 6.9 is required and that the WP-CLI commands work on this site.
+- The card text says what turning it on opens: any logged-in user can see that the operations exist, only administrators can run them (every Application Password of every administrator included), other plugins using the Abilities API can offer them to their own clients, data returned to an agent leaves the site, and order numbers (`include_order_id`) should not be requested by third-party agents. It links to the GitHub copy of [ABILITIES.md](../reference/ABILITIES.md), because `docs/` is not in the plugin zip.
+- WP-CLI (`wp clicktrail ...`) needs no setting and works whether the switch is on or off.
+- Lifecycle: the flag survives deactivation, a full uninstall deletes `clicutcl_tracking_v2`, and an uninstall with `clicutcl_preserve_data_on_uninstall` returning true sets the flag back to `0` and changes nothing else in the option (no write when it is already off).
+- Tests: `tests/unit/AbilitiesExposureToggleTest.php`, `tests/unit/UninstallAbilitiesFlagTest.php`, `tools/qa/abilities-exposure-toggle.test.js` (in `npm run test:admin`).
+
+Card ids (`sectionId`) and control labels are referenced by repair plans ([REPAIR-PLANS.md](../reference/REPAIR-PLANS.md) "Admin locations"); renaming a card or a label means updating the repair rules and that table.
 
 ## Legacy URL Compatibility
 
@@ -302,7 +315,7 @@ Relevant feature flags now include:
 - `connector_native`
 - `diagnostics_v2`
 - `lifecycle_ingestion`
-- `abilities_enabled` (default 0, no admin control yet): registers the read-only `clicktrail/*` abilities on WordPress 6.9 and later; see [ABILITIES.md](../reference/ABILITIES.md)
+- `abilities_enabled` (default 0; admin field `delivery.agents.abilities_enabled`, Delivery tab > Automation & agent access): registers the read-only `clicktrail/*` abilities on WordPress 6.9 and later; see [ABILITIES.md](../reference/ABILITIES.md)
 
 Relevant destination keys now include:
 
@@ -318,7 +331,7 @@ Form capture and form-event identity keys:
 - `form_capture`: one switch per form platform, keyed by the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`). Default `1`. `0` registers no submission hooks for that platform, so its submissions are not logged, deduplicated or dispatched, and Elementor's `ct_*` hidden-field fill stops too. The browser events script also sends nothing for that platform: the Contact Form 7 lead, and the `form_start` and `form_submit_attempt` events for a form detected as Contact Form 7, Gravity Forms, WPForms, Ninja Forms, Fluent Forms, Elementor Forms or Formidable.
 - `identity_policy.form_submission_identity`: `hashed` (default) keeps the hashed email and phone on form-submission events; `none` stores and dispatches no identity for form submissions. Unknown values fall back to `hashed`.
 
-There is no admin control for these keys in this release; set them in the `clicutcl_tracking_v2` option.
+There is no admin control for `form_capture` and `identity_policy` in this release; set them in the `clicutcl_tracking_v2` option.
 
 ## Unified Settings AJAX
 

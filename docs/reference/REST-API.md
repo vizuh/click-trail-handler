@@ -318,6 +318,7 @@ ClickTrail registers no REST route for its abilities. On WordPress 6.9 and later
 - run a read-only ability: `GET /wp-abilities/v1/abilities/{name}/run` with the input JSON in the `input` query parameter, so input values are part of the URL and reach access logs
 - authentication is core's (cookie plus nonce, or an Application Password); running needs `manage_options`, checked by the ability's permission callback and again inside ClickTrail
 - with the flag off, no `clicktrail/*` ability is registered, so these routes list none
+- the flag is set by an administrator in Settings > Delivery > "Automation & agent access" (settings field `delivery.agents.abilities_enabled`, saved through `wp_ajax_clicutcl_save_admin_settings`); it is off by default and an uninstall that preserves data turns it off again
 
 See [ABILITIES.md](ABILITIES.md) for the abilities, the permission rule and what enabling them exposes.
 
