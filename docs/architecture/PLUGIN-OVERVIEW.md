@@ -65,10 +65,11 @@ Bootstrap sequence:
 1. Define plugin constants and compatibility helpers.
 2. Load Composer autoloader when present.
 3. Load the plugin autoloader plus bootstrap fallbacks.
-4. Register activation and deactivation hooks.
-5. Hook `clicutcl_init()` into WordPress `init`.
-6. Instantiate `CLICUTCL\Plugin` during `init` after preflight checks.
-7. Run admin and public hooks.
+4. Call `CLICUTCL\Services\Surfaces::boot()` (behind `class_exists()`), right after `Option_Cache::register_hooks()`. This is the seam for the agent and CLI surfaces (spec 040): it calls `register()` on `CLICUTCL\Abilities\Registrar` and `CLICUTCL\CLI\Commands` when those classes exist. It runs at plugin load rather than in `Core::run()` because the plugin boots on `init` priority 20 and the Abilities API init hooks may fire earlier. No surface ships yet, so today it registers nothing, adds no hook and reads no option; a surface whose `register()` throws is recorded (redacted) in `Surfaces::failures()` and does not stop the other.
+5. Register activation and deactivation hooks.
+6. Hook `clicutcl_init()` into WordPress `init`.
+7. Instantiate `CLICUTCL\Plugin` during `init` after preflight checks.
+8. Run admin and public hooks.
 
 Activation:
 

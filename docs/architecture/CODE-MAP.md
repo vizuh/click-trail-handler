@@ -55,7 +55,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/admin/class-sitehealth.php`
 - `includes/admin/class-clicutcl-woocommerce-admin.php`
 - `includes/admin/traits/trait-admin-pages.php`
-- `includes/admin/traits/trait-admin-diagnostics-ajax.php`
+- `includes/admin/traits/trait-admin-diagnostics-ajax.php` (the Conflict Scan AJAX handler and HTML renderer; the scan itself delegates to `Services\Conflict_Scan`)
 
 ### API
 
@@ -83,6 +83,16 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/Intelligence/class-form-readiness-analyzer.php`: pure M5 form-presence comparator; contract-only, with no live form lookup or persistence
 - `includes/Intelligence/class-woo-readiness-analyzer.php`: pure M6-A Woo evidence classifier; 16 synthetic scenarios, no WordPress/Woo runtime dependency
 - `includes/Intelligence/class-order-attribution-coverage.php`: read-only WooCommerce order attribution counts for the last 7 and 30 days (`wc_get_orders` count queries on HPOS, a count-only `WP_Query` on legacy post storage, 5-minute transient); feeds the dashboard widget, Diagnostics and a Site Health test
+
+### Application services
+
+`includes/Services/` (namespace `CLICUTCL\Services`, spec 040): read-only building blocks for the agent and CLI surfaces. Nothing here is exposed to a visitor or registered as a hook.
+
+- `includes/Services/class-result.php`: `Result`, the envelope every service returns (`schema`, `generated_at`, `status`, `data`, `findings`, `evidence`, `warnings`, `truncated`)
+- `includes/Services/class-access.php`: `Access`, the permission gate (`manage_options`; the operator mode for WP-CLI without a user)
+- `includes/Services/class-redactor.php`: `Redactor`, bounding and redaction of error text, visitor text, hosts and keys
+- `includes/Services/class-conflict-scan.php`: `Conflict_Scan`, the Conflict Scan moved out of the diagnostics trait; `legacy_report()` feeds the Diagnostics screen (findings now carry a stable `code`), `build()` returns the envelope
+- `includes/Services/class-surfaces.php`: `Surfaces::boot()`, the seam `clicutcl.php` calls at load for the future agent and CLI surfaces
 
 ### Server-side delivery
 
