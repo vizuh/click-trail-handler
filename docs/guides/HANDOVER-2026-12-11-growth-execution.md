@@ -55,7 +55,7 @@ are not fixed; HandL detection is spec only; PHPStan and PHPCS could not be run 
 
 | Command | Result |
 |---|---|
-| PHPUnit full suite (`tools/phpunit.phar` 9.6.39, PHP 8.3.6) | OK, 1313 tests, 5749 assertions (baseline before the branch: 1260 OK) |
+| PHPUnit full suite (`tools/phpunit.phar` 9.6.39, PHP 8.3.6) | OK, 1315 tests, 5755 assertions (baseline before the branch: 1260 OK) |
 | `npm run smoke` | passed |
 | `npm run test:attribution`, `test:consent`, `test:admin` | passed (baseline and final branch) |
 | `php -l` on changed PHP | clean |
@@ -63,7 +63,7 @@ are not fixed; HandL detection is spec only; PHPStan and PHPCS could not be run 
 | `tools/qa/check-typing-policy.php` | fails, **identically on the base commit** (pre-existing `strict_types` files); no new violations |
 | `tools/qa/touch-events-db.test.php` (disposable DB) | PASS with schema 6 |
 | PHPStan, PHPCS | **blocked**: Composer could not download from GitHub in this environment; CI will run them |
-| Real-WordPress run (WordPress 7.2, MariaDB 10.11, CF7 6.2.6, Chromium) | see `tools/qa/e2e/EVIDENCE-2026-12-11-conversions.md`: upgrade v5 → v6, capture, consent denied/granted, screen render, filters, CSV (Unicode, formula escaping, no click ID), bad nonce 403, subscriber 403 on screen/export/review action, review dismissal, browser-intake spoof not listed, duplicate event stored once, 100 000-row timing |
+| Real-WordPress run (WordPress 7.2, MariaDB 10.11, CF7 6.2.6, Chromium) | see `tools/qa/e2e/EVIDENCE-2026-12-11-conversions.md`: upgrade v5 → v6, capture, consent denied/granted, screen render, filters, CSV (Unicode, formula escaping, no click ID), bad nonce 403, subscriber 403 on screen/export/review action, review dismissal, browser-intake spoof not listed, browser pre-emption replaced by the trusted write, privacy export columns, duplicate event stored once, 100 000-row timing |
 
 Runtime-verified integrations: **Contact Form 7 only** (local, not CI). WooCommerce, EDD, Gravity Forms, the webhooks
 and every other adapter are covered by unit tests for the new columns but were not run against a real install here.
@@ -86,6 +86,9 @@ Screenshot of the screen: produced during the run (not committed; reproducible w
 |---|---|---|
 | Security | CSV opened in a spreadsheet could execute formulas from UTM values | Leading `= + - @ \t \r \n` (and full-width forms, after spaces) prefixed with `'`; tested in unit and runtime |
 | Security | Visitors posting fake conversions through `/events/batch` | Stored with `intake=browser`, not listed; runtime check through the dispatcher (not through the REST route) |
+| Security | Visitor pre-empting a trusted event ID to hide a real conversion (found in review) | Fixed: a trusted write replaces a browser row with the same key; unit and real-DB checks. Uses `VALUES()` in `ON DUPLICATE KEY UPDATE`, deprecated (still supported) in MySQL 8.0.20+ |
+| Migration | Failed schema-6 ALTER on a very large table pauses all touch writes until the hourly retry succeeds | Existing design of the version gate; not changed here |
+| Performance | COUNT and DISTINCT integration queries scan all trusted rows per page view | Not cached yet; acceptable at 100 000 rows locally |
 | Security | Lifecycle endpoint: setting not enforced, no rate limit, token hashed into `event_id` | Pre-existing, **not fixed**; documented in `docs/reference/LIFECYCLE-CONTRACT-REVIEW.md`; separate task suggested |
 | Privacy | UTM values can contain personal data and now appear in a CSV | Admin-only, documented in SECURITY-PRIVACY; no new data collected; retention/erasure unchanged |
 | Privacy | Full landing URLs could leak click IDs | Only the path is stored |

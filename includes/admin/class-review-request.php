@@ -122,9 +122,12 @@ class Review_Request {
 	 * @return void
 	 */
 	public static function hook_notice(): void {
+		// Capability and screen first, so other admin pages never read the (non-autoloaded) option.
+		if ( ! current_user_can( self::CAPABILITY ) || ! self::is_plugin_screen() ) {
+			return;
+		}
 		$state = self::state();
-		// Cheap checks first so the eligibility query runs only when it could matter.
-		if ( ! self::should_display( $state, current_user_can( self::CAPABILITY ), self::is_plugin_screen(), true, time() ) ) {
+		if ( ! self::should_display( $state, true, true, true, time() ) ) {
 			return;
 		}
 		if ( ! self::should_display( $state, true, true, self::is_eligible(), time() ) ) {

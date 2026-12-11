@@ -68,13 +68,24 @@ class Conversions_Page {
 	}
 
 	/**
+	 * Whether this request carried a filter nonce that no longer verifies.
+	 *
+	 * @var bool
+	 */
+	private static bool $filters_expired = false;
+
+	/**
 	 * Filters from the current request. Read only when the filter form's nonce is
 	 * valid (pagination links keep it); otherwise the screen shows everything.
 	 *
 	 * @return array
 	 */
 	private static function request_filters(): array {
-		if ( ! isset( $_GET['_ctnonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_ctnonce'] ) ), self::FILTER_NONCE ) ) {
+		if ( ! isset( $_GET['_ctnonce'] ) ) {
+			return Conversions_Query::normalize_filters( array() );
+		}
+		if ( ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_ctnonce'] ) ), self::FILTER_NONCE ) ) {
+			self::$filters_expired = true;
 			return Conversions_Query::normalize_filters( array() );
 		}
 		$raw = array();
@@ -124,6 +135,10 @@ class Conversions_Page {
 				echo '<div class="notice notice-success clicutcl-notice inline"><p>' . esc_html__( 'Setup saved. Capture is on. Configuration is not the same as a verified result: send one test conversion to confirm attribution works on this site.', 'click-trail-handler' ) . '</p></div>';
 			}
 
+			if ( self::$filters_expired ) {
+				echo '<div class="notice notice-warning clicutcl-notice inline"><p>' . esc_html__( 'This filtered link has expired, so all conversions are shown. Apply the filters again before exporting.', 'click-trail-handler' ) . '</p></div>';
+			}
+
 			if ( ! Conversions_Query::storage_ready() ) {
 				self::render_state(
 					__( 'Conversion storage is not ready yet', 'click-trail-handler' ),
@@ -165,7 +180,7 @@ class Conversions_Page {
 				<?php esc_html_e( 'Times are shown in the site timezone. Last touch is the most recent campaign touch; when only one touch was recorded, both columns show it. A dash means the value was not recorded, which is normal for direct and many organic visits.', 'click-trail-handler' ); ?>
 			</p>
 			<p class="description">
-				<?php esc_html_e( 'Not listed: conversions where your consent settings required marketing consent and the visitor had not granted it, conversions older than the touch-event retention period, and events sent from visitors\' browsers (which ClickTrail cannot verify).', 'click-trail-handler' ); ?>
+				<?php esc_html_e( 'Not listed: conversions where your consent settings required marketing consent and the visitor had not granted it, conversions older than the touch-event retention period, events sent from visitors\' browsers (which ClickTrail cannot verify), and CRM stage updates sent to the lifecycle endpoint (they update a lead that is already listed).', 'click-trail-handler' ); ?>
 			</p>
 		</div>
 		<?php
@@ -274,10 +289,14 @@ class Conversions_Page {
 
 		$forms = class_exists( '\\CLICUTCL\\Admin\\Setup_Detector' ) ? Setup_Detector::active_form_labels() : array();
 		$store = class_exists( '\\CLICUTCL\\Admin\\Setup_Detector' ) && ( Setup_Detector::detect_woocommerce() || Setup_Detector::detect_edd() );
-		if ( array() === $forms && ! $store ) {
+		$other = class_exists( '\\CLICUTCL\\Admin\\Setup_Detector' ) && Setup_Detector::detect_ultimate_member();
+		if ( ! $other && class_exists( '\\CLICUTCL\\Tracking\\Settings' ) ) {
+			$other = \CLICUTCL\Tracking\Settings::feature_enabled( 'external_webhooks' );
+		}
+		if ( array() === $forms && ! $store && ! $other ) {
 			self::render_state(
 				__( 'No supported form or store plugin detected', 'click-trail-handler' ),
-				__( 'Conversions appear here when a supported form plugin, WooCommerce or Easy Digital Downloads records a submission or order. Install or activate one, then send a test.', 'click-trail-handler' ),
+				__( 'Conversions appear here when a supported form plugin, WooCommerce, Easy Digital Downloads, Ultimate Member or a signed Calendly, HubSpot or Typeform webhook records a conversion. Set one up, then send a test.', 'click-trail-handler' ),
 				admin_url( 'admin.php?page=clicutcl-settings&tab=forms' ),
 				__( 'See supported integrations', 'click-trail-handler' )
 			);
@@ -299,8 +318,12 @@ class Conversions_Page {
 				<h2><?php esc_html_e( 'Waiting for your first conversion', 'click-trail-handler' ); ?></h2>
 				<p>
 					<?php
-					/* translators: %s: comma-separated list of detected plugins. */
-					echo esc_html( sprintf( __( 'Detected: %s. Run one test to see attribution here:', 'click-trail-handler' ), $detected ) );
+					if ( '' === $detected ) {
+						esc_html_e( 'Run one test to see attribution here:', 'click-trail-handler' );
+					} else {
+						/* translators: %s: comma-separated list of detected plugins. */
+						echo esc_html( sprintf( __( 'Detected: %s. Run one test to see attribution here:', 'click-trail-handler' ), $detected ) );
+					}
 					?>
 				</p>
 				<ol>

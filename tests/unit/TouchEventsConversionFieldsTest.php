@@ -97,4 +97,20 @@ final class TouchEventsConversionFieldsTest extends TestCase {
 	public function test_consent_denied_still_writes_nothing(): void {
 		$this->assertNull( Touch_Events_Store::build_row( $this->event(), false, 1, 'server', 'woocommerce' ) );
 	}
+
+	public function test_trusted_write_replaces_a_browser_row_with_the_same_key(): void {
+		$row    = Touch_Events_Store::build_row( $this->event(), true, 1, 'server', 'ultimate-member' );
+		$clause = Touch_Events_Store::on_duplicate_clause( array_keys( $row ) );
+		$upgrade = "intake = 'browser' AND VALUES(intake) IN ('server','webhook')";
+		$this->assertStringContainsString( "integration = IF({$upgrade}, VALUES(integration), integration)", $clause );
+		$this->assertStringContainsString( "touch_campaign = IF({$upgrade}, VALUES(touch_campaign), touch_campaign)", $clause );
+		// intake is assigned last so every earlier condition reads the stored value.
+		$this->assertStringEndsWith( "intake = IF({$upgrade}, VALUES(intake), intake)", $clause );
+		$this->assertStringNotContainsString( 'event_key =', $clause );
+		$this->assertStringNotContainsString( 'blog_id =', $clause );
+	}
+
+	public function test_rows_without_intake_keep_the_first_write(): void {
+		$this->assertSame( 'id = id', Touch_Events_Store::on_duplicate_clause( array( 'blog_id', 'event_key', 'event_name' ) ) );
+	}
 }

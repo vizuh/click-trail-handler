@@ -257,11 +257,41 @@ class Touch_Events_Store {
 		$columns      = implode( ', ', array_keys( $row ) );
 		$placeholders = implode( ', ', array_map( static fn( $value ) => null === $value ? 'NULL' : '%s', $row ) );
 		$values       = array_values( array_filter( $row, static fn( $value ) => null !== $value ) );
+		$on_duplicate = self::on_duplicate_clause( array_keys( $row ) );
 		// A table dropped after readiness was recorded must not print into the response;
 		// hide_errors() still lets $wpdb log the failure.
 		$shown = $wpdb->hide_errors();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table and columns are plugin-owned; placeholders are generated above and every value is prepared.
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} ({$columns}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE id = id", $values ) );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} ({$columns}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE {$on_duplicate}", $values ) );
 		$wpdb->show_errors( $shown );
+	}
+
+	/**
+	 * ON DUPLICATE KEY UPDATE clause for insert().
+	 *
+	 * A replay keeps the first row, except that a server-side or webhook write replaces a
+	 * row the public browser route wrote first under the same event key. Without this a
+	 * visitor could post a browser event with a predictable trusted event_id (for example
+	 * um_registration_<user_id>) and hide the real conversion, because readers trust rows by
+	 * intake. MySQL and MariaDB apply the assignments left to right, so intake is assigned
+	 * last and every earlier condition still sees the stored intake.
+	 *
+	 * @param string[] $columns Inserted column names (plugin-owned constants).
+	 * @return string
+	 */
+	public static function on_duplicate_clause( array $columns ): string {
+		if ( ! in_array( 'intake', $columns, true ) ) {
+			return 'id = id';
+		}
+		$upgrade     = "intake = 'browser' AND VALUES(intake) IN ('server','webhook')";
+		$assignments = array();
+		foreach ( $columns as $column ) {
+			if ( in_array( $column, array( 'id', 'blog_id', 'event_key', 'intake' ), true ) ) {
+				continue;
+			}
+			$assignments[] = "{$column} = IF({$upgrade}, VALUES({$column}), {$column})";
+		}
+		$assignments[] = "intake = IF({$upgrade}, VALUES(intake), intake)";
+		return implode( ', ', $assignments );
 	}
 }

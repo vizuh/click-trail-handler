@@ -53,7 +53,11 @@ async function login(browser, user, pass) {
   check('csv no click id', !csv.includes('E2E-SECRET-GCLID-123'));
   check('csv no visitor/session ids', !/visitor|session/i.test(csv.split('\n')[0]));
   const lines = csv.trim().split('\n');
-  check('csv row count = trusted rows', lines.length - 1 === 5, `data rows=${lines.length - 1}`);
+  check('csv row count = rows on screen', lines.length - 1 === rows.length, `csv=${lines.length - 1} screen=${rows.length}`);
+
+  // Expired filter link: filters dropped, warning shown.
+  await page.goto(`${url}&ct_status=unattributed&_ctnonce=deadbeef00`);
+  check('expired filter link warns', (await page.content()).includes('This filtered link has expired'));
 
   // Bad nonce on export as admin.
   const bad = await page.request.post(`${base}/wp-admin/admin-post.php`, { form: { action: 'clicutcl_export_conversions', _wpnonce: 'bad' } });

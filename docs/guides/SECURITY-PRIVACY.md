@@ -224,8 +224,11 @@ not verified.
 - Multisite: every query is scoped to the current `blog_id`.
 - Trust: only server-side and signed-webhook rows are listed; browser-route conversion events are stored with
   `intake=browser` and not listed, so a visitor cannot inject rows into the list by posting to `/events/batch`.
-- No new storage of personal data: the new columns are derived from data already stored per event; retention,
-  export and erasure of `wp_clicutcl_touch_events` are unchanged.
+- Trust cannot be pre-empted: a server-side or webhook write with the same event key replaces a row the browser route
+  wrote first, so posting a guessed event ID does not hide a real conversion.
+- No new storage of personal data beyond the landing path: the new columns are derived from data already stored per
+  event; retention and erasure of `wp_clicutcl_touch_events` are unchanged. The personal-data exporter now also returns
+  `ft_source`, `ft_medium`, `ft_campaign`, `landing_path` and `integration` (the first-touch columns were missing before).
 - The review request makes no outbound request from PHP, stores only state and timestamps in
   `clicutcl_review_request` (deleted on uninstall) and offers no incentive.
 

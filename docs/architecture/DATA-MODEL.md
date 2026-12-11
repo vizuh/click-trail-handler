@@ -264,6 +264,12 @@ Columns:
 Index `blog_event_created (blog_id, event_name, created_at)` was added in schema 6 for the
 Conversions list.
 
+Replay rule since schema 6: a replay with the same `event_key` keeps the first row, except that a
+`server` or `webhook` write replaces a row first written with `intake=browser` (all columns plus
+`intake`). Without this, a visitor could post a browser event with a predictable trusted event ID
+(for example `um_registration_<user_id>`) and hide the real conversion from the Conversions list.
+A browser write never replaces a trusted row. `Touch_Events_Store::on_duplicate_clause()`.
+
 Retention: 90 days by default (same cookie-duration-based retention as `wp_clicutcl_events`),
 cleaned up by the existing `clicutcl_daily_cleanup` cron in `includes/utils/class-cleanup.php`.
 

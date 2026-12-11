@@ -63,6 +63,15 @@ The consent-denied case stops at browser capture, so this run does not exercise 
 - This calls the dispatcher directly; it does not go through the REST browser route (that route needs the v2 browser
   pipeline flag and a signed token, which this run did not set up).
 
+## After review fixes (same day)
+
+- `preempt-check.php`: a browser `sign_up` with event ID `um_registration_e2e_<n>` stored `intake=browser`; the
+  server dispatch with the same ID then replaced it in place (same row id, `intake=server`, `integration=ultimate-member`,
+  genuine campaign); a second browser post left the trusted row unchanged. MariaDB 10.11, no SQL error.
+- Personal-data export of a touch row returned `Landing Page Path`, `Integration` and `First Touch Source`.
+- `admin.js` rerun: 23 of 23 (adds an expired filter link check: filters dropped, warning shown; CSV rows equal
+  rows on screen, 9).
+
 ## Query timing (`bench.php`, 100 000 synthetic rows, about 53 000 trusted conversions)
 
 | Query | Time |
