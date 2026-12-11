@@ -1332,37 +1332,13 @@ trait Admin_Diagnostics_Ajax_Trait {
 	/**
 	 * Detect active caching or optimization plugins that may conflict with tracking.
 	 *
+	 * Delegates to `Setup_Detector::detect_caching()` so the conflict scan and the setup wizard
+	 * share one detection list.
+	 *
 	 * @return array List of detected cache/optimization provider labels.
 	 */
 	private function detect_cache_conflict_labels(): array {
-		$found = array();
-		if ( defined( 'WP_ROCKET_VERSION' ) ) {
-			$found[] = 'WP Rocket';
-		}
-		if ( defined( 'LSCWP_V' ) ) {
-			$found[] = 'LiteSpeed Cache';
-		}
-		if ( defined( 'WPCACHEHOME' ) ) {
-			$found[] = 'WP Super Cache';
-		}
-		if ( defined( 'AUTOPTIMIZE_PLUGIN_VERSION' ) ) {
-			$found[] = 'Autoptimize';
-		}
-		if ( defined( 'NITROPACK_VERSION' ) ) {
-			$found[] = 'NitroPack';
-		}
-
-		$wpe_api_key = filter_input( INPUT_SERVER, 'WPE_APIKEY', FILTER_UNSAFE_RAW );
-		if ( defined( 'WPE_APIKEY' ) || ! empty( $wpe_api_key ) ) {
-			$found[] = 'WP Engine';
-		}
-
-		$cf_ray = filter_input( INPUT_SERVER, 'HTTP_CF_RAY', FILTER_UNSAFE_RAW );
-		if ( ! empty( $cf_ray ) ) {
-			$found[] = 'Cloudflare';
-		}
-
-		return array_values( array_unique( $found ) );
+		return Setup_Detector::detect_caching();
 	}
 
 	/**

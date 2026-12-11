@@ -188,4 +188,56 @@ final class FormPlatformRegistryContractTest extends TestCase {
 			self::assertContains( $slug, self::platform_keys(), "browser map slug {$slug} is not a PLATFORM_KEYS value" );
 		}
 	}
+
+	/**
+	 * Setup_Detector::detect_forms() rows as label => presence expression (whitespace collapsed).
+	 *
+	 * @return array<int,array{0:string,1:string}>
+	 */
+	private static function detector_rows(): array {
+		$source = self::read( 'includes/admin/class-setup-detector.php' );
+		self::assertSame( 1, preg_match( '/function detect_forms\(\): array \{(.*?)\n\t\}/s', $source, $block ) );
+		preg_match_all( "/'label'\s*=>\s*'([^']+)',\s*'active'\s*=>\s*(.*?),\s*\)/s", $block[1], $rows, PREG_SET_ORDER );
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[] = array( $row[1], (string) preg_replace( '/\s+/', ' ', trim( $row[2] ) ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * detect_forms() has exactly one row per adapter, with the adapter's label and presence check.
+	 */
+	public function test_setup_detector_rows_mirror_the_adapters(): void {
+		$rows   = self::detector_rows();
+		$files  = self::adapter_files();
+		$labels = array_column( $rows, 1, 0 );
+		self::assertCount( count( self::platform_keys() ), $rows, 'detect_forms() needs one row per PLATFORM_KEYS adapter' );
+		self::assertCount( count( $rows ), $labels, 'detect_forms() repeats a label' );
+
+		foreach ( array_keys( self::platform_keys() ) as $class ) {
+			$source = self::read( $files[ $class ] );
+			self::assertSame( 1, preg_match( "/function get_platform_name\(\) \{\s*return '([^']+)';/", $source, $name ), "{$class}: platform name" );
+			self::assertSame( 1, preg_match( '/function is_active\(\) \{\s*return (.*?);\s*\}/s', $source, $active ), "{$class}: is_active()" );
+			self::assertArrayHasKey( $name[1], $labels, "detect_forms() has no row labelled {$name[1]}" );
+			self::assertSame( (string) preg_replace( '/\s+/', ' ', trim( $active[1] ) ), $labels[ $name[1] ], "{$name[1]}: detect_forms() check differs from is_active()" );
+		}
+	}
+
+	/**
+	 * The wizard and the Conflict Scan share one cache-plugin list.
+	 */
+	public function test_cache_detection_has_one_shared_list(): void {
+		$detector = self::read( 'includes/admin/class-setup-detector.php' );
+		$trait    = self::read( 'includes/admin/traits/trait-admin-diagnostics-ajax.php' );
+
+		self::assertSame( 1, preg_match( '/function detect_cache_conflict_labels\(\): array \{(.*?)\n\t\}/s', $trait, $body ) );
+		self::assertSame( 'return Setup_Detector::detect_caching();', trim( $body[1] ), 'the scan must use the shared list' );
+		self::assertStringNotContainsString( "defined( 'WP_ROCKET_VERSION' )", $trait, 'the scan carries its own copy of the list' );
+
+		self::assertSame( 1, preg_match( '/function detect_caching\(\): array \{(.*?)\n\t\}/s', $detector, $list ) );
+		foreach ( array( 'WP Rocket', 'LiteSpeed Cache', 'WP Super Cache', 'Autoptimize', 'NitroPack', 'SiteGround Optimizer', 'W3 Total Cache', 'WP Engine', 'Cloudflare' ) as $label ) {
+			self::assertStringContainsString( "'{$label}'", $list[1], "{$label} is missing from the shared cache list" );
+		}
+	}
 }
