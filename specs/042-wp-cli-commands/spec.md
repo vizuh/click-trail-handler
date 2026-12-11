@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft. Nothing is implemented or run. `includes/Services/` (spec 040) does not exist on `main` @ `5a77d42`, so every 040 class, method and file named here is the contract this slice expects (`specs/040-application-services/plan.md` as it stood on 2026-12-11), not code that was read. WP-CLI behaviour was read from the WP-CLI v2.12.0 source, not observed on a site. Revised on 2026-12-11 after the PM, PO and security review; see "Review decisions" at the end.
+**Status**: Implemented on branch `claude/agentic-042-wp-cli-commands` over the merged 040 code (`includes/CLI/class-commands.php`, `tests/unit/CliCommandsTest.php`, `docs/reference/WP-CLI.md`). Tested with PHPUnit and WP-CLI doubles only; not run under a real WP-CLI. Deviations from this text are listed in tasks.md "Implementation notes". The original draft status follows. Draft: nothing was implemented or run when this was written; the 040 names were the contract this slice expected. WP-CLI behaviour was read from the WP-CLI v2.12.0 source, not observed on a site. Revised on 2026-12-11 after the PM, PO and security review; see "Review decisions" at the end.
 
 **Input**: Release plan for agent readiness, slice 042: "wp clicktrail commands with JSON output and exit codes". Depends on 040-application-services. Related slices: 041 (abilities, same envelope), 044 (repair planner provider), 048 (cross-surface parity gate and the real-WordPress run).
 
