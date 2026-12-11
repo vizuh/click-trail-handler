@@ -309,7 +309,7 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 		$this->assertLessThan( strpos( $body, "set_transient( 'clicutcl_db_upgrade_attempt'" ), $context );
 
 		$this->assertSame( 1, preg_match( '/function is_upgrade_context\(\): bool \{(.*?)\n\t\}/s', $source, $ctx ) );
-		foreach ( array( 'WP_CLI', 'wp_doing_cron()', 'is_admin()', '! wp_doing_ajax()' ) as $needle ) {
+		foreach ( array( 'WP_CLI', 'wp_doing_cron()', 'is_admin()', '! wp_doing_ajax()', 'is_user_logged_in()', "current_user_can( 'manage_options' )" ) as $needle ) {
 			$this->assertStringContainsString( $needle, $ctx[1] );
 		}
 	}
@@ -452,14 +452,19 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 			'schema 6, admin-ajax.php'                => array( 6, array( 'admin' => true, 'ajax' => true ), false ),
 			'schema 6, front-end ajax flag'           => array( 6, array( 'ajax' => true ), false ),
 			'schema 6, admin-post.php (visitor form)' => array( 6, array( 'admin' => true, 'pagenow' => 'admin-post.php' ), false ),
-			'schema 6, wp-admin screen'               => array( 6, array( 'admin' => true ), true ),
-			'schema 6, wp-admin screen (pagenow)'     => array( 6, array( 'admin' => true, 'pagenow' => 'index.php' ), true ),
+			'schema 6, admin-post.php (manager)'      => array( 6, array( 'admin' => true, 'pagenow' => 'admin-post.php', 'user' => 'manager' ), false ),
+			'schema 6, wp-admin screen'               => array( 6, array( 'admin' => true, 'user' => 'manager' ), true ),
+			'schema 6, wp-admin screen (pagenow)'     => array( 6, array( 'admin' => true, 'pagenow' => 'index.php', 'user' => 'manager' ), true ),
+			'schema 6, wp-admin screen, anonymous'    => array( 6, array( 'admin' => true ), false ),
+			'schema 6, wp-admin index.php, anonymous' => array( 6, array( 'admin' => true, 'pagenow' => 'index.php' ), false ),
+			'schema 6, wp-admin screen, subscriber'   => array( 6, array( 'admin' => true, 'pagenow' => 'profile.php', 'user' => 'subscriber' ), false ),
 			'schema 5, admin-post.php'                => array( 5, array( 'admin' => true, 'pagenow' => 'admin-post.php' ), true ),
 			'schema 6, cron'                          => array( 6, array( 'cron' => true ), true ),
 			'schema 6, WP-CLI'                        => array( 6, array( 'cli' => true ), true ),
 			'schema 5, front end'                     => array( 5, array(), true ),
+			'schema 5, wp-admin screen, anonymous'    => array( 5, array( 'admin' => true ), true ),
 			'never installed, front end'              => array( 0, array(), true ),
-			'schema 7, wp-admin screen'               => array( 7, array( 'admin' => true ), false ),
+			'schema 7, wp-admin screen'               => array( 7, array( 'admin' => true, 'user' => 'manager' ), false ),
 		);
 	}
 
@@ -486,7 +491,7 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 	}
 
 	public function test_a_failed_upgrade_in_admin_keeps_writes_going_and_is_throttled(): void {
-		$result = $this->probe( 'maybe_upgrade', array( 'clicutcl_db_version' => 6 ), self::schema6_columns(), array( 'admin' => true ) );
+		$result = $this->probe( 'maybe_upgrade', array( 'clicutcl_db_version' => 6 ), self::schema6_columns(), array( 'admin' => true, 'user' => 'manager' ) );
 
 		$this->assertSame( 4, $result['dbdelta'] );
 		$this->assertSame( 6, $result['options']['clicutcl_db_version'] );

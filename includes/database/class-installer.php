@@ -229,9 +229,11 @@ class Installer {
 
 	/**
 	 * Whether this request may run a schema upgrade on a site already at TOUCH_EVENTS_MIN_DB_VERSION:
-	 * WP-CLI, cron, or a wp-admin request that is neither admin-ajax.php nor admin-post.php. Visitors
-	 * call both: front-end forms post to admin-post.php (`admin_post_nopriv_*`), and is_admin() is
-	 * true there as it is for admin-ajax.php.
+	 * WP-CLI, cron, or a wp-admin request by a logged-in user who can manage options that is neither
+	 * admin-ajax.php nor admin-post.php. Visitors call both: front-end forms post to admin-post.php
+	 * (`admin_post_nopriv_*`), and is_admin() is true there as it is for admin-ajax.php. The user check
+	 * matters because 'init' fires before wp-admin/admin.php calls auth_redirect(), so an anonymous
+	 * request for a wp-admin screen also has is_admin() true when this runs.
 	 *
 	 * @return bool
 	 */
@@ -240,7 +242,11 @@ class Installer {
 			return true;
 		}
 		$pagenow = isset( $GLOBALS['pagenow'] ) && is_string( $GLOBALS['pagenow'] ) ? $GLOBALS['pagenow'] : '';
-		return is_admin() && ! wp_doing_ajax() && 'admin-post.php' !== $pagenow;
+		return is_admin()
+			&& ! wp_doing_ajax()
+			&& 'admin-post.php' !== $pagenow
+			&& is_user_logged_in()
+			&& current_user_can( 'manage_options' );
 	}
 
 	/**

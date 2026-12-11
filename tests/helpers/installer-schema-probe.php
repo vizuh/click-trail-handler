@@ -11,7 +11,9 @@
  * - call      string    `run` or `maybe_upgrade`.
  * - options   object    Stored options before the call.
  * - columns   string[]  Columns SHOW COLUMNS reports for the touch events table.
- * - context   object    `admin`, `ajax`, `cron`, `cli` booleans; `pagenow` string (WordPress's $pagenow).
+ * - context   object    `admin`, `ajax`, `cron`, `cli` booleans; `pagenow` string (WordPress's $pagenow);
+ *                       `user` string: absent for an anonymous request, `manager` for a logged-in user
+ *                       with manage_options, any other value for a logged-in user without it.
  *
  * Output (JSON on STDOUT): `options`, `transients`, `dbdelta` (number of calls).
  *
@@ -80,6 +82,14 @@ function wp_doing_ajax() {
 
 function wp_doing_cron() {
 	return ! empty( $GLOBALS['probe_context']['cron'] );
+}
+
+function is_user_logged_in() {
+	return isset( $GLOBALS['probe_context']['user'] );
+}
+
+function current_user_can( $capability ) {
+	return 'manage_options' === $capability && 'manager' === ( $GLOBALS['probe_context']['user'] ?? '' );
 }
 
 /**
