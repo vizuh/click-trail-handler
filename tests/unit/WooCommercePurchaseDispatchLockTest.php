@@ -629,6 +629,22 @@ namespace {
 			$this->assertArrayNotHasKey( 'clicutcl_purchase_lock_' . self::ORDER_ID, $GLOBALS['clicktrail_test_options'], 'Lock released even when the dispatch did not mark the order.' );
 		}
 
+		public function test_marker_written_after_the_order_load_and_before_the_claim_wins(): void {
+			// Another thank-you load saves the marker after this request loaded the order (the bot gate
+			// runs in between) and releases its lock before this request claims it.
+			$GLOBALS['clicktrail_test_filters']['clicutcl_thank_you_bot_user_agents'] = static function ( $tokens ) {
+				$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] = 'yes';
+				return $tokens;
+			};
+
+			$output = $this->thank_you_load_as( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' );
+
+			$this->assertSame( 0, self::purchase_pushes( $output ), 'No second dataLayer purchase.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', self::marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'], 'The lock is released on the early return.' );
+		}
+
 		public function test_lock_held_by_another_request_skips_dispatch_without_marking(): void {
 			$rival = 'other-request|' . time();
 
