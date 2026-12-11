@@ -1024,6 +1024,39 @@ final class ServicesReadOnlyContractTest extends TestCase {
 		$this->assertSame( array( 'good', 'recommended' ), array( $envelope['data']['order_coverage']['windows'][1]['status'], $envelope['data']['order_coverage']['windows'][0]['status'] ) );
 	}
 
+	/**
+	 * Spec 043 FR-026 (hand-over to 040): `tracking.no_attributed_conversion` means "a conversion is stored
+	 * and none is attributed"; a site with no stored conversion reports `conversions_seen` false and no finding.
+	 */
+	public function test_no_attributed_conversion_needs_a_stored_conversion(): void {
+		$wpdb = Services_Test::seed_site();
+
+		$wpdb->touch_rows = array();
+		$envelope         = $this->run_op( 'get-tracking-health' );
+		$this->assertTrue( $envelope['data']['storage_ready'] );
+		$this->assertFalse( $envelope['data']['conversions_seen'] );
+		$this->assertFalse( $envelope['data']['attributed_conversion_seen'] );
+		$this->assertNotContains( 'tracking.no_attributed_conversion', self::codes( $envelope ) );
+
+		$wpdb->touch_rows = array( Services_Test::touch_row( 1, array( 'touch_source' => '' ) ) );
+		$envelope         = $this->run_op( 'get-tracking-health' );
+		$this->assertTrue( $envelope['data']['conversions_seen'] );
+		$this->assertFalse( $envelope['data']['attributed_conversion_seen'] );
+		$this->assertContains( 'tracking.no_attributed_conversion', self::codes( $envelope ) );
+
+		$wpdb->touch_rows = array( Services_Test::touch_row( 1 ) );
+		$envelope         = $this->run_op( 'get-tracking-health' );
+		$this->assertTrue( $envelope['data']['conversions_seen'] );
+		$this->assertTrue( $envelope['data']['attributed_conversion_seen'] );
+		$this->assertNotContains( 'tracking.no_attributed_conversion', self::codes( $envelope ) );
+
+		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = 5;
+		$envelope = $this->run_op( 'get-tracking-health' );
+		$this->assertFalse( $envelope['data']['storage_ready'] );
+		$this->assertFalse( $envelope['data']['conversions_seen'] );
+		$this->assertNotContains( 'tracking.no_attributed_conversion', self::codes( $envelope ) );
+	}
+
 	public function test_conversion_rows_interaction_and_origin(): void {
 		$wpdb             = Services_Test::seed_site();
 		$wpdb->touch_rows = array(
@@ -1127,6 +1160,78 @@ final class ServicesReadOnlyContractTest extends TestCase {
 
 		$this->assertSame( array( 'CLICUTCL\\CLI\\Commands' ), $envelope['data']['surfaces']['failed'] );
 		$this->assertSame( array( 'class' => 'CLICUTCL\\CLI\\Commands' ), self::with_code( $envelope, 'surfaces.register_failed' )[0]['context'] );
+	}
+
+	/**
+	 * Spec 045 hand-over: from schema 6 on, conversions are recorded while the schema-7 step is pending, so
+	 * `storage.db_version_behind` keeps its code, severity and context but says capture continues.
+	 */
+	public function test_db_version_behind_says_capture_continues_from_schema_6(): void {
+		Services_Test::seed_site();
+
+		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION;
+		$pending = self::with_code( $this->run_op( 'get-status' ), 'storage.db_version_behind' );
+		$this->assertCount( 1, $pending );
+		$this->assertSame( 'high', $pending[0]['severity'] );
+		$this->assertStringContainsString( 'Conversions are still recorded', $pending[0]['message'] );
+
+		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION - 1;
+		$older = self::with_code( $this->run_op( 'get-status' ), 'storage.db_version_behind' );
+		$this->assertCount( 1, $older );
+		$this->assertStringNotContainsString( 'still recorded', $older[0]['message'] );
+
+		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = \CLICUTCL\Database\Installer::DB_VERSION;
+		$this->assertSame( array(), self::with_code( $this->run_op( 'get-status' ), 'storage.db_version_behind' ) );
+	}
+
+	/**
+	 * Spec 045 hand-over: the summary counts every scanned row by interaction type and origin.
+	 */
+	public function test_attribution_summary_counts_interaction_and_origin(): void {
+		$wpdb             = Services_Test::seed_site();
+		$wpdb->touch_rows = array(
+			Services_Test::touch_row( 1 ),
+			Services_Test::touch_row(
+				2,
+				array(
+					'interaction_type'             => 'browser_agent',
+					'interaction_provenance'       => 'observed',
+					'conversion_origin'            => 'checkout',
+					'conversion_origin_provenance' => 'verified',
+				)
+			),
+			Services_Test::touch_row(
+				3,
+				array(
+					'interaction_type'  => 'invented',
+					'conversion_origin' => 'checkout',
+				)
+			),
+		);
+
+		$data = $this->run_op( 'get-attribution-summary' )['data'];
+
+		$this->assertSame( 3, $data['rows_scanned'] );
+		$this->assertSame(
+			array(
+				'human_browser' => 0,
+				'browser_agent' => 1,
+				'api_client'    => 0,
+				'unknown'       => 2,
+			),
+			$data['by_interaction']
+		);
+		$this->assertSame(
+			array(
+				'web_form'          => 0,
+				'checkout'          => 2,
+				'rest_api'          => 0,
+				'commerce_protocol' => 0,
+				'booking_system'    => 0,
+				'unknown'           => 1,
+			),
+			$data['by_origin']
+		);
 	}
 
 	public function test_status_data_and_table_findings(): void {
@@ -1340,6 +1445,10 @@ final class ServicesReadOnlyContractTest extends TestCase {
 		foreach ( self::IDS as $id ) {
 			$this->run_op( $id );
 		}
+
+		// Third state: a conversion is stored and none is attributed (spec 043 FR-026).
+		$wpdb->touch_rows = array( Services_Test::touch_row( 1, array( 'touch_source' => '' ) ) );
+		$this->run_op( 'get-tracking-health' );
 
 		$this->assertGreaterThan( 16, count( self::$emitted ) );
 		foreach ( self::$emitted as $code => $key_sets ) {

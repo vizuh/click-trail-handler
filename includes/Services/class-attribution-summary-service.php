@@ -15,7 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * `get-attribution-summary`: stored conversions of a window grouped by source, medium and/or campaign,
- * with status counts and revenue per currency (spec 040 US2).
+ * with status counts and revenue per currency (spec 040 US2), and counts per interaction type and
+ * conversion origin over the scanned rows (spec 045 hand-over).
  *
  * Reads through `Conversions_Query::each()` with at most `ROW_CAP` rows; adds no SQL. Source, medium
  * and campaign are visitor-supplied and pass through `Redactor::text()` before they are grouped.
@@ -58,10 +59,12 @@ final class Attribution_Summary_Service {
 		$from     = (string) wp_date( 'Y-m-d', $now - ( ( $days - 1 ) * DAY_IN_SECONDS ) );
 		$prefix   = 'first_touch' === $model ? 'ft_' : 'touch_';
 
-		$totals  = self::empty_bucket();
-		$groups  = array();
-		$scanned = 0;
-		$ready   = Conversions_Query::storage_ready();
+		$totals      = self::empty_bucket();
+		$groups      = array();
+		$scanned     = 0;
+		$interaction = array_fill_keys( Conversions_Service::INTERACTION_TYPES, 0 );
+		$origin      = array_fill_keys( Conversions_Service::ORIGIN_TYPES, 0 );
+		$ready       = Conversions_Query::storage_ready();
 
 		if ( $ready ) {
 			$filters = Conversions_Query::normalize_filters(
@@ -73,8 +76,10 @@ final class Attribution_Summary_Service {
 			);
 			$scanned = Conversions_Query::each(
 				$filters,
-				static function ( array $row ) use ( &$totals, &$groups, $prefix, $group_by ): bool {
+				static function ( array $row ) use ( &$totals, &$groups, &$interaction, &$origin, $prefix, $group_by ): bool {
 					$status = Conversions_Query::status_for( $row );
+					++$interaction[ Redactor::enum( $row['interaction_type'] ?? '', Conversions_Service::INTERACTION_TYPES, 'unknown' ) ];
+					++$origin[ Redactor::enum( $row['conversion_origin'] ?? '', Conversions_Service::ORIGIN_TYPES, 'unknown' ) ];
 					$source = Redactor::text( $row[ $prefix . 'source' ] ?? '' );
 					$medium = Redactor::text( $row[ $prefix . 'medium' ] ?? '' );
 					$camp   = Redactor::text( $row[ $prefix . 'campaign' ] ?? '' );
@@ -134,22 +139,24 @@ final class Attribution_Summary_Service {
 
 		$result->set_data(
 			array(
-				'window'       => array(
+				'window'         => array(
 					'days' => $days,
 					'from' => $from,
 					'to'   => $to,
 				),
-				'model'        => $model,
-				'group_by'     => $group_by,
-				'rows_scanned' => $scanned,
-				'totals'       => array(
+				'model'          => $model,
+				'group_by'       => $group_by,
+				'rows_scanned'   => $scanned,
+				'totals'         => array(
 					'conversions'      => $total_out['conversions'],
 					'by_status'        => $total_out['by_status'],
 					'revenue'          => $total_out['revenue'],
 					'other_currencies' => $total_out['other_currencies'],
 				),
-				'groups'       => $out_groups,
-				'other'        => $other,
+				'by_interaction' => $interaction,
+				'by_origin'      => $origin,
+				'groups'         => $out_groups,
+				'other'          => $other,
 			)
 		);
 
@@ -228,6 +235,13 @@ final class Attribution_Summary_Service {
 				),
 			),
 		);
+		$counts    = static function ( array $types, string $description ) use ( $int ): array {
+			return array(
+				'type'        => 'object',
+				'description' => $description,
+				'properties'  => array_fill_keys( $types, $int ),
+			);
+		};
 		$untrusted = static function ( string $what ): array {
 			return array(
 				'type'        => 'string',
@@ -240,7 +254,7 @@ final class Attribution_Summary_Service {
 			array(
 				'type'       => 'object',
 				'properties' => array(
-					'window'       => array(
+					'window'         => array(
 						'type'       => 'object',
 						'properties' => array(
 							'days' => $int,
@@ -254,19 +268,19 @@ final class Attribution_Summary_Service {
 							),
 						),
 					),
-					'model'        => array(
+					'model'          => array(
 						'type' => 'string',
 						'enum' => self::MODELS,
 					),
-					'group_by'     => array(
+					'group_by'       => array(
 						'type' => 'string',
 						'enum' => self::GROUP_BY,
 					),
-					'rows_scanned' => array(
+					'rows_scanned'   => array(
 						'type'        => 'integer',
 						'description' => 'At most 5000; when it reaches 5000 the result is truncated and every sum is a lower bound.',
 					),
-					'totals'       => array(
+					'totals'         => array(
 						'type'       => 'object',
 						'properties' => array(
 							'conversions'      => $int,
@@ -275,7 +289,9 @@ final class Attribution_Summary_Service {
 							'other_currencies' => $int,
 						),
 					),
-					'groups'       => array(
+					'by_interaction' => $counts( Conversions_Service::INTERACTION_TYPES, 'Scanned conversions per interaction type; `unknown` when a row carries none (for example a row stored before the schema-7 columns). `browser_agent` includes crawlers and link previewers.' ),
+					'by_origin'      => $counts( Conversions_Service::ORIGIN_TYPES, 'Scanned conversions per conversion origin; `unknown` when a row carries none.' ),
+					'groups'         => array(
 						'type'        => 'array',
 						'description' => 'At most 50 groups, by conversions descending.',
 						'items'       => array(
@@ -291,7 +307,7 @@ final class Attribution_Summary_Service {
 							),
 						),
 					),
-					'other'        => array(
+					'other'          => array(
 						'type'        => array( 'object', 'null' ),
 						'description' => 'Groups beyond the first 50; null when there are none.',
 						'properties'  => array(

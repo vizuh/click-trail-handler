@@ -176,17 +176,19 @@ final class Conversions_Service {
 				),
 			),
 		);
-		$typed = static function ( array $types ): array {
+		$typed = static function ( array $types, string $type_description ): array {
 			return array(
 				'type'       => 'object',
 				'properties' => array(
 					'type'       => array(
-						'type' => 'string',
-						'enum' => $types,
+						'type'        => 'string',
+						'enum'        => $types,
+						'description' => $type_description,
 					),
 					'provenance' => array(
-						'type' => 'string',
-						'enum' => self::PROVENANCES,
+						'type'        => 'string',
+						'enum'        => self::PROVENANCES,
+						'description' => '`declared`: read from the event payload; `observed`: derived by the server from the request it received; `verified`: follows from a server-side fact the client cannot set. `verified` describes how the value was established, not the person.',
 					),
 				),
 			);
@@ -242,8 +244,8 @@ final class Conversions_Service {
 									'type'        => 'integer',
 									'description' => 'Present only when include_order_id is true.',
 								),
-								'interaction'  => $typed( self::INTERACTION_TYPES ),
-								'origin'       => $typed( self::ORIGIN_TYPES ),
+								'interaction'  => $typed( self::INTERACTION_TYPES, 'Kind of client that produced the conversion. `browser_agent` includes crawlers and link previewers.' ),
+								'origin'       => $typed( self::ORIGIN_TYPES, 'Channel through which the conversion arrived.' ),
 							),
 						),
 					),

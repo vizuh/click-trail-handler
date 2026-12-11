@@ -601,6 +601,10 @@
                                     }
                                 }
                             },
+                            "conversions_seen": {
+                                "type": "boolean",
+                                "description": "Whether any trusted conversion is stored, attributed or not."
+                            },
                             "attributed_conversion_seen": {
                                 "type": "boolean"
                             },
@@ -850,6 +854,48 @@
                                         }
                                     },
                                     "other_currencies": {
+                                        "type": "integer"
+                                    }
+                                }
+                            },
+                            "by_interaction": {
+                                "type": "object",
+                                "description": "Scanned conversions per interaction type; `unknown` when a row carries none (for example a row stored before the schema-7 columns). `browser_agent` includes crawlers and link previewers.",
+                                "properties": {
+                                    "human_browser": {
+                                        "type": "integer"
+                                    },
+                                    "browser_agent": {
+                                        "type": "integer"
+                                    },
+                                    "api_client": {
+                                        "type": "integer"
+                                    },
+                                    "unknown": {
+                                        "type": "integer"
+                                    }
+                                }
+                            },
+                            "by_origin": {
+                                "type": "object",
+                                "description": "Scanned conversions per conversion origin; `unknown` when a row carries none.",
+                                "properties": {
+                                    "web_form": {
+                                        "type": "integer"
+                                    },
+                                    "checkout": {
+                                        "type": "integer"
+                                    },
+                                    "rest_api": {
+                                        "type": "integer"
+                                    },
+                                    "commerce_protocol": {
+                                        "type": "integer"
+                                    },
+                                    "booking_system": {
+                                        "type": "integer"
+                                    },
+                                    "unknown": {
                                         "type": "integer"
                                     }
                                 }
@@ -1233,7 +1279,8 @@
                                                         "browser_agent",
                                                         "api_client",
                                                         "unknown"
-                                                    ]
+                                                    ],
+                                                    "description": "Kind of client that produced the conversion. `browser_agent` includes crawlers and link previewers."
                                                 },
                                                 "provenance": {
                                                     "type": "string",
@@ -1242,7 +1289,8 @@
                                                         "observed",
                                                         "verified",
                                                         "unknown"
-                                                    ]
+                                                    ],
+                                                    "description": "`declared`: read from the event payload; `observed`: derived by the server from the request it received; `verified`: follows from a server-side fact the client cannot set. `verified` describes how the value was established, not the person."
                                                 }
                                             }
                                         },
@@ -1258,7 +1306,8 @@
                                                         "commerce_protocol",
                                                         "booking_system",
                                                         "unknown"
-                                                    ]
+                                                    ],
+                                                    "description": "Channel through which the conversion arrived."
                                                 },
                                                 "provenance": {
                                                     "type": "string",
@@ -1267,7 +1316,8 @@
                                                         "observed",
                                                         "verified",
                                                         "unknown"
-                                                    ]
+                                                    ],
+                                                    "description": "`declared`: read from the event payload; `observed`: derived by the server from the request it received; `verified`: follows from a server-side fact the client cannot set. `verified` describes how the value was established, not the person."
                                                 }
                                             }
                                         }

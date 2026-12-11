@@ -353,6 +353,22 @@ class Conversions_Query {
 	}
 
 	/**
+	 * Whether this site has at least one trusted conversion, attributed or not. A single LIMIT 1 read.
+	 *
+	 * @return bool
+	 */
+	public static function has_conversion(): bool {
+		global $wpdb;
+
+		if ( ! self::storage_ready() ) {
+			return false;
+		}
+		$table = $wpdb->prefix . 'clicutcl_touch_events';
+		$where = self::where_sql( $wpdb, self::blog_id(), self::normalize_filters( array() ) );
+		return null !== $wpdb->get_var( "SELECT id FROM {$table} {$where} LIMIT 1" );
+	}
+
+	/**
 	 * Whether this site has at least one trusted conversion with full attribution.
 	 * Used by the review request; a single indexed LIMIT 1 read.
 	 *

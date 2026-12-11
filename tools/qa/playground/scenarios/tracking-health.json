@@ -15,14 +15,15 @@
         "error": null,
         "schema": "clicktrail/tracking-health.v1",
         "status": [
-          "attention"
+          "ok"
         ],
         "findings": {
           "present": [
-            "tracking.no_attributed_conversion",
             "tracking.heartbeat_missing"
           ],
-          "absent": []
+          "absent": [
+            "tracking.no_attributed_conversion"
+          ]
         },
         "warnings": {
           "present": [],
@@ -34,6 +35,10 @@
           {
             "path": "storage_ready",
             "equals": true
+          },
+          {
+            "path": "conversions_seen",
+            "equals": false
           },
           {
             "path": "attributed_conversion_seen",
@@ -85,6 +90,10 @@
             "equals": true
           },
           {
+            "path": "conversions_seen",
+            "equals": true
+          },
+          {
             "path": "attributed_conversion_seen",
             "equals": true
           }
@@ -111,10 +120,10 @@
           "attention"
         ],
         "findings": {
-          "present": [
+          "present": [],
+          "absent": [
             "tracking.no_attributed_conversion"
-          ],
-          "absent": []
+          ]
         },
         "warnings": {
           "present": [],
@@ -134,6 +143,10 @@
           {
             "path": "storage_ready",
             "equals": true
+          },
+          {
+            "path": "conversions_seen",
+            "equals": false
           }
         ]
       }

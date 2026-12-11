@@ -17,8 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * `get-tracking-health`: browser heartbeat, cookie scope, WooCommerce order coverage and whether an
- * attributed conversion was ever stored (spec 040 US1).
+ * `get-tracking-health`: browser heartbeat, cookie scope, WooCommerce order coverage, and whether any
+ * conversion and an attributed conversion were ever stored (spec 040 US1).
  *
  * Reading the order coverage may write its 5-minute cache transient
  * (`clicutcl_order_attribution_coverage`); that is the only write. `build()` performs no permission
@@ -89,6 +89,7 @@ final class Tracking_Health_Service {
 
 		$ready = Conversions_Query::storage_ready();
 		$seen  = $ready && Conversions_Query::has_attributed_conversion();
+		$any   = $seen || ( $ready && Conversions_Query::has_conversion() );
 
 		$result->set_data(
 			array(
@@ -111,12 +112,14 @@ final class Tracking_Health_Service {
 						$windows
 					),
 				),
+				'conversions_seen'           => $any,
 				'attributed_conversion_seen' => $seen,
 				'storage_ready'              => $ready,
 			)
 		);
 
-		if ( $ready && ! $seen ) {
+		// Spec 043 FR-026: a site with no stored conversion has nothing to fix, so the finding needs one.
+		if ( $any && ! $seen ) {
 			$result->add_finding(
 				'tracking.no_attributed_conversion',
 				'medium',
@@ -249,6 +252,10 @@ final class Tracking_Health_Service {
 								),
 							),
 						),
+					),
+					'conversions_seen'           => array(
+						'type'        => 'boolean',
+						'description' => 'Whether any trusted conversion is stored, attributed or not.',
 					),
 					'attributed_conversion_seen' => array( 'type' => 'boolean' ),
 					'storage_ready'              => array( 'type' => 'boolean' ),
