@@ -1,0 +1,282 @@
+{
+  "contract": 1,
+  "id": "conversions",
+  "operation": "list-conversions",
+  "cases": [
+    {
+      "id": "conversions.wp-minimum.baseline",
+      "blueprint": "wp-minimum",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/conversions.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready",
+            "input.clamped"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "total",
+            "equals": 5
+          },
+          {
+            "path": "rows",
+            "length": 5
+          },
+          {
+            "path": "per_page",
+            "equals": 20
+          },
+          {
+            "path": "rows.0.status",
+            "type": "string"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email",
+          "<script>"
+        ],
+        "confined": [
+          {
+            "text": "=HYPERLINK(",
+            "under": "rows"
+          }
+        ]
+      }
+    },
+    {
+      "id": "conversions.wp-latest.baseline",
+      "blueprint": "wp-latest",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/conversions.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready",
+            "input.clamped"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "total",
+            "equals": 5
+          },
+          {
+            "path": "rows",
+            "length": 5
+          },
+          {
+            "path": "per_page",
+            "equals": 20
+          },
+          {
+            "path": "rows.0.status",
+            "type": "string"
+          },
+          {
+            "path": "rows.0.interaction.type",
+            "type": "string"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email",
+          "<script>"
+        ],
+        "confined": [
+          {
+            "text": "=HYPERLINK(",
+            "under": "rows"
+          }
+        ]
+      }
+    },
+    {
+      "id": "conversions.wp-latest.schema6-write-path",
+      "blueprint": "wp-latest",
+      "fixture": "schema6-write-path",
+      "actor": "administrator",
+      "input": {},
+      "support": "unsupported",
+      "unsupported_reason": "needs schema 7 (045), not merged",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/conversions.v1",
+        "status": [
+          "ok"
+        ],
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready"
+          ]
+        },
+        "data": [
+          {
+            "path": "total",
+            "equals": 5
+          },
+          {
+            "path": "rows",
+            "length": 5
+          },
+          {
+            "path": "rows.0.interaction.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.0.origin.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.1.interaction.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.1.origin.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.2.interaction.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.2.origin.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.3.interaction.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.3.origin.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.4.interaction.type",
+            "equals": "unknown"
+          },
+          {
+            "path": "rows.4.origin.type",
+            "equals": "unknown"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email"
+        ]
+      }
+    },
+    {
+      "id": "conversions.wp-latest.clamp",
+      "blueprint": "wp-latest",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {
+        "per_page": 5000
+      },
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/conversions.v1",
+        "status": [
+          "ok"
+        ],
+        "warnings": {
+          "present": [
+            "input.clamped"
+          ],
+          "absent": []
+        },
+        "data": [
+          {
+            "path": "per_page",
+            "equals": 100
+          },
+          {
+            "path": "total",
+            "equals": 5
+          },
+          {
+            "path": "rows",
+            "length": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "conversions.wp-latest.empty",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/conversions.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "total",
+            "equals": 0
+          },
+          {
+            "path": "rows",
+            "length": 0
+          }
+        ]
+      }
+    }
+  ]
+}

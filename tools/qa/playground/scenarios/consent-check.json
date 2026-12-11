@@ -1,0 +1,187 @@
+{
+  "contract": 1,
+  "id": "consent-check",
+  "operation": "check-consent",
+  "cases": [
+    {
+      "id": "consent-check.wp-minimum.default",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/consent-check.v1",
+        "status": [
+          "ok"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "consent.needs_verification",
+            "consent.disabled_with_cmp_detected"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "configuration"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "consent_mode.enabled",
+            "equals": false
+          },
+          {
+            "path": "detected_cmps",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "consent-check.wp-latest.mode-on",
+      "blueprint": "wp-latest",
+      "fixture": "consent-mode-on",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/consent-check.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "consent.needs_verification",
+            "consent.enabled_without_cmp"
+          ],
+          "absent": [
+            "consent.cmp_source_mismatch"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "configuration"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "consent_mode.enabled",
+            "equals": true
+          },
+          {
+            "path": "consent_mode.cmp_source",
+            "equals": "auto"
+          },
+          {
+            "path": "detected_cmps",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "consent-check.consent-plugin.default",
+      "blueprint": "consent-plugin",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/consent-check.v1",
+        "status": [
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "consent.disabled_with_cmp_detected"
+          ],
+          "absent": [
+            "consent.needs_verification"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "inference"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "consent_mode.enabled",
+            "equals": false
+          },
+          {
+            "path": "detected_cmps",
+            "type": "array"
+          },
+          {
+            "path": "detected_cmps.0.key",
+            "equals": "complianz"
+          }
+        ]
+      }
+    },
+    {
+      "id": "consent-check.consent-plugin.mode-on",
+      "blueprint": "consent-plugin",
+      "fixture": "consent-mode-on",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/consent-check.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "consent.needs_verification"
+          ],
+          "absent": [
+            "consent.enabled_without_cmp",
+            "consent.cmp_source_mismatch",
+            "consent.disabled_with_cmp_detected"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "configuration"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "consent_mode.enabled",
+            "equals": true
+          },
+          {
+            "path": "detected_cmps.0.key",
+            "equals": "complianz"
+          }
+        ]
+      }
+    }
+  ]
+}

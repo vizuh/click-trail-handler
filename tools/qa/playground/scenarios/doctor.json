@@ -1,0 +1,224 @@
+{
+  "contract": 1,
+  "id": "doctor",
+  "operation": "doctor",
+  "cases": [
+    {
+      "id": "doctor.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/doctor.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "storage.table_not_ready",
+            "delivery.endpoint_missing"
+          ]
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "section.unavailable"
+          ]
+        },
+        "data": [
+          {
+            "path": "sections",
+            "length": 7
+          },
+          {
+            "path": "sections.0.id",
+            "equals": "get-status"
+          },
+          {
+            "path": "sections.1.id",
+            "equals": "get-compatibility"
+          },
+          {
+            "path": "sections.2.id",
+            "equals": "get-tracking-health"
+          },
+          {
+            "path": "sections.3.id",
+            "equals": "get-delivery-health"
+          },
+          {
+            "path": "sections.4.id",
+            "equals": "check-consent"
+          },
+          {
+            "path": "sections.5.id",
+            "equals": "list-integrations"
+          },
+          {
+            "path": "sections.6.id",
+            "equals": "conflict-scan"
+          },
+          {
+            "path": "counts.critical",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "doctor.wp-latest.empty",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/doctor.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "storage.table_not_ready",
+            "delivery.endpoint_missing"
+          ]
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "section.unavailable"
+          ]
+        },
+        "data": [
+          {
+            "path": "sections",
+            "length": 7
+          },
+          {
+            "path": "sections.0.id",
+            "equals": "get-status"
+          },
+          {
+            "path": "sections.1.id",
+            "equals": "get-compatibility"
+          },
+          {
+            "path": "sections.2.id",
+            "equals": "get-tracking-health"
+          },
+          {
+            "path": "sections.3.id",
+            "equals": "get-delivery-health"
+          },
+          {
+            "path": "sections.4.id",
+            "equals": "check-consent"
+          },
+          {
+            "path": "sections.5.id",
+            "equals": "list-integrations"
+          },
+          {
+            "path": "sections.6.id",
+            "equals": "conflict-scan"
+          },
+          {
+            "path": "counts.critical",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "doctor.wp-latest.no-endpoint",
+      "blueprint": "wp-latest",
+      "fixture": "delivery-no-endpoint",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/doctor.v1",
+        "status": [
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "delivery.endpoint_missing"
+          ],
+          "absent": [],
+          "count": {
+            "delivery.endpoint_missing": 1
+          }
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "section.unavailable"
+          ]
+        },
+        "data": [
+          {
+            "path": "sections",
+            "length": 7
+          },
+          {
+            "path": "counts.critical",
+            "equals": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "doctor.wp-latest.marker-endpoint",
+      "blueprint": "wp-latest",
+      "fixture": "delivery-marker-endpoint",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/doctor.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [],
+          "count": {
+            "delivery.endpoint_missing": 0
+          }
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "section.unavailable"
+          ]
+        },
+        "data": [
+          {
+            "path": "sections",
+            "length": 7
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-path",
+          "ct-lab-marker-secret"
+        ]
+      }
+    }
+  ]
+}

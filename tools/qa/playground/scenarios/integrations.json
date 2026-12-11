@@ -1,0 +1,273 @@
+{
+  "contract": 1,
+  "id": "integrations",
+  "operation": "list-integrations",
+  "cases": [
+    {
+      "id": "integrations.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/integrations.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "integrations.detected_not_runtime_tested",
+            "integrations.detected_capture_off"
+          ]
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "inference"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          },
+          {
+            "path": "runtime_keys_unmatched",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "integrations.wp-latest.empty",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/integrations.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "integrations.detected_not_runtime_tested",
+            "integrations.detected_capture_off"
+          ]
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "inference"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          },
+          {
+            "path": "runtime_keys_unmatched",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "integrations.forms-cf7.empty",
+      "blueprint": "forms-cf7",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/integrations.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "integrations.detected_not_runtime_tested"
+          ],
+          "absent": [
+            "integrations.detected_capture_off"
+          ],
+          "count": {
+            "integrations.detected_not_runtime_tested": 1
+          }
+        },
+        "evidence": {
+          "include": [
+            "inference"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "integrations.forms-cf7.baseline",
+      "blueprint": "forms-cf7",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/integrations.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "integrations.detected_not_runtime_tested",
+            "integrations.detected_capture_off"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          },
+          {
+            "path": "runtime_keys_unmatched",
+            "length": 1
+          },
+          {
+            "path": "runtime_keys_unmatched.0",
+            "equals": "calendly"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email"
+        ]
+      }
+    },
+    {
+      "id": "integrations.woocommerce.empty",
+      "blueprint": "woocommerce",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/integrations.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "integrations.detected_not_runtime_tested"
+          ],
+          "absent": []
+        },
+        "evidence": {
+          "include": [
+            "inference"
+          ],
+          "exclude": [
+            "runtime"
+          ]
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "integrations.woocommerce.baseline",
+      "blueprint": "woocommerce",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/integrations.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [],
+          "absent": [
+            "integrations.detected_not_runtime_tested"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          },
+          {
+            "path": "runtime_keys_unmatched",
+            "type": "array"
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email"
+        ]
+      }
+    }
+  ]
+}

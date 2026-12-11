@@ -1,0 +1,26 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "ClickTrail lab: WordPress 7.2, PHP 8.3"
+  },
+  "preferredVersions": {
+    "php": "8.3",
+    "wp": "7.2"
+  },
+  "steps": [
+    {
+      "step": "defineWpConfigConsts",
+      "consts": {
+        "CT_LAB": true
+      }
+    },
+    {
+      "step": "activatePlugin",
+      "pluginPath": "click-trail-handler/clicutcl.php"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php require '/wordpress/wp-load.php'; ct_lab_run();"
+    }
+  ]
+}
