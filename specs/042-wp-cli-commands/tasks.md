@@ -250,6 +250,19 @@ Written by the implementing engineer after the code. Where this spec disagreed w
 13. **The TITLE-MARKER seed** is built in `CliCommandsTest::seed()` with `Services_Test::declare_gravity()`; 040 has no shared seed helper for it.
 14. **Doubles file** `tests/helpers/wp-cli-doubles.php` is required from the test helpers that every test calls first (`load_cli()`), not from `setUp()`; the test class runs in separate processes, as planned.
 
+### QA pass (independent check after the implementation)
+
+Four defects found by new tests in `tests/unit/CliCommandsTest.php`; each test failed before its fix and passes after it.
+
+1. **DEL raw in the JSON line** (SC-006, SEC-006). `json_encode` escapes U+0000 to U+001F and non-ASCII but not U+007F, a `Cc` control. `encode()` now writes it as `\u007f`; decoding gives back the same envelope. Test: `test_json_line_escapes_the_delete_control_character`.
+2. **Integer flags accepted a trailing newline** (FR-009): the pattern ended in `$`, so `--page=$'5\n'` became `5`. Now anchored with `\z`, as the path pattern already was. Test: `test_integer_flag_rejects_a_trailing_newline_or_other_whitespace`.
+3. **Findings table could be dropped** (implementation note 12 did not hold): the scalar `field` / `value` table took its rows without the findings reserve, so more than 500 scalar leaves left no room for findings. The reserve now applies to the scalar table too. Test: `test_findings_table_survives_a_flood_of_scalar_fields`.
+4. **A one-word path and a two-word path with that first word** (for example a provider `repair` next to the reserved `repair plan`) would register a subcommand under a leaf closure, which WP-CLI refuses with an error (read from the v2.12.0 source, `add_command()` "can't have subcommands"; not run). FR-005 asks for invalid paths to be skipped without an error, so the later of the two (catalog order, first wins) is now skipped in `command_map()`. Test: `test_a_one_word_command_never_shares_its_name_with_a_group`.
+
+Added coverage without a code change: an empty `data` envelope in both formats; every command with no Abilities API function, no WooCommerce or EDD, and no multisite call in the class; a source check that the `Throwable` caught in `execute()` is never bound, so its text cannot reach the error `execute()` returns to 048 (the test `WP_Error` keeps no message, so the rendered-line check alone did not catch a mutation that put the exception text in the error).
+
+Mutation checks run in a scratch copy (never committed): class file removed (SC-001: 104 errors, 2 failures of 106); `exit_code()` always 0; `--fail-on` left in the input; the command clamping `--limit`; `register()` without `class_exists`; empty `data` not written as `{}`; warning text not cleaned; positional arguments not rejected; exception text in the error of `execute()`. Each made at least one test fail.
+
 ### Test counts
 
 `tests/unit/CliCommandsTest.php`: 45 test methods, 100 test cases with data sets (all in separate processes, about 11 s). Full suite after this slice: 2031 tests.

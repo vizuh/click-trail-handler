@@ -194,7 +194,7 @@ final class Commands {
 				continue;
 			}
 			$path = (string) $operation['cli'];
-			if ( isset( $map[ $path ] ) ) {
+			if ( self::collides( $map, $path ) ) {
 				continue;
 			}
 			$id           = (string) ( $operation['id'] ?? '' );
@@ -210,7 +210,7 @@ final class Commands {
 
 		foreach ( Operations::reserved() as $reserved ) {
 			$path = $reserved['cli'] ?? null;
-			if ( ! is_string( $path ) || 1 !== preg_match( self::PATH_PATTERN, $path ) || isset( $map[ $path ] ) ) {
+			if ( ! is_string( $path ) || 1 !== preg_match( self::PATH_PATTERN, $path ) || self::collides( $map, $path ) ) {
 				continue;
 			}
 			$map[ $path ] = array(
@@ -223,6 +223,32 @@ final class Commands {
 		}
 
 		return $map;
+	}
+
+	/**
+	 * Whether a path cannot be added to the map: it is already there, it is one word and names the group
+	 * of a two-word path already there, or it is two words under a one-word command already there. A
+	 * one-word command is a leaf and WP-CLI cannot add a subcommand to a leaf, so the later path is
+	 * skipped (first wins, as for duplicates).
+	 *
+	 * @param array<string,mixed> $map  Map built so far.
+	 * @param string              $path Valid CLI path.
+	 * @return bool
+	 */
+	private static function collides( array $map, string $path ): bool {
+		if ( isset( $map[ $path ] ) ) {
+			return true;
+		}
+		$space = strpos( $path, ' ' );
+		if ( false !== $space ) {
+			return isset( $map[ substr( $path, 0, $space ) ] );
+		}
+		foreach ( array_keys( $map ) as $existing ) {
+			if ( 0 === strpos( (string) $existing, $path . ' ' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -381,7 +407,13 @@ final class Commands {
 		}
 
 		$json = wp_json_encode( $envelope, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION );
-		return is_string( $json ) ? $json : '';
+		if ( ! is_string( $json ) ) {
+			return '';
+		}
+		// The encoder escapes U+0000 to U+001F and every non-ASCII code point but leaves DEL (U+007F, a
+		// `Cc` control) raw. Outside strings JSON has no DEL, so escaping it keeps the value and the line
+		// printable ASCII.
+		return str_replace( "\x7F", '\u007f', $json );
 	}
 
 	/**
@@ -529,7 +561,7 @@ final class Commands {
 		}
 
 		if ( 'integer' === $type ) {
-			if ( 1 !== preg_match( '/^(-?)0*(\d+)$/', $value, $parts ) ) {
+			if ( 1 !== preg_match( '/^(-?)0*(\d+)\z/', $value, $parts ) ) {
 				return null;
 			}
 			$negative = '-' === $parts[1];
@@ -656,6 +688,10 @@ final class Commands {
 			'omitted' => 0,
 		);
 
+		// Keep room for the findings table, the part a reader needs most.
+		$reserve_rows   = array() === $findings ? 0 : min( count( $findings ), $budget['rows'] );
+		$reserve_tables = array() === $findings ? 0 : 1;
+
 		if ( array() !== $scalars ) {
 			$rows = array();
 			foreach ( $scalars as $field => $value ) {
@@ -664,12 +700,8 @@ final class Commands {
 					'value' => self::cell( $value ),
 				);
 			}
-			self::table( array( 'field', 'value' ), $rows, $budget, 0, 0 );
+			self::table( array( 'field', 'value' ), $rows, $budget, $reserve_tables, $reserve_rows );
 		}
-
-		// Keep room for the findings table, the part a reader needs most.
-		$reserve_rows   = array() === $findings ? 0 : min( count( $findings ), $budget['rows'] );
-		$reserve_tables = array() === $findings ? 0 : 1;
 		foreach ( $lists as $list ) {
 			$columns = self::columns( $list['rows'] );
 			$rows    = array();

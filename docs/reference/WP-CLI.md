@@ -7,7 +7,7 @@
 
 ## Purpose
 
-`wp clicktrail ...` reads ClickTrail state from the shell. Every command is read-only and is a thin adapter over one operation of the application-services catalog (`CLICUTCL\Services\Operations`, see [APPLICATION-SERVICES.md](APPLICATION-SERVICES.md)). The commands are generated from the catalog at run time: an operation with a CLI path becomes a command, so the list below equals `docs/reference/agent-operations/core.json`.
+`wp clicktrail ...` reads ClickTrail state from the shell. Every command is read-only and is a thin adapter over one operation of the application-services catalog (`CLICUTCL\Services\Operations`, see [APPLICATION-SERVICES.md](APPLICATION-SERVICES.md)). The commands are generated from the catalog at run time: an operation with a CLI path becomes a command, so the list below equals `docs/reference/agent-operations/core.json`. A path that is already taken is skipped (first wins), and so is a path that would put a command under a one-word command (`status extra` while `status` exists, or `repair` while `repair plan` exists), because WP-CLI cannot add a subcommand to a leaf command.
 
 Code: `includes/CLI/class-commands.php` (`CLICUTCL\CLI\Commands`), registered by `Services\Surfaces::boot()`. Outside a WP-CLI process the class adds nothing: no hook, no command, no option read. Inside WP-CLI it registers the commands on `init`.
 
@@ -46,7 +46,7 @@ Flag rules:
 
 - An empty `data` and an empty finding `context` are written as `{}`; every other empty list as `[]`.
 - Slashes are not escaped; zero fractions are kept (`6.0`), so `json_decode( $line, true )` gives back exactly the service result.
-- Non-ASCII is escaped (`é`, `‮`), so the line is plain ASCII and no control, bidi or zero-width character reaches the terminal raw.
+- Non-ASCII is escaped (`é`, `‮`), and so is DEL (`\u007f`, which the JSON encoder would otherwise leave raw), so the line is printable ASCII and no control, bidi or zero-width character reaches the terminal raw.
 - Warnings are not printed separately in JSON mode; read `warnings[]`.
 
 The table summary prints a header line (schema, status, time), the scalar values of `data` as a `field` / `value` table, each list of objects as its own table, the findings (`severity`, `code`, `basis`, `message`) or `No findings.`, and each warning (and truncation) on STDERR as `Warning: ...`. It is for people, may change without a schema version and must not be parsed. It prints at most 20 tables and 500 rows; the rest is counted in one line that points to `--format=json`.

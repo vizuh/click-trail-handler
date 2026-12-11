@@ -1314,6 +1314,13 @@ namespace {
 			}
 			$this->assertInstanceOf( \WP_Error::class, Commands::execute( 'cli-throw', array() ) );
 			$this->assertSame( 'clicktrail_cli_failed', Commands::execute( 'cli-throw', array() )->get_error_code() );
+
+			// The test WP_Error keeps no message, so `execute()` (public for 048) is checked at the source:
+			// the exception is caught without binding it, so its text cannot reach the returned error.
+			$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/CLI/class-commands.php' );
+			$this->assertSame( 1, preg_match_all( '/catch \( \\\\Throwable \)/', $source ), 'one catch, exception unbound' );
+			$this->assertStringNotContainsString( 'getMessage', $source );
+			$this->assertStringNotContainsString( 'getTrace', $source );
 		}
 
 		public function test_exit_code_1_on_encoding_failure_and_unknown_error(): void {
@@ -1675,6 +1682,162 @@ namespace {
 			);
 			$this->assertSame( array(), $wpdb->log );
 			$this->assertSame( array(), $GLOBALS['ct_services_remote_calls'] );
+		}
+
+		// ----- QA additions -----
+
+		public function test_json_line_escapes_the_delete_control_character(): void {
+			$this->load_cli();
+			$envelope = Cli_Test_Operations::envelope(
+				array(
+					'data'     => array( 'source' => "a\x7Fb" ),
+					'findings' => array(
+						array(
+							'code'     => 'test.del',
+							'severity' => 'info',
+							'basis'    => 'runtime',
+							'message'  => "m\x7F",
+							'context'  => array( "k\x7F" => "v\x7F" ),
+						),
+					),
+				)
+			);
+			$this->provide( array( Cli_Test_Operations::definition( 'cli-del', 'del show' ) ), $envelope );
+
+			$out = $this->invoke( 'del show', array(), array( 'format' => 'json' ) );
+
+			$this->assertSame( 0, $out['exit'] );
+			$this->assertStringNotContainsString( "\x7F", $out['stdout'], 'U+007F is Cc and must not reach the terminal raw (SC-006)' );
+			$this->assertSame( 1, preg_match( '/^[\x20-\x7E]+$/', $out['stdout'] ), 'the JSON line is printable ASCII' );
+			$this->assertStringContainsString( 'a\u007fb', $out['stdout'] );
+			$this->assertSame( $envelope, json_decode( $out['stdout'], true ), 'the data is unchanged' );
+			$this->assertSame( $envelope, json_decode( Commands::encode( $envelope ), true ) );
+		}
+
+		public function test_integer_flag_rejects_a_trailing_newline_or_other_whitespace(): void {
+			$this->load_cli();
+			$wpdb = $this->seed();
+			$this->boot();
+			$schema = Commands::command_map()['conversions list']['input_schema'];
+
+			foreach ( array( "5\n", "5\r\n", ' 5', "5 ", "\n5", "5\0" ) as $value ) {
+				$error = Commands::input_from_flags( $schema, array( 'page' => $value ) );
+				$this->assertInstanceOf( \WP_Error::class, $error, bin2hex( $value ) );
+				$this->assertSame( array( 'flag' => 'page' ), $error->get_error_data() );
+			}
+
+			$wpdb->log = array();
+			$line      = $this->assertErrorExit( $this->invoke( 'conversions list', array(), array( 'limit' => "5\n", 'format' => 'json' ) ) );
+			$this->assertStringContainsString( '--limit', $line );
+			$this->assertSame( 0, self::queries( $wpdb ), 'the service is not called' );
+		}
+
+		public function test_findings_table_survives_a_flood_of_scalar_fields(): void {
+			$this->load_cli();
+			$data = array();
+			for ( $i = 0; $i < 700; $i++ ) {
+				$data[ 'f' . $i ] = $i;
+			}
+			$data['rows'] = array( array( 'n' => 1 ) );
+			$findings     = array();
+			for ( $i = 0; $i < 3; $i++ ) {
+				$findings[] = array(
+					'code'     => 'test.flood' . $i,
+					'severity' => 'high',
+					'basis'    => 'runtime',
+					'message'  => 'still shown',
+					'context'  => array(),
+				);
+			}
+			$this->provide( array( Cli_Test_Operations::definition( 'cli-flood', 'flood show' ) ), Cli_Test_Operations::envelope( array( 'data' => $data, 'findings' => $findings ) ) );
+
+			$out = $this->invoke( 'flood show' );
+
+			$this->assertSame( 0, $out['exit'] );
+			$this->assertLessThanOrEqual( 20, count( $out['tables'] ) );
+			$this->assertLessThanOrEqual( 500, array_sum( array_map( static fn( $t ) => count( $t['items'] ), $out['tables'] ) ) );
+			$table = self::table_with( $out['tables'], array( 'severity', 'code', 'basis', 'message' ) );
+			$this->assertNotNull( $table, 'the findings table keeps its place' );
+			$this->assertCount( 3, $table['items'] );
+			$notice = array_values( array_filter( $out['stdout_lines'], static fn( $l ) => false !== strpos( $l, '--format=json' ) ) );
+			$this->assertCount( 1, $notice );
+			$this->assertStringContainsString( '204 rows not shown', $notice[0], '700 scalars + 1 list row, 497 shown' );
+		}
+
+		public function test_a_one_word_command_never_shares_its_name_with_a_group(): void {
+			$this->load_cli();
+			$this->provide(
+				array(
+					Cli_Test_Operations::definition( 'repair-root', 'repair' ),
+					Cli_Test_Operations::definition( 'status-extra', 'status extra' ),
+					Cli_Test_Operations::definition( 'zeta-list', 'zeta list' ),
+					Cli_Test_Operations::definition( 'zeta-root', 'zeta' ),
+				)
+			);
+			$this->boot();
+
+			$map = Commands::command_map();
+			$this->assertSame( 'repair-root', $map['repair']['id'] );
+			$this->assertArrayNotHasKey( 'repair plan', $map, 'the reserved path under a leaf is skipped' );
+			$this->assertArrayNotHasKey( 'status extra', $map, 'a path under the core leaf is skipped' );
+			$this->assertSame( 'zeta-list', $map['zeta list']['id'] );
+			$this->assertArrayNotHasKey( 'zeta', $map, 'first wins: the later leaf named like a group is skipped' );
+
+			$containers = array();
+			$leaves     = array();
+			foreach ( $GLOBALS['clicktrail_test_cli']['commands'] as $command ) {
+				if ( Commands::class === $command[1] ) {
+					$containers[] = $command[0];
+				} else {
+					$leaves[] = $command[0];
+				}
+			}
+			$this->assertSame( array(), array_intersect( $containers, $leaves ), 'no name is both a container and a leaf' );
+			foreach ( $leaves as $leaf ) {
+				$parent = substr( $leaf, 0, (int) strrpos( $leaf, ' ' ) );
+				$this->assertContains( $parent, $containers, $leaf . ' has a container parent registered before it' );
+				$this->assertNotContains( $parent, $leaves, $leaf . ' is not under a leaf' );
+			}
+		}
+
+		public function test_empty_data_prints_header_and_no_findings_only(): void {
+			$this->load_cli();
+			$this->provide( array( Cli_Test_Operations::definition( 'cli-empty', 'empty show' ) ) );
+
+			$table = $this->invoke( 'empty show' );
+			$this->assertSame( 0, $table['exit'] );
+			$this->assertSame( array(), $table['tables'] );
+			$this->assertSame( array( 'clicktrail/test.v1  status: ok  generated: 2026-12-17T12:00:00Z', 'No findings.' ), $table['stdout_lines'] );
+			$this->assertSame( '', $table['stderr'] );
+
+			$json = $this->invoke( 'empty show', array(), array( 'format' => 'json' ) );
+			$this->assertSame( 0, $json['exit'] );
+			$this->assertStringContainsString( '"data":{}', $json['stdout'] );
+			$this->assertSame( Cli_Test_Operations::envelope(), json_decode( $json['stdout'], true ) );
+		}
+
+		public function test_commands_run_without_abilities_api_optional_plugins_or_multisite(): void {
+			$this->load_cli();
+			$this->seed();
+			$this->boot();
+
+			$this->assertFalse( function_exists( 'wp_register_ability' ), 'WordPress before 6.9: no Abilities API' );
+			$this->assertFalse( class_exists( 'WooCommerce', false ) );
+			$this->assertFalse( class_exists( 'Easy_Digital_Downloads', false ) );
+			$this->assertFalse( function_exists( 'WC' ) );
+
+			foreach ( $this->available_paths() as $path => $id ) {
+				foreach ( array( 'json', 'table' ) as $format ) {
+					$out = $this->invoke( $path, array(), array( 'format' => $format ) );
+					$this->assertContains( $out['exit'], 'doctor' === $id ? array( 0, 2 ) : array( 0 ), "{$path} {$format}" );
+					$this->assertNotSame( '', $out['stdout'], "{$path} {$format}" );
+				}
+			}
+
+			$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/CLI/class-commands.php' );
+			foreach ( array( 'wp_register_ability', 'wp_get_ability', 'switch_to_blog', 'restore_current_blog', 'is_multisite', 'get_current_blog_id', 'WooCommerce', 'Easy_Digital_Downloads' ) as $needle ) {
+				$this->assertStringNotContainsString( $needle, $source, $needle );
+			}
 		}
 	}
 }
