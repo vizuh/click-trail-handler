@@ -16,8 +16,6 @@
  * @package ClickTrail
  */
 
-// phpcs:disable WordPress.Files.FileName, WordPress.NamingConventions, Squiz.Commenting
-
 namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/Consent/class-decision-v1.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Consent/class-resolver-v1.php';
