@@ -467,7 +467,7 @@ Additional admin surfaces:
   - cache/conflict detection: the same layers as the Diagnostics conflict scan, read through the compatibility service
   - admin heartbeat visibility: informational, `good` in every state ("not recorded in the last 24 hours" is expected until a ClickTrail admin screen is opened)
   - attribution cookie visibility: informational, `good` in every state ("not in this admin request" is expected unless you arrived from a tagged link)
-  - attribution capture evidence (`clicutcl_capture_evidence`): whether a stored conversion or recent WooCommerce orders carry campaign data; "No conversions recorded yet" is `good`
+  - attribution capture evidence (`clicutcl_capture_evidence`): whether a stored conversion or recent WooCommerce orders carry campaign data; never `recommended` on a site without conversions (until tracking health reports whether any conversion is stored, that state shows "No stored conversion carries campaign data yet" as `good`)
   - form attribution fields (`clicutcl_form_mapping`): forms of Gravity Forms, WPForms, Formidable Forms and Forminator with all, some or none of the `ct_*` fields; not run in the weekly background check
   - integrations runtime evidence (`clicutcl_integration_evidence`): detected integrations with capture off, detected but not runtime-tested, or with stored conversions
   - Consent Mode verification (`clicutcl_consent_verification`): consent source against the detected consent plugins; an enabled Consent Mode always needs a browser check

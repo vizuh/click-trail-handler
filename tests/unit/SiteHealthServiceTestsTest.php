@@ -385,6 +385,37 @@ namespace {
 			);
 		}
 
+		/**
+		 * Data of a site with 21 partial Gravity Forms forms, then a second builder: with capture off
+		 * (`off`) or with a form that has no fields (`none`).
+		 *
+		 * @param string $second `off` or `none`.
+		 * @return array<string,mixed>
+		 */
+		private static function capped_forms_data( string $second ): array {
+			$partial          = array_fill( 0, 21, self::form( 'partial' ) );
+			$other            = self::builder( array( self::form( 'off' === $second ? 'connected' : 'none' ) ), 'off' !== $second );
+			$other['builder'] = 'wpforms';
+			$other['label']   = 'WPForms';
+			$other['platform'] = 'wpforms';
+			return array(
+				'builders'    => array( self::builder( $partial ), $other ),
+				'total_forms' => 22,
+			);
+		}
+
+		/**
+		 * Findings as `Form_Inspection_Service` emits them for `capped_forms_data()`: the first 20 problems
+		 * (all partial, in form order) and `forms.more_findings`; the medium problem is cut off.
+		 *
+		 * @return array<int,array>
+		 */
+		private static function capped_form_findings(): array {
+			$findings   = array_fill( 0, 20, array( 'forms.attribution_fields_partial', 'low', 'configuration', array( 'builder' => 'gravity', 'form_id' => 7 ) ) );
+			$findings[] = array( 'forms.more_findings', 'info', 'configuration', array( 'count' => 2 ) );
+			return $findings;
+		}
+
 		private static function item( string $label, string $state ): array {
 			return array(
 				'key'             => strtolower( (string) preg_replace( '/\W+/', '', $label ) ),
@@ -484,13 +515,16 @@ namespace {
 				'capture: no conversions, finding present'      => array( 'test_capture_evidence', self::tracking_data( array( 'conversions_seen' => false ) ), array( $no_attr ), false, 'good', 'No conversions recorded yet', 'configuration' ),
 				'capture: conversions, none attributed'         => array( 'test_capture_evidence', self::tracking_data(), array( $no_attr ), false, 'recommended', 'No stored conversion carries campaign data yet', 'configuration' ),
 				'capture: conversions, finding absent'          => array( 'test_capture_evidence', self::tracking_data(), array(), false, 'good', 'No stored conversion carries campaign data yet', 'configuration' ),
-				'capture: 040 envelope without conversions_seen' => array( 'test_capture_evidence', array_diff_key( self::tracking_data(), array( 'conversions_seen' => true ) ), array( $no_attr ), false, 'recommended', 'No stored conversion carries campaign data yet', 'configuration' ),
+				'capture: 040 envelope without conversions_seen' => array( 'test_capture_evidence', array_diff_key( self::tracking_data(), array( 'conversions_seen' => true ) ), array( $no_attr ), false, 'good', 'No stored conversion carries campaign data yet', 'configuration' ),
+				'capture: conversions_seen not a bool'          => array( 'test_capture_evidence', self::tracking_data( array( 'conversions_seen' => null ) ), array( $no_attr ), false, 'good', 'No stored conversion carries campaign data yet', 'configuration' ),
 
 				'forms: no builder'                             => array( 'test_form_mapping', array( 'builders' => array(), 'total_forms' => 0 ), array(), false, 'good', 'No supported form builder is active', 'configuration' ),
 				'forms: capture disabled'                       => array( 'test_form_mapping', array( 'builders' => array( self::builder( array( self::form( 'connected' ) ), false ) ), 'total_forms' => 1 ), array( array( 'integrations.detected_capture_off', 'medium', 'configuration', array( 'key' => 'gravityforms' ) ) ), false, 'recommended', 'A form builder is active with ClickTrail capture off', 'configuration' ),
 				'forms: fields missing'                         => array( 'test_form_mapping', array( 'builders' => array( self::builder( array( self::form( 'none' ), self::form( 'connected' ) ) ) ), 'total_forms' => 2 ), array( array( 'forms.no_attribution_fields', 'medium', 'configuration', array( 'builder' => 'gravity', 'form_id' => 7 ) ) ), false, 'recommended', 'Some forms have no attribution fields', 'configuration' ),
 				'forms: partial only'                           => array( 'test_form_mapping', array( 'builders' => array( self::builder( array( self::form( 'partial' ) ) ) ), 'total_forms' => 1 ), array( array( 'forms.attribution_fields_partial', 'low', 'configuration', array( 'builder' => 'gravity', 'form_id' => 7 ) ) ), false, 'good', 'Some forms have only part of the attribution fields', 'configuration' ),
 				'forms: all connected'                          => array( 'test_form_mapping', array( 'builders' => array( self::builder( array( self::form( 'connected' ) ) ) ), 'total_forms' => 1 ), array(), false, 'good', 'Forms carry the attribution fields', 'configuration' ),
+				'forms: capture off past the finding cap'       => array( 'test_form_mapping', self::capped_forms_data( 'off' ), self::capped_form_findings(), false, 'recommended', 'A form builder is active with ClickTrail capture off', 'configuration' ),
+				'forms: no fields past the finding cap'         => array( 'test_form_mapping', self::capped_forms_data( 'none' ), self::capped_form_findings(), false, 'recommended', 'Some forms have no attribution fields', 'configuration' ),
 				'forms: truncated'                              => array( 'test_form_mapping', array( 'builders' => array( self::builder( array( self::form( 'connected' ) ) ) ), 'total_forms' => 120 ), array(), true, 'good', 'Forms carry the attribution fields', 'configuration' ),
 
 				'integrations: capture off'                     => array( 'test_integration_evidence', array( 'items' => array( self::item( 'WPForms', 'detected_capture_off' ), self::item( 'Contact Form 7', 'detected_not_runtime_tested' ) ), 'runtime_keys_unmatched' => array(), 'storage_ready' => true ), array( array( 'integrations.detected_capture_off', 'medium', 'configuration', array( 'key' => 'wpforms' ) ), array( 'integrations.detected_not_runtime_tested', 'info', 'inference', array( 'key' => 'contact-form-7' ) ) ), false, 'recommended', 'An integration is detected with capture switched off', 'configuration' ),
@@ -784,6 +818,28 @@ namespace {
 			$findings[] = array( 'compat.caching_detected', 'critical', 'inference' );
 
 			$this->assertSame( $status, self::run_test( $method, $data, $findings, $truncated )['status'] );
+		}
+
+		/**
+		 * Spec FR-026: without `data.conversions_seen` the test cannot tell a site with no conversion from
+		 * one whose conversions lack campaign data, so it says so and recommends nothing.
+		 */
+		public function test_capture_evidence_without_conversions_seen_says_it_cannot_tell(): void {
+			$result = self::run_test( 'test_capture_evidence', array_diff_key( self::tracking_data(), array( 'conversions_seen' => true ) ), array( array( 'tracking.no_attributed_conversion', 'medium', 'runtime' ) ) );
+
+			$this->assertSame( 'good', $result['status'] );
+			$this->assertStringContainsString( 'cannot tell yet whether any conversion is stored', $result['description'] );
+		}
+
+		/**
+		 * The form test keeps capture off and no-field forms that the service's 20-finding cap dropped, and
+		 * its label agrees with the description.
+		 */
+		public function test_form_mapping_reads_capture_off_past_the_finding_cap(): void {
+			$result = self::run_test( 'test_form_mapping', self::capped_forms_data( 'off' ), self::capped_form_findings() );
+
+			$this->assertSame( 'recommended', $result['status'] );
+			$this->assertStringContainsString( 'Form builders with ClickTrail capture switched off: 1.', $result['description'] );
 		}
 
 		public function test_capture_evidence_states_the_order_counts_and_the_definition(): void {

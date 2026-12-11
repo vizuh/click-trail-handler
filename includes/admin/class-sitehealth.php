@@ -539,6 +539,12 @@ class SiteHealth {
 		if ( array_key_exists( 'conversions_seen', $data ) && false === $data['conversions_seen'] ) {
 			return $this->result( $test, 'good', __( 'No conversions recorded yet', 'click-trail-handler' ), $this->describe( $sentences, 'configuration' ) );
 		}
+		// Without `conversions_seen` a site with no conversion cannot be told apart from one whose
+		// conversions all lack campaign data, so nothing is recommended (spec 043 FR-026).
+		if ( ! isset( $data['conversions_seen'] ) || true !== $data['conversions_seen'] ) {
+			$sentences[] = __( 'ClickTrail cannot tell yet whether any conversion is stored, so this is not reported as a problem.', 'click-trail-handler' );
+			return $this->result( $test, 'good', __( 'No stored conversion carries campaign data yet', 'click-trail-handler' ), $this->describe( $sentences, 'configuration' ) );
+		}
 
 		return $this->result(
 			$test,
@@ -625,17 +631,22 @@ class SiteHealth {
 			$sentences[] = __( 'Only the first forms were inspected.', 'click-trail-handler' );
 		}
 
-		if ( $this->count_findings( $findings, 'integrations.detected_capture_off' ) > 0 ) {
-			$label = __( 'A form builder is active with ClickTrail capture off', 'click-trail-handler' );
-		} elseif ( $this->count_findings( $findings, 'forms.no_attribution_fields' ) > 0 ) {
-			$label = __( 'Some forms have no attribution fields', 'click-trail-handler' );
-		} elseif ( $this->count_findings( $findings, 'forms.attribution_fields_partial' ) > 0 ) {
+		// The service keeps only its first findings, in form order, so a medium problem listed after
+		// many low ones can be cut off. The data of every builder and inspected form is read as well.
+		$status = $this->worst_status( $findings, self::FORM_CODES );
+		if ( $capture_off > 0 || $this->count_findings( $findings, 'integrations.detected_capture_off' ) > 0 ) {
+			$label  = __( 'A form builder is active with ClickTrail capture off', 'click-trail-handler' );
+			$status = 'good' === $status ? 'recommended' : $status;
+		} elseif ( $states['none'] > 0 || $this->count_findings( $findings, 'forms.no_attribution_fields' ) > 0 ) {
+			$label  = __( 'Some forms have no attribution fields', 'click-trail-handler' );
+			$status = 'good' === $status ? 'recommended' : $status;
+		} elseif ( $states['partial'] > 0 || $this->count_findings( $findings, 'forms.attribution_fields_partial' ) > 0 ) {
 			$label = __( 'Some forms have only part of the attribution fields', 'click-trail-handler' );
 		} else {
 			$label = __( 'Forms carry the attribution fields', 'click-trail-handler' );
 		}
 
-		return $this->result( $test, $this->worst_status( $findings, self::FORM_CODES ), $label, $this->describe( $sentences, 'configuration' ) );
+		return $this->result( $test, $status, $label, $this->describe( $sentences, 'configuration' ) );
 	}
 
 	/**
