@@ -3,7 +3,7 @@
 - **Audience**: maintainers, reviewers, and cleanup-focused contributors
 - **Canonical for**: current maintenance posture, known dead paths, and cleanup hotspots
 - **Update when**: legacy paths are removed, major cleanup lands, or quality risks materially change
-- **Last verified against version**: `1.8.19`
+- **Last verified against version**: `1.8.19` for hotspots 1 to 5; hotspot 6 against `main` at `ad10620` (2026-12-11, after 1.16.0)
 
 This document summarizes the current quality posture of the repository and the main maintenance concerns worth watching.
 
@@ -102,6 +102,53 @@ Still open (pre-existing, not changed by 1.10.5):
 - **Low. Re-grant listeners.** A same-page re-grant re-runs install, so link-decoration handlers and MutationObservers are added again (handlers are idempotent; the submit listener is registered once).
 - **Low, unreproduced. Cross-tab writes.** Both write paths re-read storage right before saving, which removes stale-snapshot writes, but a read-modify-write across two tabs is not atomic. No failing case is known.
 - **Unverified.** A live Calendly booking (does Calendly keep the `salesforce_uuid` stamp end to end). `clicktrail-js` parity was run against this branch with the pin check bypassed in a throwaway worktree: 15 match, 10 ruled, 0 new findings, same as plugin `main`; `attribution_selected_click_id`/`_reason` now match the engine and only `click_id_history` (kept out of `getData()`) stays a ruled D3 difference. The runner still pins plugin `ead6682` and needs a deliberate re-pin to the merged commit.
+
+## 6. Untangle audit (#286): outcomes and open items
+
+The audit-only run of `.claude/skills/untangle-production-codebase` in #286 read the plugin at `95172ec`. Its finding register is the #286 description. Status on `main` at `ad10620`:
+
+| Finding | Outcome | PR |
+|---|---|---|
+| B1, B2: the browser events script reported the current page and browser referrer as the `marketing_trail` landing page and referrer, and a session ID that differed from `ct_page_view` | fixed | #292 |
+| B3: the Everest Forms Conflict Scan finding had no working edit link | fixed | #288 |
+| B4: in `thankyou` mode a terminal 4xx leaves the purchase marker open, so each reload pushes again | pinned only, owner decision below | #295 |
+| B5: under strict or geo consent a queued order event is sent only through a `clicutcl_queue_consent_snapshot` resolver | pinned and documented, owner decision below | #295 |
+| B6: the EDD receipt's server `purchase` ignored the order consent snapshot | fixed | #295 |
+| B7: the WooCommerce legacy thank-you page did not re-read the marker after its claim | fixed; every marker re-read after a purchase claim (WooCommerce and EDD) now reads storage, not the request cache | #295, #296 |
+| P1, P2, P9: installer tables dropped on uninstall, write-only secret masking, Diagnostics purge scope | pinned | #289 |
+| P3: capability and nonce checks on the admin AJAX handlers | pinned | #294 |
+| P4, P5, P6: `log_submission()` slugs and the browser map, detector and cache-plugin lists, readiness IDs | pinned; the setup wizard and the Conflict Scan share one cache-plugin list | #288 |
+| P7, P8, P10: JS and PHP click-ID lists, the channel parity fixture, the two bot lists | pinned (P10: comments) | #290 |
+| D1, D2, D3: unused consent-mode renderers, the CODE-MAP path, the unreachable PII risk action | removed or fixed | #294 |
+| R1: a settings save that left fields out overwrote the stored values | fixed | #293 |
+| R2: form adapter classes could not autoload before the form manager | fixed | #288 |
+| D4, D5, D6 | recorded only, below | none |
+
+Recorded only. Each is harmless today, and changing it needs an owner decision:
+
+- **D4. Config keys out of step.** `includes/class-clicutcl-core.php` sends `injectFullBlob` (:471), `tokenMaxAgeDays` (:478), `linkAppendBlob` (:481) and, in the attribution config, `eventsBatchUrl` (:465); no script reads them. The events config's `eventsBatchUrl` (:362) is read. `assets/js/clicutcl-events.js` reads `workspaceId` (:534) and `serverEvents` (:2498), which PHP never sets. Site code may use these globals, so they stay.
+- **D5. Redundant consent check.** `Consent::is_required() && ! Consent::marketing_allowed()` (12 places in `includes/`) is the same as `! Consent::marketing_allowed()`: when consent is not required, `Snapshot_V1::capture()` resolves a `BASIS_NOT_REQUIRED` decision, which allows processing. In `WooCommerce::push_purchase_event()` that check (`class-woocommerce.php:266-270`) follows a `! Consent::marketing_allowed()` return and cannot run.
+- **D6. GTM lead-magnet handlers.** `GTM_Lead_Magnet::init()` has been commented out since 1.8.8 (`includes/class-clicutcl-core.php:158`, "Reactivate when in-plugin distribution is ready"), so `wp_ajax_clicutcl_gtm_subscribe`, `wp_ajax_clicutcl_gtm_dismiss` and `wp_ajax_clicutcl_gtm_download` (`includes/admin/class-gtm-lead-magnet.php:38-40`) never register.
+
+Found while fixing, not in the #286 register:
+
+- `Dispatcher::dispatch_purchase()` (public static, `includes/server-side/class-dispatcher.php:129`) has no caller in the plugin. It is public, so code outside the plugin may call it.
+- `WooCommerce::has_milestone_marker()` has a `purchase` branch that no caller reaches: it is only called with `order_paid`, `order_refunded` and `order_cancelled`.
+- The events script's attribution allowlist (`sanitizeAttribution()` in `assets/js/clicutcl-events.js`) leaves out `rdt_cid`, `pin_cid`, `snap_cid`, `mc_cid`, `mc_eid` and `dclid`. No server event or adapter reads them (#290).
+- `Touch_Events_Store::landing_path()` reads the landing page from the event's `attribution` only. Browser events post the allowlisted attribution, which has no landing-page keys, so their touch rows probably store a null `landing_path`; since #292 the stored landing page travels in `marketing_trail.landing_page` instead. Read from the code, not run.
+
+Open:
+
+- **B4 (owner decision).** Should a terminal 4xx in legacy `thankyou` mode consume the marker? That needs a spec 014 or 031 change. Until then the readme's EDD line "Reloading the receipt does not push it again" does not hold after a terminal rejection. The webhook and lifecycle routes answer HTTP 500 `dispatch_failed` for any failure that was neither delivered nor queued, including a terminal 4xx (`includes/api/class-tracking-controller.php:877` and `:993`), so the sender keeps retrying a payload the collector rejects.
+- **B5 (owner decision).** The options listed in #295:
+  - (a) WooCommerce and EDD implement `clicutcl_queue_consent_snapshot` from the order; this conflicts with HOOKS-REFERENCE, because the checkout snapshot records no later withdrawal.
+  - (b) Carry a forgery-safe order-authority marker on order events.
+  - (c) Keep the order's server channel open when its first send is queued under strict or geo consent.
+  - (d) Keep today's behavior, now documented.
+
+  The spec 014 changelog line saying a queued purchase "is still sent by the queue after a later consent withdrawal" does not hold under strict or geo consent without a resolver.
+- WooCommerce's opt-in HPOS datastore caching (`woocommerce_hpos_datastore_caching_enabled`) can still answer the forced marker read from its own cache (#296).
+- Not checked: the multisite purge of network-shared user meta (Ultimate Member), and any commerce change above in a real WooCommerce, EDD or Ultimate Member store.
 
 ## Static Compatibility Check (CI)
 
