@@ -174,7 +174,7 @@ Use case:
 
 Flow:
 
-1. request provides lifecycle token
+1. request passes the body-size cap, then either `manage_options` or, for token callers: the per-IP `lifecycle` rate limit, the `lifecycle_ingestion` flag and the "Enable lifecycle endpoint" setting (`lifecycle.crm_ingestion.enabled`), and the lifecycle token
 2. stage is validated
 3. canonical event is created
 4. event enters dispatcher

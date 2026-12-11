@@ -449,6 +449,10 @@ final class RestAuthPermissionsTest extends TestCase {
 	// ------------------------------------------------------------------
 
 	public function test_lifecycle_rejects_missing_token(): void {
+		Option_Cache::set(
+			'clicutcl_tracking_v2',
+			array( 'lifecycle' => array( 'crm_ingestion' => array( 'enabled' => 1, 'token' => 'correct-crm-token' ) ) )
+		);
 		$controller = new Tracking_Controller();
 		$request    = new \WP_REST_Request( array(), '{}', '/clicutcl/v2/lifecycle/update' );
 
@@ -460,7 +464,7 @@ final class RestAuthPermissionsTest extends TestCase {
 	public function test_lifecycle_rejects_wrong_token_via_hash_equals(): void {
 		Option_Cache::set(
 			'clicutcl_tracking_v2',
-			array( 'lifecycle' => array( 'crm_ingestion' => array( 'token' => 'correct-crm-token' ) ) )
+			array( 'lifecycle' => array( 'crm_ingestion' => array( 'enabled' => 1, 'token' => 'correct-crm-token' ) ) )
 		);
 
 		$controller = new Tracking_Controller();
@@ -478,7 +482,7 @@ final class RestAuthPermissionsTest extends TestCase {
 	public function test_lifecycle_accepts_correct_token(): void {
 		Option_Cache::set(
 			'clicutcl_tracking_v2',
-			array( 'lifecycle' => array( 'crm_ingestion' => array( 'token' => 'correct-crm-token' ) ) )
+			array( 'lifecycle' => array( 'crm_ingestion' => array( 'enabled' => 1, 'token' => 'correct-crm-token' ) ) )
 		);
 
 		$controller = new Tracking_Controller();
@@ -494,6 +498,10 @@ final class RestAuthPermissionsTest extends TestCase {
 	public function test_lifecycle_rejects_when_no_token_configured(): void {
 		// Empty configured token must never match an empty/absent submitted
 		// token -- hash_equals('', '') would otherwise be a silent bypass.
+		Option_Cache::set(
+			'clicutcl_tracking_v2',
+			array( 'lifecycle' => array( 'crm_ingestion' => array( 'enabled' => 1 ) ) )
+		);
 		$controller = new Tracking_Controller();
 		$request    = new \WP_REST_Request(
 			array( 'X-Clicutcl-Crm-Token' => '' ),

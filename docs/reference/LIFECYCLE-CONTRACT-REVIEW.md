@@ -6,6 +6,10 @@
 > **Spot-checked 2026-12-11:** findings 2 (the admin "Enable lifecycle endpoint" setting is not read by
 > `lifecycle_permissions_check()`), 3 (no rate limit on this route) and 7 (the generated `event_id` hashes the whole body,
 > including a body `token`) were confirmed by reading the code. They are pre-existing and are **not** fixed on this branch.
+> **Fixed since (vizuh/click-trail-handler#291):** findings 2, 3 and 7. Token callers are refused with 403
+> `lifecycle_disabled` while the setting is off, are rate limited per IP under scope `lifecycle`, and a derived `event_id`
+> hashes only the sanitized `stage`, `lead_id` and `provider`. Tests: `tests/unit/LifecycleEndpointHardeningTest.php`.
+> The rest of this audit is unchanged and still describes `95172ec`.
 > **Schema number conflict:** spec 011 FR-008 asks for `DB_VERSION` 6. The Conversions branch already uses 6 for the
 > touch-events columns, so spec 011 must target 7 (or later) when it is implemented.
 
