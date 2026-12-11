@@ -745,8 +745,9 @@ final class Repair_Planner {
 		$raw   = $input['limit'] ?? null;
 		if ( is_int( $raw ) ) {
 			$limit = $raw;
-		} elseif ( is_string( $raw ) && 1 === preg_match( '/^-?\d{1,9}$/', trim( $raw ) ) ) {
-			$limit = (int) trim( $raw );
+		} elseif ( is_string( $raw ) && 1 === preg_match( '/^(-?)0*(\d{1,})$/', trim( $raw ), $digits ) ) {
+			// A digit string of any length saturates instead of falling back to the default.
+			$limit = strlen( $digits[2] ) > 9 ? ( '-' === $digits[1] ? -1 : self::MAX_PROPOSALS + 1 ) : (int) ( $digits[1] . $digits[2] );
 		} elseif ( is_float( $raw ) && is_finite( $raw ) ) {
 			$limit = (int) max( -1, min( (float) self::MAX_PROPOSALS + 1, $raw ) );
 		}
@@ -1405,6 +1406,11 @@ final class Repair_Planner {
 	 * @return string
 	 */
 	private static function fill( string $translated, string $source, array $args ): string {
+		// Only plain `%s` / `%d` placeholders (optionally numbered) and `%%` are accepted from a
+		// translation: a width or precision such as `%1$999999999s` would allocate before any bound.
+		if ( false !== strpos( (string) preg_replace( '/%(?:%|(?:[1-9]\d?\$)?[sd])/', '', $translated ), '%' ) ) {
+			$translated = $source;
+		}
 		try {
 			return vsprintf( $translated, $args );
 		} catch ( \Throwable $e ) {

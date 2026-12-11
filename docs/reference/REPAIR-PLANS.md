@@ -25,7 +25,7 @@ Main files: `includes/Services/class-repair-planner.php` (rules, contract), `inc
 |---|---|---|---|
 | `code` | string | `""` | one finding code to plan; `""` plans every finding of the source. Surfaces accept only a code that has a rule or is informational (an `enum`); anything else is `clicktrail_invalid_input`. |
 | `source` | string | `scan` | `scan` (the conflict scan), `doctor` (040's doctor), `forms` (`inspect-form`). Surfaces refuse another value with `clicktrail_invalid_input`; a direct PHP call to `build()` falls back to `scan`. |
-| `limit` | integer | 20 | most proposals returned; clamped to 1 to 50 with warning `input.clamped`. |
+| `limit` | integer | 20 | most proposals returned; clamped to 1 to 50 with warning `input.clamped` (a digit string of any length from a direct PHP call is clamped too). |
 
 PHP callers of `Repair_Planner::build()` may also pass `codes`: a list, or a comma- or space-separated string, of finding codes (at most 50; more are dropped with `input.clamped`). A malformed entry is counted in warning `input.invalid_code` and never echoed. A requested code with no finding is reported as `not_present`. `codes` is not a catalog input because 040's catalog rules allow no array inputs and no free-text strings (see Known limitations).
 
@@ -182,6 +182,8 @@ The planner itself names no writer, hook or remote call; `RepairPlannerNoWriteTe
 ## Redaction
 
 Values come from the masked readers (`Tracking\Settings::get_for_admin()`, never `get()`). Secrets and URLs appear as `set` / `unset`; credentials carry `sensitive: true`. A form title appears only in `target.label`, stripped and bounded, and in no `id`, `path`, `key`, summary, step or `how_to_apply`.
+
+A translated template may use only `%s` / `%d` placeholders (optionally numbered, such as `%1$s`) and `%%`. A translation with any other conversion, a width or a precision (for example `%1$4000s`), or with placeholders that do not match the arguments, is ignored and the English template is used, so a language pack cannot make the planner build an unbounded string before `Redactor::text()` cuts it.
 
 ## Surfaces
 
