@@ -140,6 +140,18 @@ final class ReleaseMetadataTest extends TestCase {
 		$this->assertTrue( $stable === $version || in_array( $stable, $releases, true ), 'Stable tag is this version or a released one, got ' . $stable );
 	}
 
+	public function test_product_readmes_name_the_current_release(): void {
+		$version = self::constant_version();
+		$lines   = array(
+			'README.md'       => 'The current release is ' . $version . ' on GitHub and WordPress.org.',
+			'README.en.md'    => 'The current release is ' . $version . ' on GitHub and WordPress.org.',
+			'README.pt-BR.md' => 'A versão atual é a ' . $version . ', no GitHub e no WordPress.org.',
+		);
+		foreach ( $lines as $file => $line ) {
+			$this->assertStringContainsString( $line, self::read( $file ), $file . ' names the current release' );
+		}
+	}
+
 	public function test_minimums_unchanged(): void {
 		foreach ( array( 'clicutcl.php', 'readme.txt' ) as $file ) {
 			$text = self::read( $file );
@@ -230,8 +242,10 @@ final class ReleaseMetadataTest extends TestCase {
 				$this->assertStringContainsString( $needle, $notice );
 			}
 			// FR-031: 2.0.0 changes the schema (045 shipped, path B), so the notice names the table update
-			// and the backup, and says that no setting changes.
-			foreach ( array( 'schema 7', 'back up large sites first', 'No setting changes' ) as $needle ) {
+			// and the backup, and says that saved settings are not changed. Release review: the wording is
+			// "Your saved settings are not changed" (a bare "No setting changes" read as "nothing else
+			// changes" after the behaviour-change sentence), and the update runs outside visitor requests.
+			foreach ( array( 'schema 7', 'back up large sites first', 'Your saved settings are not changed', 'admin, cron or WP-CLI' ) as $needle ) {
 				$this->assertStringContainsString( $needle, $notice );
 			}
 		}

@@ -3,7 +3,7 @@
 - **Audience**: contributors, maintainers, reviewers, and the authors of the agent and CLI surfaces (specs 041 to 048)
 - **Canonical for**: the read-only services under `includes/Services/`, the operations catalog, the result envelope, finding codes, access, redaction, and data classification
 - **Update when**: an operation, input, output field, finding code, warning code, error code, access rule, redaction rule or provider is added or changed
-- **Last verified against version**: source on branch `claude/agentic-040-application-services` (spec 040, after plugin `1.15.0`); PHPUnit only, not run on a live WordPress site
+- **Last verified against version**: `2.0.0` source (spec 040); PHPUnit doubles only; not run on a live site
 
 ## Purpose and exposure
 

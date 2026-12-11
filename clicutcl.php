@@ -130,7 +130,10 @@ if ( class_exists( 'CLICUTCL\\Core\\Storage\\Option_Cache' ) ) {
 }
 
 // Agent and CLI surfaces (spec 040). Registered at plugin load, not in Core::run() (init priority 20),
-// because the Abilities API init hooks may fire before that. No surface ships yet, so this is a no-op.
+// because the Abilities API init hooks may fire before that. It registers two surfaces: the Abilities
+// registrar (hooks attached only when the Abilities API exists; abilities registered only while an
+// administrator has turned on Automation & agent access) and the `wp clicktrail` WP-CLI commands (only
+// in a WP-CLI process).
 if ( class_exists( 'CLICUTCL\\Services\\Surfaces' ) ) {
 	CLICUTCL\Services\Surfaces::boot();
 }

@@ -172,9 +172,9 @@ harness installs no MCP adapter and never calls `wp ability run`. CI: job `agent
 ## Upgrade from 1.x (spec 048 US7)
 
 ```sh
-tools/qa/e2e/upgrade-from-1x.sh [plugin-root]                                  # baseline 1.16.0 from WordPress.org
-CT_E2E_UPGRADE_FROM=1.15.0 tools/qa/e2e/upgrade-from-1x.sh                    # another published baseline
-CT_E2E_UPGRADE_ZIP=/path/click-trail-handler-1.16.0.zip tools/qa/e2e/upgrade-from-1x.sh   # when WordPress.org lacks it
+tools/qa/e2e/upgrade-from-1x.sh [plugin-root]                                  # baseline 1.15.0 from WordPress.org
+CT_E2E_UPGRADE_FROM=1.14.0 tools/qa/e2e/upgrade-from-1x.sh                    # another published baseline
+CT_E2E_UPGRADE_FROM=1.16.0 CT_E2E_UPGRADE_ZIP=/path/click-trail-handler-1.16.0.zip tools/qa/e2e/upgrade-from-1x.sh   # 1.16.0 was never published
 ```
 
 Own pod, web container started without the checkout mounted. Installs the baseline with `wp plugin install

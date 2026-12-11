@@ -40,6 +40,14 @@ class Touch_Events_Store {
 	);
 
 	/**
+	 * Columns schema 6 added to the touch events table. A site still at
+	 * Installer::TOUCH_EVENTS_LEGACY_DB_VERSION (1.15.0, 1.16.0) has none of them.
+	 *
+	 * @var string[]
+	 */
+	public const SCHEMA_6_COLUMNS = array( 'intake', 'integration', 'landing_path' );
+
+	/**
 	 * Record a normalized Server_Side\Event payload, subject to consent.
 	 *
 	 * @param array  $event_data      Event::to_array() payload.
@@ -60,6 +68,13 @@ class Touch_Events_Store {
 		// has confirmed them, write the schema-6 columns only so no conversion goes unrecorded.
 		if ( ! Installer::touch_events_provenance_ready() ) {
 			$row = array_diff_key( $row, array_flip( Interaction_Classifier::COLUMNS ) );
+		}
+
+		// A site upgraded from 1.x stays at schema 5 until the upgrade runs in an admin, cron or
+		// WP-CLI request: write the columns its table has. Readers trust these intake-less rows
+		// only for the conversion names the browser route rejects, as for every pre-schema-6 row.
+		if ( (int) get_option( Installer::DB_VERSION_OPTION, 0 ) < Installer::TOUCH_EVENTS_MIN_DB_VERSION ) {
+			$row = array_diff_key( $row, array_flip( array_merge( self::SCHEMA_6_COLUMNS, Interaction_Classifier::COLUMNS ) ) );
 		}
 
 		self::insert( $row );
@@ -255,9 +270,10 @@ class Touch_Events_Store {
 	private static function insert( array $row ): void {
 		global $wpdb;
 
-		// Do not write an unkeyed row while a schema upgrade is incomplete. Schema 6 has the
-		// unique key and every column the write needs; schema 7's columns are optional.
-		if ( (int) get_option( Installer::DB_VERSION_OPTION, 0 ) < Installer::TOUCH_EVENTS_MIN_DB_VERSION ) {
+		// Do not write an unkeyed row while a schema upgrade is incomplete. Schema 5 (1.15.0,
+		// 1.16.0) has the unique key and the columns record() keeps for it; later columns are
+		// left out by record() until the installer records the schema that adds them.
+		if ( (int) get_option( Installer::DB_VERSION_OPTION, 0 ) < Installer::TOUCH_EVENTS_LEGACY_DB_VERSION ) {
 			return;
 		}
 

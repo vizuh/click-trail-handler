@@ -161,9 +161,13 @@ class SiteHealth {
 				'test'  => array( $this, $service[2] ),
 			);
 		}
-		// Form inspection reads every form of each builder: not in the weekly background check.
-		if ( isset( $tests['direct']['clicutcl_form_mapping'] ) ) {
-			$tests['direct']['clicutcl_form_mapping']['skip_cron'] = true;
+		// Not in the weekly background check: form inspection reads every form of each builder, and
+		// integration evidence reads the distinct integration keys of every stored conversion (no index
+		// covers `integration`, so its cost grows with the touch events table).
+		foreach ( array( 'clicutcl_form_mapping', 'clicutcl_integration_evidence' ) as $heavy ) {
+			if ( isset( $tests['direct'][ $heavy ] ) ) {
+				$tests['direct'][ $heavy ]['skip_cron'] = true;
+			}
 		}
 
 		return $tests;

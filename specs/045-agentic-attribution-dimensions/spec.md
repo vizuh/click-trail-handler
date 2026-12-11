@@ -156,7 +156,7 @@ A person who asks for their data gets the interaction type and conversion origin
 - The four columns exist but the marker is `0` (for example the option was deleted): rows are written without the four values until the next `create_tables()` run sets the marker again. Nothing fails.
 - The marker is `1` but a column was dropped by hand: the `INSERT` fails as any write to a damaged table does today. Not handled by this slice.
 - A WooCommerce order created in the admin has `created_via = admin`: no origin from the commerce rule, so `unknown` unless declared. An order created by other code with an empty `created_via` is `checkout` / `observed`.
-- A site jumping from schema 5 or lower straight to 7 runs the whole upgrade on whatever request comes first, as today; the context rule covers only sites already at schema 6.
+- A site jumping from schema 5 or lower straight to 7: since the 2.0.0 release review the context rule covers every existing install (any stored version), and a site at schema 5 keeps writing touch rows with the 1.x column set until the upgrade runs. Only a fresh install (no stored version) upgrades in whatever request comes first.
 
 ## Requirements
 

@@ -109,13 +109,14 @@ final class Status_Service {
 		);
 
 		if ( $db_version < Installer::DB_VERSION ) {
-			// Spec 045 FR-028 to FR-030: from TOUCH_EVENTS_MIN_DB_VERSION on, conversions are recorded while
-			// the newer schema steps are pending, so the message must not read as "capture stopped".
+			// Spec 045 FR-028 to FR-030, extended by the 2.0.0 release review: from TOUCH_EVENTS_LEGACY_DB_VERSION
+			// (a 1.x table) on, conversions are recorded while the newer schema steps are pending, so the
+			// message must not read as "capture stopped".
 			$result->add_finding(
 				'storage.db_version_behind',
 				'high',
 				'configuration',
-				$db_version >= Installer::TOUCH_EVENTS_MIN_DB_VERSION
+				$db_version >= Installer::TOUCH_EVENTS_LEGACY_DB_VERSION
 					? __( 'A ClickTrail database upgrade is pending. Conversions are still recorded; the columns added by the upgrade stay empty until it runs.', 'click-trail-handler' )
 					: __( 'The ClickTrail database schema is older than this plugin version expects.', 'click-trail-handler' ),
 				array(

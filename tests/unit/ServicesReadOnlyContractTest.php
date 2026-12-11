@@ -1192,19 +1192,22 @@ final class ServicesReadOnlyContractTest extends TestCase {
 	}
 
 	/**
-	 * Spec 045 hand-over: from schema 6 on, conversions are recorded while the schema-7 step is pending, so
-	 * `storage.db_version_behind` keeps its code, severity and context but says capture continues.
+	 * Spec 045 hand-over, extended by the 2.0.0 release review: from schema 5 (a 1.x table) on, conversions
+	 * are recorded while the upgrade is pending, so `storage.db_version_behind` keeps its code, severity and
+	 * context but says capture continues.
 	 */
-	public function test_db_version_behind_says_capture_continues_from_schema_6(): void {
+	public function test_db_version_behind_says_capture_continues_from_schema_5(): void {
 		Services_Test::seed_site();
 
-		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION;
-		$pending = self::with_code( $this->run_op( 'get-status' ), 'storage.db_version_behind' );
-		$this->assertCount( 1, $pending );
-		$this->assertSame( 'high', $pending[0]['severity'] );
-		$this->assertStringContainsString( 'Conversions are still recorded', $pending[0]['message'] );
+		foreach ( array( \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION, \CLICUTCL\Database\Installer::TOUCH_EVENTS_LEGACY_DB_VERSION ) as $version ) {
+			$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = $version;
+			$pending = self::with_code( $this->run_op( 'get-status' ), 'storage.db_version_behind' );
+			$this->assertCount( 1, $pending );
+			$this->assertSame( 'high', $pending[0]['severity'] );
+			$this->assertStringContainsString( 'Conversions are still recorded', $pending[0]['message'] );
+		}
 
-		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION - 1;
+		$GLOBALS['clicktrail_test_options']['clicutcl_db_version'] = \CLICUTCL\Database\Installer::TOUCH_EVENTS_LEGACY_DB_VERSION - 1;
 		$older = self::with_code( $this->run_op( 'get-status' ), 'storage.db_version_behind' );
 		$this->assertCount( 1, $older );
 		$this->assertStringNotContainsString( 'still recorded', $older[0]['message'] );

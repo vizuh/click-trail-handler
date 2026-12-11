@@ -108,7 +108,8 @@ test('the link opens the GitHub copy of ABILITIES.md with rel noopener noreferre
 test('both PHP mappings name the key and the settings config reports the Abilities API', () => {
   assert.ok(/'agents'\s*=>\s*array\(\s*'abilities_enabled'\s*=>\s*! empty\( \$feature_flags\['abilities_enabled'\] \) \? 1 : 0,/.test(ADMIN));
   assert.ok(ADMIN.includes("'abilities_enabled'             => array( $delivery_agents, 'abilities_enabled', ! empty( $delivery_agents['abilities_enabled'] ) ? 1 : 0 ),"));
-  assert.ok(ADMIN.includes("'abilities_api' => function_exists( 'wp_register_ability' ),"));
+  assert.ok(ADMIN.includes("'abilities_api' => Registrar::available(),"));
+  assert.ok(!ADMIN.includes("'abilities_api' => function_exists("), 'the toggle must use the registrar answer, not a bare function_exists check');
 });
 
 test('the flag defaults to off', () => {

@@ -57,7 +57,7 @@ ClickTrail only acts on the paths you turn on and set up in its settings. That i
 
 ## Agent and automation access
 
-From 2.0.0, ClickTrail has read-only `wp clicktrail` commands with JSON output and, on WordPress 6.9+, read-only abilities that stay off until an administrator turns them on under Settings > Delivery. Repair plans are proposals; nothing is applied, and data an agent reads leaves the site. Tested with unit doubles, not yet on a live site; see [README.en.md](README.en.md#agent-and-automation-access).
+From 2.0.0, ClickTrail has read-only `wp clicktrail` commands with JSON output and, on WordPress 6.9+, read-only abilities that stay off until an administrator turns them on under ClickTrail > Settings > Delivery. Repair plans are proposals; nothing is applied, and data an agent reads leaves the site. Tested with unit doubles, not yet on a live site; see [README.en.md](README.en.md#agent-and-automation-access).
 
 ## Consent and privacy
 
@@ -74,7 +74,7 @@ When consent is required, nothing is stored until the visitor agrees. ClickTrail
 
 Having code for an integration is not proof that it works in production. Current status lives in the [integration reference](docs/reference/INTEGRATIONS.md) and the [machine-readable ledger](docs/reference/integration-capabilities.json). The [release-phasing plan](docs/guides/RELEASE-PHASING-AND-INTEGRATION-DOCS.md) shows what gets checked next.
 
-The current release is 1.15.0 on GitHub and WordPress.org. The full reference (click IDs, integrations, installation) lives in [README.en.md](README.en.md); history is in the [changelog](changelog.txt).
+The current release is 2.0.0 on GitHub and WordPress.org. The full reference (click IDs, integrations, installation) lives in [README.en.md](README.en.md); history is in the [changelog](changelog.txt).
 
 ## Documentation By Audience
 

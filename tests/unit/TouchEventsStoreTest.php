@@ -338,7 +338,7 @@ final class TouchEventsStoreTest extends TestCase {
 	}
 
 	public function test_insert_issues_no_query_while_the_schema_upgrade_is_incomplete(): void {
-		$wpdb = $this->install_wpdb( true, 1, \CLICUTCL\Database\Installer::TOUCH_EVENTS_MIN_DB_VERSION - 1 );
+		$wpdb = $this->install_wpdb( true, 1, \CLICUTCL\Database\Installer::TOUCH_EVENTS_LEGACY_DB_VERSION - 1 );
 
 		Touch_Events_Store::record( $this->event_data(), true, 1 );
 

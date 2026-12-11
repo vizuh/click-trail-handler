@@ -370,7 +370,7 @@ The envelopes printed are ClickTrail's own redacted output from fixture data. Th
 
 ### Upgrade from 1.x
 
-`tools/qa/e2e/upgrade-from-1x.sh [plugin-root]`. Environment: `CT_E2E_UPGRADE_FROM` (default `1.16.0`), `CT_E2E_UPGRADE_ZIP` (optional path to a zip of the baseline), `CT_E2E_OUT`.
+`tools/qa/e2e/upgrade-from-1x.sh [plugin-root]`. Environment: `CT_E2E_UPGRADE_FROM` (default `1.15.0`, the last 1.x WordPress.org serves; 1.16.0 was never published), `CT_E2E_UPGRADE_ZIP` (optional path to a zip of the baseline), `CT_E2E_OUT`.
 
 ```text
 1. Pod as in setup.sh (same names, so wp.sh works later), but the web container is started WITHOUT the
@@ -738,7 +738,7 @@ specs/048-agent-readiness-release/
 | Core rejects registration arguments on the pod's WordPress version | `_doing_it_wrong` capture plus the ability list comparison. |
 | No registry access where the work is done | The CI jobs are the runs; the EVIDENCE file is written from their logs and says so. No evidence without a run. |
 | The floating image moves to a WordPress version with different Abilities behaviour | The EVIDENCE file pins what ran; docs say "last verified against". |
-| WordPress.org does not serve the default baseline 1.16.0 | `CT_E2E_UPGRADE_FROM` / `CT_E2E_UPGRADE_ZIP`; FR-041 requires the version WordPress.org actually serves. The script fails with a clear message instead of testing nothing. |
+| WordPress.org does not serve a requested baseline (1.16.0 was never published; the default is 1.15.0) | `CT_E2E_UPGRADE_FROM` / `CT_E2E_UPGRADE_ZIP`; FR-041 requires the version WordPress.org actually serves. The script fails with a clear message instead of testing nothing. |
 | The baseline wrote no touch-event row for a form, so "old rows are listed" has nothing to check | Verifier assertion 6 fails instead of passing vacuously; the seed is then extended (an order flow, or an older code path that writes the table) before the release. |
 | A legitimate upgrade step adds a key inside an existing settings array and the option comparison fails | Differences are reported by key path; a key that the code adds on purpose is added to the allow-list in this plan with the line of code that writes it. A changed existing value is never allow-listed. |
 | The upgrade job makes CI depend on WordPress.org being reachable | `setup.sh` already depends on it for Contact Form 7. |

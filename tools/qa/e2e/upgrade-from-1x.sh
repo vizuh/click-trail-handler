@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Upgrade from a published 1.x version to this checkout (spec 048 US7, FR-040). Usage: upgrade-from-1x.sh [plugin-root]
-# CT_E2E_UPGRADE_FROM: baseline version (default 1.16.0), installed from WordPress.org.
+# CT_E2E_UPGRADE_FROM: baseline version (default 1.15.0, the last 1.x on WordPress.org), installed from WordPress.org.
 # CT_E2E_UPGRADE_ZIP: path to a zip of the baseline, used when WordPress.org does not serve that version.
 # Needs podman, curl, python3 with playwright + chromium. Outputs land in $CT_E2E_OUT (default: a temp dir).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export CT_E2E_PLUGIN="${1:-${CT_E2E_PLUGIN:-$(cd "$HERE/../../.." && pwd)}}"
 OUT="${CT_E2E_OUT:-$(mktemp -d)}"
-FROM="${CT_E2E_UPGRADE_FROM:-1.16.0}"
+FROM="${CT_E2E_UPGRADE_FROM:-1.15.0}"
 CF7_VERSION=6.2.2
 WP_IMAGE="${CT_E2E_WP_IMAGE:-docker.io/library/wordpress:php8.3-apache}"
 DB_ENV=(-e WORDPRESS_DB_HOST=127.0.0.1 -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD=wp -e WORDPRESS_DB_NAME=wp)

@@ -88,7 +88,7 @@ In this skill the conditions above end the current site, not the run, except a `
 <!-- clicktrail:hard-rules -->
 - Use only the operations in the Operations table, on the surface you were given. They are read-only.
 - Run no other WP-CLI command and add no flag that is not shown in this skill. Put nothing between `wp` and `clicktrail` except an alias the operator gave you in this conversation (`@name`) or, on multisite, `--url=<site>`. Do not make up an alias and do not use one that stands for several sites.
-- Do not execute PHP, do not query the database, do not read or write options or transients, do not open or edit files on the site, and do not make HTTP requests to the site or to third parties.
+- Do not execute PHP, do not query the database, do not read or write options or transients, do not open or edit files on the site, and do not make HTTP requests of your own to the site or to third parties; reach the abilities only through the Abilities client the operator gave you.
 - Do not install, activate, update or configure anything. A person does that; you check the result afterwards.
 - Do not create credentials and do not change who or what can reach the abilities.
 - Report only values an envelope contained. Do not reconstruct endpoint addresses, secrets, visitor or session identifiers, emails or phone numbers.

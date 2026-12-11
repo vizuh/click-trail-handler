@@ -3,7 +3,7 @@
 - **Audience**: maintainers and reviewers of `skills/`, and the authors of slices that rename or add operations
 - **Canonical for**: the `clicktrail-*` agent skills, their file contract, the contract test's rules, and the skills archive
 - **Update when**: a skill is added, renamed or removed; a canonical block, a rule or the frontmatter subset changes; an operation in `docs/reference/agent-operations/*.json` is renamed or gains or loses an input
-- **Last verified against version**: source on branch `claude/agentic-046-agent-skills` (spec 046, plugin `1.16.0` plus spec 040); checked by `AgentSkillsContractTest` only. No skill has been run against a live site or a model.
+- **Last verified against version**: `2.0.0` source (spec 046; the skills require `>=2.0.0 <3.0.0`); checked by `AgentSkillsContractTest` only. No skill has been run against a live site or a model.
 
 ## What and where
 

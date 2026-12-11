@@ -256,7 +256,7 @@ Most people who install 2.0.0 already run a 1.x version with stored conversions.
 **Upgrade path (048c)**
 
 - **FR-040**: `tools/qa/e2e/upgrade-from-1x.sh` MUST, in a pod of its own:
-  1. start WordPress without the working copy mounted and install `click-trail-handler` at the baseline version (`CT_E2E_UPGRADE_FROM`, default `1.16.0`) from WordPress.org with `wp plugin install --version`; when WordPress.org does not serve that version, use the zip named by `CT_E2E_UPGRADE_ZIP`, and fail with a clear message when neither is available;
+  1. start WordPress without the working copy mounted and install `click-trail-handler` at the baseline version (`CT_E2E_UPGRADE_FROM`, default `1.15.0`; 1.16.0 was never published) from WordPress.org with `wp plugin install --version`; when WordPress.org does not serve that version, use the zip named by `CT_E2E_UPGRADE_ZIP`, and fail with a clear message when neither is available;
   2. apply the fixture settings of `setup.sh` and record at least one conversion through the existing browser journey (the form flow is required; an order flow is recorded only if it was run);
   3. snapshot every option whose name starts with `clicutcl_`, the row count of every table whose name contains `clicutcl_`, and the `id` list of the touch-event rows;
   4. replace the plugin files with the working copy without running an activation step, and run no `wp` command until step 5 is done;

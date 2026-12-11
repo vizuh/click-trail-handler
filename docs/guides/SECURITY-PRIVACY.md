@@ -569,7 +569,7 @@ ClickTrail 2.0.0 adds two ways for scripts and agents to read the plugin's state
 
 ### The abilities flag
 
-The abilities exist only when `clicutcl_tracking_v2.feature_flags.abilities_enabled` is `1`. It is `0` on fresh installs and on upgrade, and an administrator sets it under Settings > Delivery > "Automation & agent access" ([SETTINGS-AND-ADMIN.md](SETTINGS-AND-ADMIN.md)). With the flag off nothing is registered: no category and no ability, for core REST and for every other consumer of the registry. The flag never grants permission.
+The abilities exist only when `clicutcl_tracking_v2.feature_flags.abilities_enabled` is `1`. It is `0` on fresh installs and on upgrade, and an administrator sets it under ClickTrail > Settings > Delivery > "Automation & agent access" ([SETTINGS-AND-ADMIN.md](SETTINGS-AND-ADMIN.md)). With the flag off nothing is registered: no category and no ability, for core REST and for every other consumer of the registry. The flag never grants permission.
 
 Turning it on opens (see "What enabling opens" in [ABILITIES.md](../reference/ABILITIES.md#what-enabling-opens)):
 

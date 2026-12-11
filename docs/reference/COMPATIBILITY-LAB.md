@@ -3,7 +3,7 @@
 - **Audience**: contributors, maintainers, reviewers, and the authors of specs 045 and 048
 - **Canonical for**: the WordPress Playground lab under `tools/qa/playground/`: its matrix, the scenario file contract, the result file contract, what a lab result means as evidence, and the SQLite storage finding
 - **Update when**: a blueprint pin, a fixture, a scenario expectation kind, the result contract, the runner's exit codes or the lab's run status changes
-- **Last verified against version**: source on branch `claude/agentic-047-playground-compatibility-lab` (spec 047, after plugin `1.16.0`, schema 6)
+- **Last verified against version**: `2.0.0` source (spec 047); PHPUnit doubles and offline blueprint validation only; not run on a live site (probe numbers below are from schema 6, before 2.0.0)
 - **Runtime verification**: offline validation only. The blueprints and scenarios are checked by `npm run test:playground` and `tests/unit/PlaygroundLabFixturesTest.php`; no case has been run from the committed lab and no EVIDENCE file exists. The storage finding below comes from a probe made while writing spec 047 on 2026-12-11.
 
 Commands, environment variables and how to add a case: [`tools/qa/playground/README.md`](../../tools/qa/playground/README.md).

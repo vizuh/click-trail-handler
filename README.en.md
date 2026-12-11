@@ -90,7 +90,7 @@ Paid markers are captured as touch fields too, but they are never the selected c
 - **Extra fields captured**: `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbc`, `fbp`, `_ttp`, `li_gc`, `ga_client_id`, `ga_session_id`
 - **Caching and minification**: on every site, the four ClickTrail script tags (`clicutcl-consent-bridge-js`, `clicutcl-attribution-js`, `clicutcl-consent-js`, `clicutcl-events-js`) carry `nowprocket data-no-optimize="1" data-no-defer="1" data-noptimize="1" data-cfasync="false"`: `nowprocket` (WP Rocket Delay JS), `data-no-optimize="1"` and `data-no-defer="1"` (LiteSpeed Cache), `data-noptimize="1"` (Autoptimize), `data-cfasync="false"` (Cloudflare Rocket Loader). The same scripts are registered on the exclusion filters of WP Rocket (`rocket_delay_js_exclusions`, `rocket_exclude_defer_js`, `rocket_exclude_js`), LiteSpeed Cache (`litespeed_optimize_js_excludes`, `litespeed_optm_js_defer_exc`, `litespeed_optm_gm_js_exc`), Autoptimize (`autoptimize_filter_js_exclude`), Perfmatters (`perfmatters_delay_js_exclusions`, `perfmatters_defer_js_exclusions`, `perfmatters_minify_js_exclusions`), SiteGround Speed Optimizer (`sgo_js_minify_exclude`, `sgo_javascript_combine_exclude`, `sgo_js_async_exclude`), and FlyingPress JS minification (`flying_press_exclude_from_minify:js`); NitroPack adds `data-nitropack-exclude="true"` and `nitropack_js_url_exclude` when active. The inline consent-default snippet carries `nowprocket data-no-defer="1"`. To check: view the page source, confirm every `clicutcl-*.js` tag carries the attributes, and confirm `window.ClickTrail` is defined before submitting a form. Delay-JS features run scripts on the first interaction (WP Rocket lists `keydown`, `mousemove`, `touchstart`, `scroll`, `click`, `input`, `onsubmit`), so a keyboard-only submit still runs them, too late for the landing touch. FlyingPress documents no attribute and no delay or defer filter, only the minification filter above: add `clicutcl` and `clicktrail-consent-mode` to its exclusion field. Source-present / runtime-unverified.
 
-The current release is 1.15.0 on GitHub and WordPress.org. See the [changelog](changelog.txt) for history.
+The current release is 2.0.0 on GitHub and WordPress.org. See the [changelog](changelog.txt) for history.
 
 ## Installation
 
@@ -127,6 +127,8 @@ ClickTrail does not need to be fully enabled on day one. A basic forms or WooCom
 
 Start with `Capture` and the integrations you already use. Add `Events` next if you want browser analytics signals. Add `Delivery` only when you are ready to send data to a collector or advertising endpoint.
 
+The Automation & agent access card also lives in the `Delivery` tab. It is independent of server-side delivery: turning remote read-only access on or off does not send any data to a collector, and WP-CLI needs no setting.
+
 ## Tutorials
 
 - [Lead form attribution](docs/tutorials/01-lead-form-attribution.md)
@@ -138,8 +140,8 @@ Start with `Capture` and the integrations you already use. Add `Events` next if 
 From 2.0.0, scripts and agents can read ClickTrail's state through eleven read-only operations (status, doctor, tracking and delivery health, consent check, integrations, form inspection, attribution summary, conversion list, compatibility, repair plan). All of them need an administrator (`manage_options`), and none of them changes the site.
 
 - **WP-CLI**: `wp clicktrail` commands with JSON output (`--format=json`) and exit codes 0 / 1 / 2, for example `wp clicktrail doctor --fail-on=attention`. See [docs/reference/WP-CLI.md](docs/reference/WP-CLI.md).
-- **WordPress Abilities API (WordPress 6.9+)**: read-only abilities, registered only after an administrator turns on **Settings > Delivery > Automation & agent access**. Remote access is off by default, also after an upgrade. On WordPress 6.5 to 6.8 ClickTrail adds nothing for it. See [docs/reference/ABILITIES.md](docs/reference/ABILITIES.md).
-- **Repair plans**: proposals with a before/after diff; nothing is applied. A person makes each change in the admin screens.
+- **WordPress Abilities API (WordPress 6.9+)**: read-only abilities, registered only after an administrator turns on **ClickTrail > Settings > Delivery > Automation & agent access**. Remote access is off by default, also after an upgrade. On WordPress 6.5 to 6.8 ClickTrail adds nothing for it. See [docs/reference/ABILITIES.md](docs/reference/ABILITIES.md).
+- **Repair plans**: proposals with a before/after diff; nothing is applied. A person makes each change, usually in ClickTrail's admin screens; some proposals point to a form builder, another plugin or site code, and a few name an option key that has no admin control yet.
 - **Site Health**: additional ClickTrail checks and a ClickTrail section under Tools > Site Health > Info.
 
 Data an agent reads leaves the site for the agent host and its model provider. The conversion list and the attribution summary are personal-adjacent. These surfaces are tested with unit doubles; they have not yet been run on a live site, and exposure through MCP adapters or `wp ability run` is not tested. Details: [docs/guides/SECURITY-PRIVACY.md](docs/guides/SECURITY-PRIVACY.md#agent-and-automation-access).

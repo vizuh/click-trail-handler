@@ -783,7 +783,7 @@ namespace {
 				$this->assertIsString( $entry['label'] );
 				$this->assertSame( array( $health, $method ), $entry['test'] );
 				$this->assertTrue( is_callable( $entry['test'] ) );
-				$this->assertSame( 'clicutcl_form_mapping' === $service[2], ! empty( $entry['skip_cron'] ), $service[2] . ': skip_cron' );
+				$this->assertSame( in_array( $service[2], array( 'clicutcl_form_mapping', 'clicutcl_integration_evidence' ), true ), ! empty( $entry['skip_cron'] ), $service[2] . ': skip_cron' );
 			}
 			$this->assertArrayNotHasKey( 'async', ( new SiteHealth() )->add_tests( array() ) );
 		}

@@ -32,6 +32,15 @@ class Installer {
 	public const TOUCH_EVENTS_MIN_DB_VERSION = 6;
 
 	/**
+	 * Oldest schema the touch-events write path still writes to: the 1.15.0 and 1.16.0 table, with
+	 * the `blog_event_key` unique key but without the schema-6 columns. While an upgrade from 1.x is
+	 * pending, Touch_Events_Store::record() leaves out the schema-6 and schema-7 columns, so
+	 * conversions keep being recorded until a wp-admin screen load, cron run or WP-CLI command
+	 * finishes the upgrade.
+	 */
+	public const TOUCH_EVENTS_LEGACY_DB_VERSION = 5;
+
+	/**
 	 * Option key for the installed schema version.
 	 */
 	public const DB_VERSION_OPTION = 'clicutcl_db_version';
@@ -204,9 +213,11 @@ class Installer {
 			return;
 		}
 
-		// A site at schema 6 already records and lists conversions; the schema-7 step only adds
-		// optional columns, so its ALTER TABLE never runs inside a visitor's request.
-		if ( $installed >= self::TOUCH_EVENTS_MIN_DB_VERSION && ! self::is_upgrade_context() ) {
+		// An existing install keeps recording conversions while an upgrade is pending (from schema 5
+		// with the legacy column set, from schema 6 without the optional schema-7 columns), so the
+		// ALTER TABLE on a possibly large touch table never runs inside a visitor's request. Only a
+		// site that never recorded a version (a fresh install) upgrades in any request.
+		if ( $installed > 0 && ! self::is_upgrade_context() ) {
 			return;
 		}
 
@@ -228,7 +239,7 @@ class Installer {
 	}
 
 	/**
-	 * Whether this request may run a schema upgrade on a site already at TOUCH_EVENTS_MIN_DB_VERSION:
+	 * Whether this request may run a schema upgrade on an existing install:
 	 * WP-CLI, cron, or a wp-admin request by a logged-in user who can manage options that is neither
 	 * admin-ajax.php nor admin-post.php. Visitors call both: front-end forms post to admin-post.php
 	 * (`admin_post_nopriv_*`), and is_admin() is true there as it is for admin-ajax.php. The user check

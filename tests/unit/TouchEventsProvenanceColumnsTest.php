@@ -274,6 +274,8 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 	// ----- Schema source (FR-016, FR-017, FR-029, FR-031, BC-006) -----
 
 	public function test_schema_constants(): void {
+		$this->assertSame( 5, Installer::TOUCH_EVENTS_LEGACY_DB_VERSION );
+		$this->assertSame( array( 'intake', 'integration', 'landing_path' ), Touch_Events_Store::SCHEMA_6_COLUMNS );
 		$this->assertSame( 7, Installer::DB_VERSION );
 		$this->assertSame( 6, Installer::TOUCH_EVENTS_MIN_DB_VERSION );
 		$this->assertContains( 'clicutcl_touch_events_provenance_ready', Installer::UNINSTALL_OPTION_NAMES );
@@ -303,7 +305,7 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 		$this->assertSame( 1, preg_match( '/function maybe_upgrade\(\) \{(.*?)\n\t\}/s', $source, $method ) );
 		$body = $method[1];
 
-		$context = strpos( $body, '$installed >= self::TOUCH_EVENTS_MIN_DB_VERSION && ! self::is_upgrade_context()' );
+		$context = strpos( $body, '$installed > 0 && ! self::is_upgrade_context()' );
 		$this->assertNotFalse( $context );
 		$this->assertLessThan( strpos( $body, 'self::create_tables()' ), $context );
 		$this->assertLessThan( strpos( $body, "set_transient( 'clicutcl_db_upgrade_attempt'" ), $context );
@@ -458,11 +460,16 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 			'schema 6, wp-admin screen, anonymous'    => array( 6, array( 'admin' => true ), false ),
 			'schema 6, wp-admin index.php, anonymous' => array( 6, array( 'admin' => true, 'pagenow' => 'index.php' ), false ),
 			'schema 6, wp-admin screen, subscriber'   => array( 6, array( 'admin' => true, 'pagenow' => 'profile.php', 'user' => 'subscriber' ), false ),
-			'schema 5, admin-post.php'                => array( 5, array( 'admin' => true, 'pagenow' => 'admin-post.php' ), true ),
+			'schema 5, admin-post.php'                => array( 5, array( 'admin' => true, 'pagenow' => 'admin-post.php' ), false ),
 			'schema 6, cron'                          => array( 6, array( 'cron' => true ), true ),
 			'schema 6, WP-CLI'                        => array( 6, array( 'cli' => true ), true ),
-			'schema 5, front end'                     => array( 5, array(), true ),
-			'schema 5, wp-admin screen, anonymous'    => array( 5, array( 'admin' => true ), true ),
+			'schema 5 (1.x), front end'               => array( 5, array(), false ),
+			'schema 5 (1.x), REST or admin-ajax.php'  => array( 5, array( 'admin' => true, 'ajax' => true ), false ),
+			'schema 5, wp-admin screen, anonymous'    => array( 5, array( 'admin' => true ), false ),
+			'schema 5, wp-admin screen'               => array( 5, array( 'admin' => true, 'user' => 'manager' ), true ),
+			'schema 5, cron'                          => array( 5, array( 'cron' => true ), true ),
+			'schema 5, WP-CLI'                        => array( 5, array( 'cli' => true ), true ),
+			'schema 3, front end'                     => array( 3, array(), false ),
 			'never installed, front end'              => array( 0, array(), true ),
 			'schema 7, wp-admin screen'               => array( 7, array( 'admin' => true, 'user' => 'manager' ), false ),
 		);
@@ -475,7 +482,7 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 	 * @param array<string,bool|string> $context Request context.
 	 * @param bool                      $runs    Whether create_tables() runs.
 	 */
-	public function test_maybe_upgrade_runs_on_a_schema_6_site_only_in_admin_cron_or_cli( int $version, array $context, bool $runs ): void {
+	public function test_maybe_upgrade_runs_on_an_existing_install_only_in_admin_cron_or_cli( int $version, array $context, bool $runs ): void {
 		$options = $version > 0 ? array( 'clicutcl_db_version' => $version ) : array();
 		$result  = $this->probe( 'maybe_upgrade', $options, array_merge( self::schema6_columns(), Interaction_Classifier::COLUMNS ), $context );
 
@@ -540,8 +547,22 @@ final class TouchEventsProvenanceColumnsTest extends TestCase {
 		}
 	}
 
-	public function test_below_schema_6_nothing_is_written(): void {
+	public function test_schema_5_from_1x_writes_the_legacy_columns_while_the_upgrade_is_pending(): void {
 		$wpdb = $this->site( 5, 1 );
+
+		Touch_Events_Store::record( $this->event( array( 'form' => array( 'platform' => 'wpforms' ) ) ), true, 1, 'server' );
+
+		$inserts = $wpdb->matching( 'INSERT INTO wp_clicutcl_touch_events' );
+		$this->assertCount( 1, $inserts );
+		$this->assertStringContainsString( '(blog_id, visitor_id, session_id, event_name, event_id, event_key, funnel_stage, source_channel, touch_source, touch_medium, touch_campaign, ft_source, ft_medium, ft_campaign, order_id, amount, currency, created_at)', $inserts[0] );
+		foreach ( array_merge( Touch_Events_Store::SCHEMA_6_COLUMNS, Interaction_Classifier::COLUMNS ) as $column ) {
+			$this->assertStringNotContainsString( $column, $inserts[0] );
+		}
+		$this->assertStringContainsString( 'ON DUPLICATE KEY UPDATE id = id', $inserts[0] );
+	}
+
+	public function test_below_schema_5_nothing_is_written(): void {
+		$wpdb = $this->site( 4, 1 );
 
 		Touch_Events_Store::record( $this->event(), true, 1, 'server' );
 

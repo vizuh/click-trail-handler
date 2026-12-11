@@ -3,7 +3,7 @@
 - **Audience**: contributors, maintainers, reviewers, and the authors of the agent and CLI surfaces (041, 042) and of the agent skills (046)
 - **Canonical for**: the `plan-repair` operation, `CLICUTCL\Services\Repair_Planner`, the repair-plan contract (`clicktrail/repair-plan.v1`), its rule table, admin locations, step codes and risk codes
 - **Update when**: a rule, a target, an admin location, a step or risk code, an input or output field, a bound or the source list changes; or the settings app renames a tab, card or control a rule points at
-- **Last verified against version**: source on branch `claude/agentic-044-repair-planner` (spec 044, after spec 040); PHPUnit doubles only; no real-site run
+- **Last verified against version**: `2.0.0` source (spec 044); PHPUnit doubles only; not run on a live site
 
 ## What it is and is not
 
