@@ -464,13 +464,19 @@ Additional admin surfaces:
 
 - dashboard widget: quick status summary
   - on WooCommerce sites, for users who can `manage_woocommerce`, an "Order Attribution" row per window (last 7 and 30 days): "x of y orders carry attribution", with orders placed without marketing consent counted separately and left out of y; hidden when WooCommerce is inactive or a window has no orders
-- Site Health tests:
-  - cache/conflict detection
-  - admin heartbeat visibility
-  - attribution cookie visibility
+- Site Health tests (every ClickTrail test is listed on the Status tab with a "ClickTrail" badge):
+  - cache/conflict detection: the same layers as the Diagnostics conflict scan, read through the compatibility service
+  - admin heartbeat visibility: informational, `good` in every state ("not recorded in the last 24 hours" is expected until a ClickTrail admin screen is opened)
+  - attribution cookie visibility: informational, `good` in every state ("not in this admin request" is expected unless you arrived from a tagged link)
+  - attribution capture evidence (`clicutcl_capture_evidence`): whether a stored conversion or recent WooCommerce orders carry campaign data; never `recommended` on a site without conversions (until tracking health reports whether any conversion is stored, that state shows "No stored conversion carries campaign data yet" as `good`)
+  - form attribution fields (`clicutcl_form_mapping`): forms of Gravity Forms, WPForms, Formidable Forms and Forminator with all, some or none of the `ct_*` fields; not run in the weekly background check
+  - integrations runtime evidence (`clicutcl_integration_evidence`): detected integrations with capture off, detected but not runtime-tested, or with stored conversions
+  - Consent Mode verification (`clicutcl_consent_verification`): consent source against the detected consent plugins; an enabled Consent Mode always needs a browser check
+  - server-side delivery queue (`clicutcl_delivery_backlog`): queue counts and pending deliveries past the retry interval; `good` while delivery is off
   - conversion semantics (`good` in both modes): which `purchase_trigger` and `thank_you_lead` apply, the migration-notes pointer in legacy mode, and a hint when a block theme's WooCommerce order-confirmation template lacks the "Additional information" block
 - setup wizard step 3: with WooCommerce or EDD active, the summary adds "Purchases: counted when the order is paid" or "Purchases: counted at the thank-you page"
   - WooCommerce order attribution coverage (WooCommerce only): recommended when fewer than 50% of the last 7 days' eligible orders carry attribution, judged only from 10 eligible orders; consent-denied orders are excluded. The threshold and minimum are filterable (`clicutcl_attribution_coverage_threshold`, `clicutcl_attribution_coverage_min_orders`); there is no settings screen for them
+- Site Health > Info: a ClickTrail section (administrators only) with version, schema, modules, compatibility and delivery queue state; the endpoint host and the last delivery error are left out of the copied report. Field list in `docs/guides/OPERATIONS-RUNBOOK.md`, "Site Health > Info"
 
 ## Network Settings
 
