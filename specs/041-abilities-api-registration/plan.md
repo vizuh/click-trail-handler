@@ -74,7 +74,7 @@ Assumptions (not verifiable from what was read):
 | `Services\Operations::all(): array` | list of operation arrays in stable order, merged from provider classes that exist. The 040 plan does not say whether a reserved name with no provider also appears in it (`reserved()` lists those); such an entry has no callable, so `is_registrable()` skips it either way | source of abilities |
 | operation array (040 FR-034) | `id: string`, `ability: ?string`, `cli: ?string`, `label: string`, `description: string`, `schema: string`, `input_schema: array`, `output_schema: array`, `capability: string`, `readonly: bool`, `callable: callable` (absent or null on a reserved entry) | one ability each |
 | `Services\Operations::run( string $id, array $input, Access $access, ?int $now = null )` | returns `array` (the envelope) or `\WP_Error`. Checks `$access` first (`clicktrail_forbidden`, 403), returns `clicktrail_operation_unavailable` for a reserved id, `clicktrail_invalid_input` for a bad enum or date; clamps out-of-range numbers with warning `input.clamped`; ignores unknown keys. The single clamp and validation point | execute callback; `$now` is not passed |
-| `Services\Access` | `final`, `__construct( bool $is_cli )`, `static from_runtime(): self`, instance `check( string $capability = self::CAPABILITY )` returning `true` or `\WP_Error( 'clicktrail_forbidden' )`; never exits, never sends JSON. Operator mode only from `from_runtime()` under 040 FR-010 | permission and execute callbacks, always as `new Access( false )` |
+| `Services\Access` | `final`, private constructor; `static from_runtime(): self`, `static for_current_user(): self` (never operator), `static operator(): self` (call sites restricted to `includes/Services/class-access.php`, `includes/CLI/`, `tests/`); instance `check( string $capability = self::CAPABILITY )` returning `true` or `\WP_Error( 'clicktrail_forbidden' )`; never exits, never sends JSON. Operator mode only from `from_runtime()` under 040 FR-010 and `operator()` | permission and execute callbacks, always as `Access::for_current_user()` (as built; the draft said `new Access( false )`) |
 | catalog `input_schema` (040 plan, operation definition) | only `type`, `properties`, `enum`, `default`, `description`, `format`; no `minimum` / `maximum` / `pattern` / `additionalProperties`; bounds stated in `description` | registered as is (FR-010); checked by FR-018 |
 | `docs/reference/agent-operations/core.json` | `operations[]` with `id`, `ability`, `cli`, `readonly`, `capability`, the schemas; `reserved[]` with `status: planned` | snapshot the test compares names against |
 
@@ -162,7 +162,7 @@ No ClickTrail action or filter is added.
 
 Callback behaviour:
 
-Both closures share one `$access = new Access( false )` (non-operator), created in `ability_args()`:
+Both closures share one `$access = Access::for_current_user()` (non-operator; 040's constructor is private), created in `ability_args()`:
 
 - `permission_callback`: `return true === $access->check( $operation['capability'] );`
 - `execute_callback`: coerce non-array input to `array()`; inside `try`, `return Operations::run( $operation['id'], $input, $access );` (array envelope or `WP_Error`, unchanged; no `$now`, no `to_array()`); `Throwable` -> `new WP_Error( 'clicktrail_ability_failed', __( 'The ClickTrail operation could not be completed.', 'click-trail-handler' ) )`. The `clicktrail_` error-code prefix matches the 040 codes.
@@ -179,7 +179,7 @@ Owned by 040's `Core_Operations`; reproduced here because this slice's tests and
 | `clicktrail/list-integrations` | `kind: enum` | - |
 | `clicktrail/get-tracking-health` | none | - |
 | `clicktrail/get-attribution-summary` | `days: integer`, `model: enum`, `event: enum` | `days` 1 to 90, default 30; at most 5 000 rows walked, at most 50 groups; `truncated` when the row cap is reached |
-| `clicktrail/list-conversions` | `per_page: integer`, `page: integer`, `from`, `to` (`format: date`), `integration: string`, `event: enum`, `status: enum`, `include_order_id: boolean` | `per_page` 1 to 100, default 20; `page` 1 to 500; `order_id` only when `include_order_id` is true |
+| `clicktrail/list-conversions` | `per_page: integer`, `page: integer`, `from`, `to` (`format: date`), `integration: string`, `event: enum`, `status: enum`, `include_order_id: boolean` | `per_page` 1 to 100, default 20; `page` 1 to 100 (`Conversions_Service::MAX_PAGE` as built; the draft said 500); `order_id` only when `include_order_id` is true |
 | `clicktrail/get-delivery-health` | none | - |
 | `clicktrail/inspect-form` | `builder: enum`, `form_id: integer`, `limit: integer` | `limit` 1 to 100, default 50; `truncated` when more forms exist |
 | `clicktrail/check-consent` | none | - |

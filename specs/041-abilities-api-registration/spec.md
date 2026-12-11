@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft. Nothing is implemented. `includes/Services/` (spec 040) does not exist on `main` @ `5a77d42`, so every 040 class, method and file named here is the contract this slice expects, not code that was read. Names and signatures follow `specs/040-application-services/plan.md` ("Classes", "Operations", "Envelope contract") and `spec.md` there, as revised after the 2026-12-11 PM / PO / security review. Revised after that review; see "Review decisions" at the end.
+**Status**: Implemented on branch `claude/agentic-041-abilities-api-registration` (on the merged 040 work). Tested with PHPUnit and Abilities API doubles (`tests/unit/AbilitiesRegistrarTest.php`); not run on WordPress. Where this spec and the 040 code disagreed, the code was followed; see "Implementation notes" in `tasks.md`. Revised after the 2026-12-11 PM / PO / security review; see "Review decisions" at the end.
 
 **Input**: Release plan for agent readiness, slice 041: "Register read-only clicktrail/* abilities from the operations catalog". Depends on 040-application-services. Related slices: 042 (WP-CLI), 044 (repair planner provider), 048 (admin toggle, parity gate, real-WordPress evidence).
 
