@@ -93,6 +93,11 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/Services/class-redactor.php`: `Redactor`, bounding and redaction of error text, visitor text, hosts and keys
 - `includes/Services/class-conflict-scan.php`: `Conflict_Scan`, the Conflict Scan moved out of the diagnostics trait; `legacy_report()` feeds the Diagnostics screen (findings now carry a stable `code`), `build()` returns the envelope
 - `includes/Services/class-surfaces.php`: `Surfaces::boot()`, the seam `clicutcl.php` calls at load for the future agent and CLI surfaces
+- `includes/Services/class-status-service.php`, `class-integrations-service.php`, `class-tracking-health-service.php`, `class-attribution-summary-service.php`, `class-conversions-service.php`, `class-delivery-health-service.php`, `class-form-inspection-service.php`, `class-consent-check-service.php`, `class-compatibility-service.php`: the nine read-only services; each has `build( $input, $now )`, `input_schema()` and `output_schema()` and reuses `Conversions_Query`, `Setup_Detector`, `Form_Field_Connector`, `Order_Attribution_Coverage` and `Queue` without new SQL
+- `includes/Services/class-doctor-service.php`: `Doctor_Service`, seven sections merged into one envelope (findings carry `source`)
+- `includes/Services/class-operations.php`: `Operations`, the catalog (`all`, `get`, `reserved`, `export`) and `run()`, the single place that checks access, validates and clamps input and calls a service
+- `includes/Services/class-core-operations.php`: `Core_Operations`, the ten core operation definitions (id, ability name, CLI path, schemas)
+- `docs/reference/agent-operations/core.json`: the exported core catalog; contract in [APPLICATION-SERVICES.md](../reference/APPLICATION-SERVICES.md)
 
 ### Server-side delivery
 

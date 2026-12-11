@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft. Nothing in this spec has been implemented or run. Statements about existing code were read from `main` @ `5a77d42` (plugin 1.16.0); statements about the Abilities API were read from the WordPress 7.2 stubs, not from a running site.
+**Status**: Implemented on branch `claude/agentic-040-application-services` (040a and 040b). Verified with PHPUnit and the WordPress stubs of `tests/bootstrap.php` only, plus phpcs, PHPStan, the quality ratchet, `npm run smoke`, `npm run test:admin` and `npm run test:quality`; PHPCompatibility was not available in the build environment. Nothing was run on a real WordPress site, with a real form builder, WooCommerce or the Abilities API. Deviations from this spec and plan.md are listed under "Implementation notes" in tasks.md. Statements about existing code were read from `main` @ `5a77d42` (plugin 1.16.0); statements about the Abilities API were read from the WordPress 7.2 stubs, not from a running site.
 
 **Input**: Release plan for agent readiness (specs 040 to 048). This is the wave 1 slice; 041 to 047 depend on it and 048 integrates them.
 

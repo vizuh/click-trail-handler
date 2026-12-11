@@ -67,6 +67,8 @@ If you are new to the plugin, read these in order:
 
 - [reference/REST-API.md](reference/REST-API.md): active routes, auth model, and diagnostics endpoints
 - [reference/HOOKS-REFERENCE.md](reference/HOOKS-REFERENCE.md): public actions and filters
+- [reference/APPLICATION-SERVICES.md](reference/APPLICATION-SERVICES.md): read-only application services, operations catalog, envelope, finding codes, access, redaction and data classification (not exposed yet)
+- [reference/agent-operations/](reference/agent-operations/): exported operation catalogs (`core.json`), compared by `OperationsCatalogSnapshotTest`
 - [reference/INTEGRATIONS.md](reference/INTEGRATIONS.md): current evidence-labelled integration model and implementation notes
 - [reference/integration-capabilities.json](reference/integration-capabilities.json): capability/evidence ledger used before public claims
 - [reference/FEATURE-REGISTRY.md](reference/FEATURE-REGISTRY.md): internal capability and destination registry used by admin, dispatcher, docs, and smoke coverage
