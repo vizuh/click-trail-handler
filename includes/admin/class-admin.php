@@ -21,7 +21,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-consent-mode.php';
 require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-diagnostics-ajax.php';
 require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-pages.php';
 
@@ -29,7 +28,6 @@ require_once CLICUTCL_DIR . 'includes/admin/traits/trait-admin-pages.php';
  * Class Admin
  */
 class Admin {
-	use Admin_Consent_Mode_Trait;
 	use Admin_Diagnostics_Ajax_Trait;
 	use Admin_Pages_Trait;
 

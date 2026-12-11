@@ -56,7 +56,6 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/admin/class-clicutcl-woocommerce-admin.php`
 - `includes/admin/traits/trait-admin-pages.php`
 - `includes/admin/traits/trait-admin-diagnostics-ajax.php`
-- `includes/admin/traits/trait-admin-consent-mode.php`
 
 ### API
 

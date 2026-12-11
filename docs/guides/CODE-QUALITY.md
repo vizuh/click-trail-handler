@@ -32,7 +32,7 @@ CI enforces these on every PR (`docs/adr/0001-enforceable-quality-gates.md`):
 - Advisory: `tools/qa/new-tests-on-base.sh` reports added test files that already pass on the base
   commit.
 
-Current debt to burn down: 250 `phpcs:ignore` / `phpcs:disable` annotations in plugin PHP (most are
+Current debt to burn down: 245 `phpcs:ignore` / `phpcs:disable` annotations in plugin PHP (most are
 justified WordPress.org Plugin Check false positives) and the PHPStan baseline.
 
 ## Current Maintenance Hotspots
