@@ -913,5 +913,13 @@ transport attempts, subject to existing queue retention. Explicit denial marks t
 row failed; a current unexpired grant allows delivery. Worker geography is ignored.
 Consent-disabled or relaxed sites preserve delivery without this lookup.
 
+Queued WooCommerce and EDD order events are no exception: the order's checkout
+snapshot decides only their first send, and the copy it carries on the queued row
+is not authority. A queued server `purchase` or WooCommerce order milestone already
+counts as sent for the order (its marker is set), so nothing dispatches it again.
+Under strict or geo consent without this integration such a row is never
+delivered, and queue retention (`clicutcl_queue_retention_days`, default 7 days)
+removes it.
+
 `clicutcl_dispatch_in_environment` applies equally to initial and queued sends:
 local/development environments block delivery unless explicitly overridden.

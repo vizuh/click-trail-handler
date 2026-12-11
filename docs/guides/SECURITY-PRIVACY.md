@@ -24,7 +24,7 @@ These are not claims that the behavior is fixed. They are release gates for the 
 - Same-tab listeners receive `ct:consentResolved`; other tabs receive the canonical decision through the
   browser `storage` event. Browser/CMP and queue/retry coverage below remains a focused VM boundary test,
   not a full browser or WordPress E2E proof.
-- Thank-you purchase processing now checks current visitor consent before reading stored attribution or emitting `dataLayer`; denial/unknown and grant entry paths have focused PHP tests. Form/Woo posted attribution and full browser/CMP revocation still need live verification. Strict/geo queued retries require a durable subject-consent resolver; missing authority defers without sending or consuming transport attempts.
+- Thank-you purchase processing now checks current visitor consent before reading stored attribution or emitting `dataLayer`; denial/unknown and grant entry paths have focused PHP tests. Form/Woo posted attribution and full browser/CMP revocation still need live verification. Strict/geo queued retries require a durable subject-consent resolver; missing authority defers without sending or consuming transport attempts. Queued WooCommerce and EDD order events are included, and their order marker already counts them as sent, so without a resolver they are never delivered.
 - Woo traces can retain identity metadata; ClickTrail now covers its Woo order-meta lifecycle through an explicit allowlist and automated contract tests, subject to live Woo runtime verification.
 - Browser conversion tokens and external form messages do not prove a real action or provider confirmation.
 - Webhook identity/timestamp/replay semantics still require hardening. The sGTM preview probe validates the admin-posted loader and collector URLs (http/https, `wp_http_validate_url()`) and fetches them with `wp_safe_remote_request()` (unsafe URLs rejected, 2 redirects); that is unit-tested and runtime-unverified.
@@ -62,7 +62,7 @@ Current source behavior (audit status):
   mismatched cookie prints nothing and is still expired. A page that prints a queued event sends `nocache_headers()` and
   defines `DONOTCACHEPAGE`, so a page cache or CDN does not replay one visitor's event to others. A signed value has no
   expiry of its own: a visitor can replay their own captured cookie to their own browser
-- initial server-side dispatch checks consent; queued retries resolve current subject consent through `clicutcl_queue_consent_snapshot`, never worker cookies. No built-in subject registry exists: strict/geo retries remain pending without authoritative resolution, bounded by queue retention. Explicit withdrawal blocks delivery; unknown or expired authority defers without consuming attempts.
+- initial server-side dispatch checks consent; queued retries resolve current subject consent through `clicutcl_queue_consent_snapshot`, never worker cookies. No built-in subject registry exists: strict/geo retries remain pending without authoritative resolution, bounded by queue retention. Explicit withdrawal blocks delivery; unknown or expired authority defers without consuming attempts. This includes queued WooCommerce and EDD order events: the order's checkout snapshot decides only their first send, and the order already counts a queued `purchase` or milestone as sent, so nothing re-dispatches it.
 
 ## Consent Sources
 

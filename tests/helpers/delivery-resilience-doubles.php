@@ -46,23 +46,30 @@ namespace CLICUTCL\Database {
 	}
 }
 
+// A test that drives an integration loads the real settings and order-privacy classes first.
 namespace CLICUTCL\Settings {
-	class Attribution_Settings {
-		public function get_cookie_duration() {
-			return 90;
+	if ( ! class_exists( Attribution_Settings::class, false ) ) {
+		class Attribution_Settings {
+			public function get_cookie_duration() {
+				return 90;
+			}
 		}
 	}
 }
 
 namespace CLICUTCL\Privacy {
-	class Woo_Order_Privacy {
-		public function purge_expired_order_metadata( $days ) {
-			return array();
+	if ( ! class_exists( Woo_Order_Privacy::class, false ) ) {
+		class Woo_Order_Privacy {
+			public function purge_expired_order_metadata( $days ) {
+				return array();
+			}
 		}
 	}
-	class Edd_Order_Privacy {
-		public function purge_expired_order_metadata( $days ) {
-			return array();
+	if ( ! class_exists( Edd_Order_Privacy::class, false ) ) {
+		class Edd_Order_Privacy {
+			public function purge_expired_order_metadata( $days ) {
+				return array();
+			}
 		}
 	}
 	class User_Registration_Privacy {

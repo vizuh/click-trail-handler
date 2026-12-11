@@ -506,6 +506,11 @@ Consent source for server-side order events (`order_paid`, `order_refunded`,
   sends nothing
 - a consent-skipped order event writes no trace snapshot; it increments the
   `consent_denied` failure-telemetry counter
+- this rule decides the first send only. A queued retry follows the queue's own
+  check: under strict or geo consent it needs `clicutcl_queue_consent_snapshot`
+  (see HOOKS-REFERENCE.md), and without it the row is never sent while the
+  order's marker already counts the queued server `purchase` or milestone as
+  sent; queue retention then removes the row (spec 014 plan, Risks)
 - EDD orders use this rule for the server `purchase` (receipt and `paid` status
   hook), with EDD's own request context (see Easy Digital Downloads below); an
   EDD consent skip increments no counter
