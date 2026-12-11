@@ -1,0 +1,90 @@
+name: Quality Gates
+
+# Enforced engineering constraints (docs/adr/0001-enforceable-quality-gates.md):
+# PHPStan with a shrink-only baseline, the quality ratchet against the base commit, and an
+# advisory report on whether new tests fail without the change.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  phpstan:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          tools: composer
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Run PHPStan
+        run: composer run phpstan
+
+  ratchet:
+    name: Quality ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Test the ratchet itself
+        run: npm run test:quality
+
+      - name: Compare quality gates with the base commit
+        env:
+          QUALITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          QUALITY_EXCEPTION: ${{ contains(github.event.pull_request.labels.*.name, 'quality-exception') && '1' || '' }}
+        run: |
+          if [ -z "$QUALITY_BASE" ] || [ "$QUALITY_BASE" = "0000000000000000000000000000000000000000" ]; then
+            QUALITY_BASE="$(git rev-parse HEAD^1)"
+          fi
+          node tools/qa/quality-ratchet.js --base "$QUALITY_BASE"
+
+  new-tests-on-base:
+    name: New tests on base (advisory)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          tools: composer
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Run added test files against the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash tools/qa/new-tests-on-base.sh "$BASE_SHA"

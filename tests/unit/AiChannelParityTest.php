@@ -20,15 +20,18 @@ use PHPUnit\Framework\TestCase;
 final class AiChannelParityTest extends TestCase {
 
 	/**
-	 * Cases from tests/fixtures/ai-channel/cases.json.
+	 * Cases from tests/fixtures/ai-channel/cases.json and tests/fixtures/channel-medium/cases.json.
 	 *
 	 * @return array<string, array{0: array<string,string>, 1: string, 2: string}>
 	 */
 	public function cases(): array {
-		$fixture = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/ai-channel/cases.json' ), true, 512, JSON_THROW_ON_ERROR );
-		$rows    = array();
-		foreach ( $fixture['cases'] as $case ) {
-			$rows[ $case['id'] ] = array( $case['params'], $case['referrer'], $case['expected'] );
+		$rows = array();
+		// channel-medium (#261): utm_medium cases, also read by UtmLinkBuilderTest.
+		foreach ( array( 'ai-channel', 'channel-medium' ) as $name ) {
+			$fixture = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/' . $name . '/cases.json' ), true, 512, JSON_THROW_ON_ERROR );
+			foreach ( $fixture['cases'] as $case ) {
+				$rows[ $case['id'] ] = array( $case['params'], $case['referrer'], $case['expected'] );
+			}
 		}
 		return $rows;
 	}

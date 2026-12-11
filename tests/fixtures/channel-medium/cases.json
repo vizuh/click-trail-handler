@@ -1,0 +1,18 @@
+{
+  "notes": "Channel-label cases with utm_medium (#261). Read by tools/qa/ai-channel.test.js (real clicutcl-attribution.js, lt_channel), tests/unit/AiChannelParityTest.php (Gf_Channel_Resolver::resolve) and tests/unit/UtmLinkBuilderTest.php (the Settings UTM link builder's channel check). Both classifiers share the paid-medium step since #266.",
+  "cases": [
+    { "id": "email-medium-is-unknown", "params": { "utm_source": "newsletter", "utm_medium": "email", "utm_campaign": "december" }, "referrer": "", "expected": "Unknown" },
+    { "id": "social-medium-is-unknown", "params": { "utm_source": "facebook", "utm_medium": "social" }, "referrer": "", "expected": "Unknown" },
+    { "id": "cpm-is-not-a-paid-medium", "params": { "utm_source": "newsletter", "utm_medium": "cpm" }, "referrer": "", "expected": "Unknown" },
+    { "id": "paid-dash-social-is-not-a-paid-medium", "params": { "utm_source": "linkedin", "utm_medium": "paid-social" }, "referrer": "", "expected": "Unknown" },
+    { "id": "ai-source-with-referral-medium", "params": { "utm_source": "chatgpt.com", "utm_medium": "referral" }, "referrer": "", "expected": "ChatGPT" },
+    { "id": "hubspot-source-with-email-medium", "params": { "utm_source": "hubspot", "utm_medium": "email" }, "referrer": "", "expected": "HubSpot" },
+    { "id": "gclid-with-cpc", "params": { "gclid": "g1", "utm_source": "google", "utm_medium": "cpc" }, "referrer": "", "expected": "Google Ads" },
+    { "id": "fbclid-with-paid-social", "params": { "fbclid": "f1", "utm_source": "facebook", "utm_medium": "paid_social" }, "referrer": "", "expected": "Facebook Ads" },
+    { "id": "fbclid-with-paid", "params": { "fbclid": "f1", "utm_source": "facebook", "utm_medium": "paid" }, "referrer": "", "expected": "Facebook Ads" },
+    { "id": "ai-source-without-medium", "params": { "utm_source": "chatgpt" }, "referrer": "", "expected": "ChatGPT" },
+    { "id": "google-cpc-without-click-id", "params": { "utm_source": "google", "utm_medium": "cpc" }, "referrer": "", "expected": "Google Ads" },
+    { "id": "fbclid-with-ppc", "params": { "fbclid": "f1", "utm_source": "facebook", "utm_medium": "ppc" }, "referrer": "", "expected": "Facebook Ads" },
+    { "id": "paidsearch-unknown-source", "params": { "utm_source": "newsletter", "utm_medium": "paidsearch" }, "referrer": "", "expected": "Paid Search" }
+  ]
+}

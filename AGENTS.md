@@ -25,6 +25,10 @@ It defines:
 - `docs/architecture/`: runtime, storage, event flow, file map
 - `docs/reference/`: routes, hooks, integrations
 - `docs/guides/`: admin IA, security, operations, quality
+- `docs/adr/`: accepted architectural and engineering decisions
+- `specs/`: feature requirements (Spec Kit)
+- `tests/`, `tools/qa/`: executable behaviour contracts
+- `phpcs.xml.dist`, `phpstan.neon.dist`, `.github/workflows/`: enforced code rules and gates
 - `.github/PULL_REQUEST_TEMPLATE.md`: PR checklist
 - `tools/qa/e2e/`: throwaway-WordPress E2E harness (`README.md`) and dated runtime evidence (`EVIDENCE-*.md`)
 
@@ -76,6 +80,9 @@ It defines:
   - update `docs/architecture/CODE-MAP.md`
 - Quality, cleanup, or dead-code changes that affect repo posture:
   - update `docs/guides/CODE-QUALITY.md`
+- Quality-gate changes (new check, new metric, changed threshold):
+  - update or add an ADR under `docs/adr/`
+  - update the Quality Gates section below
 
 ## Safe Defaults for Agents
 
@@ -85,6 +92,62 @@ It defines:
 - Keep deep technical docs in English.
 - Keep contributor entry docs and product entry docs aligned across English and Portuguese.
 - Do not treat redirect stubs as canonical docs.
+
+## Quality Gates
+
+Rules here are enforced in CI where a check can express them (`.github/workflows/quality-gates.yml`,
+`docs/adr/0001-enforceable-quality-gates.md`). Prose only covers what no check can.
+
+- A failing check means the change is wrong until shown otherwise. Fix the implementation; do not
+  weaken the gate.
+- Never make a check pass by loosening it: no new `phpcs:ignore` / `phpcs:disable`, `@phpstan-ignore`,
+  PHPStan baseline entries or `ignoreErrors` rules, `markTestSkipped`, deleted or weakened assertions,
+  lowered PHPStan level, phpcs exclusions, `continue-on-error`, or CI steps removed.
+  `tools/qa/quality-ratchet.js` compares these with the base commit and fails when any grows.
+- Do not edit a spec, test expectation or fixture to match an implementation unless the requirement
+  itself changed, and say so in the PR.
+- A justified exception goes in the PR description under "Quality exception": what, why, and when it
+  can be removed. A maintainer reads it and applies the `quality-exception` label. Agents never apply
+  that label.
+- Bug fixes include a test that fails on the base commit. CI reports this for new test files
+  ("New tests on base").
+- Fixing a baselined PHPStan error means removing its baseline entry in the same change (PHPStan fails
+  on unmatched entries), so the baseline only shrinks.
+
+## Comment Policy
+
+Comments explain what the code cannot: a non-obvious requirement, a limitation of an external API
+(name the version or source read), a security or privacy invariant, a non-trivial algorithm, a verified
+compatibility constraint, or a public contract (docblocks). An issue number is fine as a pointer to the
+requirement.
+
+Avoid comments that restate the code, narrate history (that belongs in the commit or PR), justify a
+workaround, or tell future agents to preserve behaviour nobody has verified. A sleep, timer or retry
+that hides a race is a bug to fix with a real readiness signal, not a comment.
+
+## Handling Corrections
+
+Classify a correction before turning it into a rule:
+
+- local bug: fix it with a test; no new rule
+- feature requirement: the spec under `specs/`
+- architectural invariant: a test, a PHPStan or phpcs rule, or an ADR under `docs/adr/`
+- general engineering policy: this file, and only when no check can express it
+
+Prefer adding an executable check over adding prose here.
+
+## Refactoring
+
+- A broad request to clean up or untangle code starts as an audit: report findings and propose
+  slices before editing.
+- One slice, one falsifiable claim (for example "move X behind Y without changing Z"), with tests that
+  pin current behaviour in place before code moves.
+- "Unused" is a hypothesis in WordPress: hooks, filters, AJAX actions, REST routes, shortcodes, cron
+  events, `uninstall.php` and templates call code by name. Search for the string before deleting.
+- Stop when the slice is verified. Record remaining debt instead of absorbing it into the same change.
+- The full method (modes, evidence rules, risk classes, templates and read-only helper scripts) is
+  `.claude/skills/untangle-production-codebase/SKILL.md`. Agents without skill support can read it
+  directly.
 
 ## Review Defaults
 

@@ -349,6 +349,37 @@ namespace {
 			);
 		}
 
+		/**
+		 * Table suffixes (without the `$wpdb->prefix`) the installer creates, read from its CREATE TABLE
+		 * statements so a new table without a matching DROP in uninstall.php fails the tests below.
+		 *
+		 * @return string[]
+		 */
+		private static function installer_table_suffixes(): array {
+			$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/database/class-installer.php' );
+			preg_match_all( '/CREATE TABLE \$(\w+) \(/', $src, $created );
+			$suffixes = array();
+			foreach ( $created[1] as $variable ) {
+				$found = preg_match( '/\$' . $variable . '\s*=\s*\$wpdb->prefix\s*\.\s*\'(clicutcl_\w+)\'/', $src, $m );
+				if ( 1 !== $found ) {
+					throw new RuntimeException( "Cannot resolve the table name held by \${$variable} in the installer." );
+				}
+				$suffixes[] = $m[1];
+			}
+			sort( $suffixes );
+			return $suffixes;
+		}
+
+		/**
+		 * Tables of one site that uninstall must drop.
+		 *
+		 * @param string $prefix Table prefix of the site.
+		 * @return string[]
+		 */
+		private static function expected_drops( string $prefix ): array {
+			return array_map( static fn( $suffix ) => $prefix . $suffix, self::installer_table_suffixes() );
+		}
+
 		private function run_uninstall( bool $preserve ): void {
 			$GLOBALS['clicktrail_test_filters']['clicutcl_preserve_data_on_uninstall'] = static fn() => $preserve;
 			require dirname( __DIR__, 2 ) . '/uninstall.php';
@@ -378,6 +409,23 @@ namespace {
 			$this->assertContains( 'wp_clicutcl_queue', $this->db->dropped );
 		}
 
+		public function test_installer_creates_the_four_known_tables(): void {
+			$this->assertSame(
+				array( 'clicutcl_events', 'clicutcl_queue', 'clicutcl_touch_events', 'clicutcl_whatsapp_refs' ),
+				self::installer_table_suffixes()
+			);
+		}
+
+		public function test_single_site_uninstall_drops_every_installer_table(): void {
+			$this->run_uninstall( false );
+
+			$dropped = $this->db->dropped;
+			sort( $dropped );
+			$expected = self::expected_drops( 'wp_' );
+			sort( $expected );
+			$this->assertSame( $expected, $dropped );
+		}
+
 		public function test_network_uninstall_cleans_every_site_and_the_network_options(): void {
 			$GLOBALS['clicktrail_test_is_multisite']  = true;
 			$GLOBALS['clicktrail_test_blogs']         = array(
@@ -403,6 +451,11 @@ namespace {
 			$this->assertSame( array( 'site_name' ), array_keys( $GLOBALS['clicktrail_test_site_options'] ) );
 			$this->assertContains( 'wp_clicutcl_queue', $this->db->dropped );
 			$this->assertContains( 'wp_2_clicutcl_queue', $this->db->dropped );
+			$dropped = $this->db->dropped;
+			sort( $dropped );
+			$expected = array_merge( self::expected_drops( 'wp_' ), self::expected_drops( 'wp_2_' ) );
+			sort( $expected );
+			$this->assertSame( $expected, $dropped, 'every installer table is dropped on every site' );
 		}
 
 		public function test_preserved_data_survives_uninstall_on_every_site(): void {

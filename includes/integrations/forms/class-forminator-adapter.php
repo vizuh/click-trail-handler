@@ -128,6 +128,31 @@ class Forminator_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
+	 * Attribution keys a Forminator field is marked with: only Hidden fields count (the fill rule, for
+	 * Diagnostics and field setup).
+	 *
+	 * @param mixed $field Formatted field settings (`type`, `custom-class`, `field_label`, `default_value`, `custom_value`).
+	 * @return string[] Unprefixed attribution keys.
+	 */
+	public function marked_keys( $field ): array {
+		if ( ! is_array( $field ) || 'hidden' !== ( $field['type'] ?? '' ) ) {
+			return array();
+		}
+		$key = $this->field_key( $field );
+		return null === $key ? array() : array( $key );
+	}
+
+	/**
+	 * Whether a Forminator field is a ClickTrail attribution field (the rule above, for Diagnostics).
+	 *
+	 * @param mixed $field Formatted field settings.
+	 * @return bool
+	 */
+	public function is_marked_field( $field ): bool {
+		return array() !== $this->marked_keys( $field );
+	}
+
+	/**
 	 * Element ID to attribution key for every ClickTrail-marked Hidden field of a form.
 	 *
 	 * @param mixed $module Forminator form model.
@@ -206,7 +231,8 @@ class Forminator_Adapter extends Abstract_Form_Adapter {
 			return $prepared_data;
 		}
 
-		$resolved = $this->resolve_submitted_attribution( array(), false );
+		// The post is never used (no marker); the keys tell the resolver which derived values to compute.
+		$resolved = $this->resolve_submitted_attribution( array_fill_keys( array_values( $marked ), '' ), false );
 		foreach ( $marked as $element_id => $key ) {
 			// A value Forminator would rewrite when it stores the entry is left out of the field; the entry meta
 			// and ClickTrail's own log still carry it.

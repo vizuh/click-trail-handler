@@ -552,5 +552,33 @@ namespace {
 
 			$this->assertSame( array(), $this->db->rows );
 		}
+
+		public function test_derived_channel_and_source_summary_are_filled_at_submit_and_render_empty(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$module = new ClickTrailForminatorModule(
+				array(
+					new ClickTrailForminatorField( self::hidden( 'hidden-7', array( 'custom-class' => 'ct_channel' ) ) ),
+					new ClickTrailForminatorField( self::hidden( 'hidden-8', array( 'field_label' => 'ct_source_summary' ) ) ),
+				)
+			);
+			$adapter = new Forminator_Adapter();
+
+			$out = $adapter->refresh_prepared_data( array( 'hidden-7' => 'forged', 'hidden-8' => '' ), $module );
+			$this->assertSame( 'Google Ads', $out['hidden-7'] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $out['hidden-8'] );
+
+			$this->opt_in_to_server_render();
+			$this->assertSame( '', $adapter->render_field_value( 'user_ip', '', self::hidden( 'hidden-8', array( 'field_label' => 'ct_source_summary' ) ) ) );
+		}
 	}
 }

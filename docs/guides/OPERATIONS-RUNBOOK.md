@@ -350,7 +350,7 @@ The response does not include click-ID values and does not prove provider delive
 ## Form-readiness contract
 
 The M5 first slice is a pure comparator and fixture corpus, not an admin tool.
-It accepts only field-presence snapshots for `cf7`, `fluent`, `formidable`,
+It accepts only field-presence snapshots for `cf7`, `everest`, `fluent`, `formidable`,
 `forminator`, `gravity`, `wpforms`, `elementor`, `ninja`, and `sureforms`. It reports expected/submitted presence and
 keeps provider record, hook payload, and ClickTrail event evidence separate.
 
@@ -484,7 +484,11 @@ Retention defaults:
 ## Multisite
 
 Touch-event schema version 4 preserves historical rows and adds logical-event deduplication.
-Verify `clicutcl_db_version = 5`, `clicutcl_touch_events_table_ready = 1` and `clicutcl_whatsapp_refs_table_ready = 1` after an upgrade (schema 5 adds `clicutcl_whatsapp_refs`; it is recorded only when that table exists).
+Verify `clicutcl_db_version = 6`, `clicutcl_touch_events_table_ready = 1` and `clicutcl_whatsapp_refs_table_ready = 1` after an upgrade (schema 5 adds `clicutcl_whatsapp_refs`; it is recorded only when that table exists; schema 6 adds the touch-events `intake`, `integration` and `landing_path` columns and the `blog_event_created` index, and the table is reported ready only when those columns exist).
+
+### Conversions screen shows nothing
+
+`ClickTrail > Conversions` reads `wp_clicutcl_touch_events`. Check, in order: the schema is 6 and the table is ready (Diagnostics); attribution capture is on; a supported form plugin, WooCommerce or EDD is active; the test visit carried campaign parameters (form submissions without attribution are not dispatched, so they are never listed); marketing consent was granted when consent mode requires it; the row is not older than the retention period. Browser-route events (`lead`, `sign_up`, `book_appointment` from `/events/batch`) are stored with `intake=browser` and are intentionally not listed. A 50 000-row CSV export took about 6 s locally on 100 000 rows; slow hosts with a 30 s PHP limit should filter by date before exporting.
 Incomplete migrations suppress new touch-ledger writes while leaving transport independent;
 inspect database migration errors before using reporting totals. Existing historical duplicates
 are not deleted or inferred. The disposable migration check lives at

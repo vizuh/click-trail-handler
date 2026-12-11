@@ -46,9 +46,15 @@
             this.thankYouMatchers = Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.thankYouMatchers)
                 ? window.clicutclEventsConfig.thankYouMatchers
                 : [];
+            this.thankYouLead = ['always', 'fallback', 'never'].indexOf(window.clicutclEventsConfig && window.clicutclEventsConfig.thankYouLead) !== -1
+                ? window.clicutclEventsConfig.thankYouLead
+                : 'always';
             this.iframeOrigins = Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.iframeOrigins)
                 ? window.clicutclEventsConfig.iframeOrigins
                 : [];
+            this.disabledFormProviders = new Set(Array.isArray(window.clicutclEventsConfig && window.clicutclEventsConfig.disabledForms)
+                ? window.clicutclEventsConfig.disabledForms
+                : []);
             this.formStarts = new WeakSet();
             this.externalMarkers = new Map();
             this.hubspotPageNonce = '';
@@ -107,7 +113,7 @@
                 ...(params && typeof params === 'object' ? params : {}),
                 event: eventName,
                 event_id: eventId,
-                session_id: this.sessionId,
+                session_id: this.currentSessionId(),
                 visitor_id: this.visitorId
             };
             eventData.marketing_trail = this.buildMarketingTrailEnvelope(eventName, eventData, eventId);
@@ -115,7 +121,28 @@
             this.debugLog('ClickTrail Event:', eventName, eventData);
 
             window.dataLayer.push(this.toDataLayerPush(eventData));
+            // Session evidence for `thank_you_lead = fallback`: a form lead was already counted in this tab.
+            if (eventName === 'lead' && !(params && params.lead_context && params.lead_context.provider === 'redirect_thank_you')) {
+                try { sessionStorage.setItem('ct_lead_seen', '1'); } catch (e) {}
+            }
             this.sendServerEvent(eventName, eventData, eventId);
+        }
+
+        /**
+         * Push the `ct_thank_you_view` funnel step: dataLayer only, never the server route, and
+         * none of pushEvent()'s identity or marketing-trail fields (no IDs, URL, path or value).
+         */
+        pushThankYouView(context) {
+            if (!this.collectionEnabled) return;
+            const consentBridge = window.ClickTrailConsent;
+            if (typeof consentBridge === 'undefined' || !consentBridge.isGranted()) return;
+
+            window.dataLayer = window.dataLayer || [];
+            window.dataLayer.push(this.toDataLayerPush({
+                event: 'ct_thank_you_view',
+                event_id: this.generateEventId('thank_you_view'),
+                thank_you: { context: String(context || '') }
+            }));
         }
 
         /**
@@ -207,7 +234,7 @@
                 event_id: eventId,
                 event_time: Math.floor(Date.now() / 1000),
                 funnel_stage: mapped.funnel_stage,
-                session_id: this.sessionId,
+                session_id: this.currentSessionId(),
                 source_channel: 'web',
                 page_context: {
                     path: window.location.pathname || '/',
@@ -447,16 +474,22 @@
             return url.split(/[?#]/)[0];
         }
 
-        getAttributionPayload() {
+        // ClickTrail.getData() unfiltered; getAttributionPayload() is the allowlisted part sent as `attribution`.
+        getStoredAttribution() {
             if (window.ClickTrail && typeof window.ClickTrail.getData === 'function') {
                 const data = window.ClickTrail.getData();
-                if (data && typeof data === 'object') return this.sanitizeAttribution(data);
+                if (data && typeof data === 'object') return data;
             }
             return {};
         }
 
+        getAttributionPayload() {
+            return this.sanitizeAttribution(this.getStoredAttribution());
+        }
+
         buildMarketingTrailEnvelope(eventName, eventData = {}, eventId = '') {
-            const attribution = this.getAttributionPayload();
+            const stored = this.getStoredAttribution();
+            const attribution = this.sanitizeAttribution(stored);
             const supplied = eventData && typeof eventData.marketing_trail === 'object' ? eventData.marketing_trail : {};
             const leadEvent = ['lead', 'lead.submitted', 'lead_submitted', 'form_submission'].includes(eventName);
             const prefix = (value, name) => {
@@ -466,11 +499,11 @@
             };
             const first = (...values) => values.map((value) => this.safeText(value, 255)).find(Boolean) || '';
             const redact = (value) => this.redactUrl(value);
-            const touch = (key) => first(
+            const touch = (key, data = attribution) => first(
                 eventData[key],
-                attribution['lt_' + key],
-                attribution['ft_' + key],
-                attribution[key]
+                data['lt_' + key],
+                data['ft_' + key],
+                data[key]
             );
             const visitorId = first(eventData.visitor_id, attribution.visitor_id, this.visitorId);
             const consent = this.getConsentState();
@@ -502,8 +535,9 @@
                 site_id: first(supplied.site_id, eventData.site_id, window.clicutclEventsConfig && window.clicutclEventsConfig.siteId),
                 event_name: first(supplied.event_name, normalizedEventName),
                 occurred_at: first(supplied.occurred_at, eventData.occurred_at, eventData.event_time, new Date().toISOString()),
-                landing_page: first(redact(supplied.landing_page), redact(touch('landing_page')), window.location.pathname),
-                referrer: first(redact(supplied.referrer), redact(touch('referrer')), redact(document.referrer)),
+                // The attribution payload leaves out the landing page and referrer: read the stored touch's.
+                landing_page: first(redact(supplied.landing_page), redact(touch('landing_page', stored)), window.location.pathname),
+                referrer: first(redact(supplied.referrer), redact(touch('referrer', stored)), redact(document.referrer)),
                 source: first(supplied.source, touch('source')),
                 medium: first(supplied.medium, touch('medium')),
                 campaign: first(supplied.campaign, touch('campaign')),
@@ -664,12 +698,21 @@
             if (!this.visitorId) this.visitorId = this.getOrCreateVisitorId();
         }
 
+        // The attribution script's `ct_session` session (window.ClickTrailSession) is the one ct_page_view and
+        // the PHP form and order readers use; the per-tab ct_session_id stands in only when it is absent.
+        currentSessionId() {
+            const session = window.ClickTrailSession;
+            return (session && typeof session === 'object' && this.safeText(session.session_id, 128)) || this.sessionId;
+        }
+
         clearIdentity() {
             try { sessionStorage.removeItem('ct_session_id'); } catch (e) {}
+            try { sessionStorage.removeItem('ct_lead_seen'); } catch (e) {}
+            try { sessionStorage.removeItem('ct_form_submit_seen'); } catch (e) {}
             try {
                 for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
                     const key = sessionStorage.key(i);
-                    if (key && key.indexOf('ct_thankyou_lead_') === 0) sessionStorage.removeItem(key);
+                    if (key && (key.indexOf('ct_thankyou_lead_') === 0 || key.indexOf('ct_thankyou_view_') === 0)) sessionStorage.removeItem(key);
                 }
             } catch (e) {}
             try { localStorage.removeItem('ct_visitor_id'); } catch (e) {}
@@ -837,8 +880,10 @@
                 const form = e.target && e.target.closest ? e.target.closest('form') : null;
                 if (!form || this.formStarts.has(form)) return;
 
-                this.formStarts.add(form);
                 const ctx = this.getFormContext(form);
+                if (this.disabledFormProviders.has(ctx.provider)) return;
+
+                this.formStarts.add(form);
                 // Record start time keyed by form_id for completion timing (T4)
                 if (!this._formStartTimes) this._formStartTimes = {};
                 this._formStartTimes[ctx.form_id || '_default'] = Date.now();
@@ -857,6 +902,12 @@
                 if (!form) return;
 
                 const ctx = this.getFormContext(form);
+                if (this.disabledFormProviders.has(ctx.provider)) return;
+                // Session evidence for `thank_you_lead = fallback`, written only with consent; no form content.
+                const submitConsent = window.ClickTrailConsent;
+                if (typeof submitConsent !== 'undefined' && submitConsent.isGranted()) {
+                    try { sessionStorage.setItem('ct_form_submit_seen', '1'); } catch (e) {}
+                }
                 const startKey = ctx.form_id || '_default';
                 const timeToSubmit = (this._formStartTimes && this._formStartTimes[startKey])
                     ? Date.now() - this._formStartTimes[startKey]
@@ -873,6 +924,7 @@
             }, true);
 
             document.addEventListener('wpcf7mailsent', (e) => {
+                if (this.disabledFormProviders.has('cf7')) return;
                 const detail = e && e.detail ? e.detail : {};
                 const formId = detail.contactFormId ? String(detail.contactFormId) : '';
                 const unitTag = this.safeText(detail.unitTag || '', 60);
@@ -2114,6 +2166,7 @@
 
             return {
                 enabled: !!source.enabled,
+                orderReceived: !!source.orderReceived,
                 pageType: this.safeText(source.pageType || 'other', 32) || 'other',
                 currency: this.safeText(source.currency || '', 16),
                 product: source.product && typeof source.product === 'object' ? source.product : {},
@@ -2232,6 +2285,34 @@
             // nothing is written to storage before consent.
             const consentBridge = window.ClickTrailConsent;
             if (typeof consentBridge === 'undefined' || !consentBridge.isGranted()) return;
+
+            // The WooCommerce order-received page gets its single `order_confirmation` step from PHP: the
+            // path-keyed and order-keyed markers could not dedupe a second one, so nothing is pushed here
+            // before the legacy `always` lead (kept unchanged for existing installs).
+            const orderReceived = !!(this.wooCommerce && this.wooCommerce.orderReceived);
+            if (orderReceived && this.thankYouLead !== 'always') return;
+
+            // The thank-you page is a funnel step (`ct_thank_you_view`), dataLayer only, once per path per tab.
+            if (!orderReceived) {
+                const viewMarker = 'ct_thankyou_view_' + path;
+                let viewSeen = false;
+                try {
+                    viewSeen = sessionStorage.getItem(viewMarker) === '1';
+                    if (!viewSeen) sessionStorage.setItem(viewMarker, '1');
+                } catch (e) {}
+                if (!viewSeen) this.pushThankYouView('lead_thank_you');
+            }
+
+            // Whether the page view is also a lead: `always` (legacy), `fallback` (no lead or form
+            // submit seen in this tab session) or `never` (the form submit is the lead).
+            if (this.thankYouLead === 'never') return;
+            if (this.thankYouLead === 'fallback') {
+                let seen = false;
+                try {
+                    seen = !!(sessionStorage.getItem('ct_lead_seen') || sessionStorage.getItem('ct_form_submit_seen'));
+                } catch (e) {}
+                if (seen) return;
+            }
 
             const marker = 'ct_thankyou_lead_' + path;
             try {

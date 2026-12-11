@@ -443,5 +443,26 @@ namespace {
 			$_COOKIE['production_consent']                   = 'denied';
 			$check( 'consent blocked' );
 		}
+
+		public function test_derived_channel_and_source_summary_are_filled_at_submit(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$channel = self::key( 'input', 'ffff6666', 'Channel', 'ct-channel' );
+			$summary = self::key( 'input', 'gggg7777', 'ct_source_summary', 'lead-source' );
+
+			$out = $this->adapter()->refresh_form_data( array( $channel => 'forged', $summary => '' ) );
+
+			$this->assertSame( 'Google Ads', $out[ $channel ] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $out[ $summary ] );
+		}
 	}
 }

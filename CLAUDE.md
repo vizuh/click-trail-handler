@@ -15,7 +15,8 @@ Keep this file limited to Claude Flow or Claude-specific operating notes.
 
 - Claude Flow was removed 2026-08-16. It was always local-only tooling — never shipped or
   committed to this repository.
-- `.claude/` now holds GitHub Spec Kit's Claude integration (`.claude/skills/speckit-*`).
+- `.claude/` now holds GitHub Spec Kit's Claude integration (`.claude/skills/speckit-*`) and the
+  `untangle-production-codebase` skill (audit first, then one approved refactor slice at a time).
 - `.specify/` holds the Spec Kit templates and workflow.
 - Both are dev-only and already excluded from the WordPress.org release via `.distignore`.
 - Do not treat `CLAUDE.md` as the canonical repo guide.

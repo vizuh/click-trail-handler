@@ -211,7 +211,27 @@ Allowed lifecycle stages:
 
 Auth model:
 
-- lifecycle token
+- a user with `manage_options` (cookie with REST nonce, or application password) passes without the token, the
+  setting and the rate limit below, or
+- lifecycle token in the `X-Clicutcl-Crm-Token` header, or `token` in the JSON body, compared with `hash_equals`
+
+Gates for token callers, in order:
+
+1. body over 128 KB: `413 payload_too_large` (applies to administrators too)
+2. per-IP rate limit, scope `lifecycle` (filters `clicutcl_v2_rate_limit` / `clicutcl_v2_rate_window`, defaults from the
+   `security` settings): `429 rate_limited`. Counted before the token is compared, so wrong-token guesses count
+   too; a rejection increments the `rate_limited` failure-telemetry counter
+3. feature flag `lifecycle_ingestion` off, or the admin setting "Enable lifecycle endpoint"
+   (`lifecycle.crm_ingestion.enabled`, default off) off: `403 lifecycle_disabled`, even with a valid token
+4. no token configured, or a wrong token: `401 crm_unauthorized`
+
+Request fields read: `stage` (required, one of the stages above, else `400 invalid_stage`), `lead_id`, `provider`
+(default `crm`) and `event_id`. Other fields are ignored.
+
+`event_id`: when the request sends none, the route derives `lifecycle_` + MD5 of the sanitized `stage`, `lead_id`
+and `provider` only. Key order, the body `token` and ignored fields do not change it, so two requests with the same
+stage, lead and provider share an ID and the destination dedup keeps one of them. A CRM that needs two events for
+the same stage and lead (for example a repeat `client_won`) must send its own distinct `event_id`.
 
 Responses follow the webhook delivery-failure rules above: queued is `200` with `queued: true`; `500 dispatch_failed` only when the event was neither delivered nor queued.
 
@@ -283,7 +303,8 @@ What an operator can do on this version:
 
 The active REST controller receives canonical events and then routes them into the existing delivery stack:
 
-1. request passes auth and rate-limit checks
+1. request passes auth and rate-limit checks (every public write route is rate limited per IP; on `lifecycle/update`
+   administrators are exempt)
 2. payload is normalized into `EventV2`
 3. consent and identity rules are applied
 4. v2 payload is translated into the existing delivery event shape

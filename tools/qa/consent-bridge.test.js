@@ -248,9 +248,92 @@ function testCookieYesAndWpConsentApi() {
   assert.strictEqual(autoTab.window.ClickTrailConsent.isGranted(), false, 'deny must resolve as denied');
 }
 
+// WP Consent API service-level consent (#245, spec 030): `<prefix>_consented_services` holds
+// { service: bool }; wp_set_service_consent() writes it, then fires wp_consent_api_status_change_service.
+function testWpConsentApiServiceConsent() {
+  const wpca = (jar, cmpSource = 'wp_consent_api') => makeContext(new Storage(), jar, { cmpSource }, (w) => {
+    w.consent_api = { cookie_prefix: 'wp_consent', services: [{ name: 'ClickTrail', category: 'marketing' }] };
+  });
+
+  // 1. An explicit service grant resolves granted with no category cookie, in both modes.
+  ['wp_consent_api', 'auto'].forEach((mode) => {
+    const jar = Object.create(null);
+    jar.wp_consent_consented_services = JSON.stringify({ ClickTrail: true });
+    const tab = wpca(jar, mode);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), true, mode + ': service grant must grant');
+    assert.strictEqual(tab.window.ClickTrailConsent.getState().analytics, true, 'one service sets both signals');
+    assert.strictEqual(tab.window.ClickTrailConsent.getState().source, 'wp-consent-api');
+  });
+
+  // 1b. An explicit service grant overrides a denied marketing category (as wp_has_service_consent() does).
+  const grantOverDenyJar = Object.create(null);
+  grantOverDenyJar.wp_consent_consented_services = JSON.stringify({ ClickTrail: true });
+  grantOverDenyJar.wp_consent_marketing = 'deny';
+  assert.strictEqual(wpca(grantOverDenyJar).window.ClickTrailConsent.isGranted(), true, 'service grant wins over a denied category');
+
+  // 2. An explicit service denial wins over an allowed category.
+  const denyJar = Object.create(null);
+  denyJar.wp_consent_consented_services = JSON.stringify({ ClickTrail: false });
+  denyJar.wp_consent_marketing = 'allow';
+  denyJar.wp_consent_statistics = 'allow';
+  const denyTab = wpca(denyJar);
+  assert.strictEqual(denyTab.window.ClickTrailConsent.isResolved(), true);
+  assert.strictEqual(denyTab.window.ClickTrailConsent.isGranted(), false, 'service denial wins over an allowed category');
+  assert.strictEqual(denyTab.window.ClickTrailConsent.getState().analytics, false);
+
+  // 3. Another service's decision, or none, leaves the 1.15.0 category read unchanged.
+  const otherJar = Object.create(null);
+  otherJar.wp_consent_consented_services = JSON.stringify({ 'Google Maps': false });
+  otherJar.wp_consent_marketing = 'allow';
+  otherJar.wp_consent_statistics = 'deny';
+  const otherTab = wpca(otherJar);
+  assert.strictEqual(otherTab.window.ClickTrailConsent.isGranted(), true, 'no ClickTrail key: category read applies');
+  assert.strictEqual(otherTab.window.ClickTrailConsent.getState().analytics, false);
+  const noneJar = Object.create(null);
+  noneJar.wp_consent_consented_services = JSON.stringify({ 'Google Maps': true });
+  assert.strictEqual(wpca(noneJar).window.ClickTrailConsent.isResolved(), false, 'no ClickTrail key and no category: undecided');
+
+  // 4. A service withdrawal event denies with force and the withdrawal clears storage; other services are ignored.
+  const liveJar = Object.create(null);
+  liveJar.wp_consent_marketing = 'allow';
+  liveJar.wp_consent_statistics = 'allow';
+  const liveTab = wpca(liveJar);
+  assert.strictEqual(liveTab.window.ClickTrailConsent.isGranted(), true);
+  const updates = [];
+  liveTab.window.addEventListener('ct_consent_updated', (event) => { updates.push(event.detail); });
+  liveTab.document.dispatchEvent({ type: 'wp_consent_api_status_change_service', detail: { service: 'Google Maps', value: false } });
+  assert.strictEqual(liveTab.window.ClickTrailConsent.isGranted(), true, 'another service is ignored');
+  liveJar.wp_consent_consented_services = JSON.stringify({ ClickTrail: false });
+  liveTab.document.dispatchEvent({ type: 'wp_consent_api_status_change_service', detail: { service: 'ClickTrail', value: false } });
+  assert.strictEqual(liveTab.window.ClickTrailConsent.isGranted(), false, 'service withdrawal must deny');
+  assert.deepStrictEqual(updates.map((detail) => detail.marketing), [false], 'one withdrawal update reaches the attribution script');
+  assert.ok(String(liveJar.ct_consent_state || '').includes('false'), 'server consent cookie records the denial');
+  // A later category event cannot re-grant over the explicit service denial.
+  liveTab.document.dispatchEvent({ type: 'wp_listen_for_consent_change', detail: { marketing: 'allow' } });
+  assert.strictEqual(liveTab.window.ClickTrailConsent.isGranted(), false, 'category event must not override the service denial');
+  // A service grant event re-grants.
+  liveJar.wp_consent_consented_services = JSON.stringify({ ClickTrail: true });
+  liveTab.document.dispatchEvent({ type: 'wp_consent_api_status_change_service', detail: { service: 'ClickTrail', value: true } });
+  assert.strictEqual(liveTab.window.ClickTrailConsent.isGranted(), true, 'service grant event must grant');
+
+  // 5. A PHP-set (URL-encoded) cookie parses like a JS-set one; malformed JSON is no service decision.
+  const encodedJar = Object.create(null);
+  encodedJar.wp_consent_consented_services = encodeURIComponent(JSON.stringify({ ClickTrail: false }));
+  encodedJar.wp_consent_marketing = 'allow';
+  assert.strictEqual(wpca(encodedJar).window.ClickTrailConsent.isGranted(), false, 'URL-encoded services cookie must parse');
+  const malformedJar = Object.create(null);
+  malformedJar.wp_consent_consented_services = '{ClickTrail:';
+  malformedJar.wp_consent_marketing = 'allow';
+  assert.strictEqual(wpca(malformedJar).window.ClickTrailConsent.isGranted(), true, 'malformed JSON falls back to the category');
+  const stringJar = Object.create(null);
+  stringJar.wp_consent_consented_services = JSON.stringify({ ClickTrail: 'yes' });
+  assert.strictEqual(wpca(stringJar).window.ClickTrailConsent.isResolved(), false, 'only a boolean is a service decision');
+}
+
 testGrantWithdrawalRetryAndReload();
 testServerCookieFallback();
 testCrossTabStorageEvent();
 testComplianzCategoriesAndChanges();
 testCookieYesAndWpConsentApi();
+testWpConsentApiServiceConsent();
 console.log('Consent bridge browser-boundary tests passed.');

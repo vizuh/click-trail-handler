@@ -49,10 +49,13 @@ final class FormReadinessAnalyzerTest extends TestCase {
 		$base = dirname( __DIR__ ) . '/fixtures/form-readiness/v1/';
 		return array(
 			'cf7 automatic hidden fields'       => array( $base . 'cf7.json' ),
+			'everest matching fields'            => array( $base . 'everest.json' ),
 			'fluent automatic hidden fields'    => array( $base . 'fluent.json' ),
 			'formidable matching fields'         => array( $base . 'formidable.json' ),
 			'forminator matching fields'         => array( $base . 'forminator.json' ),
 			'gravity matching fields'            => array( $base . 'gravity.json' ),
+			'jetform matching fields'            => array( $base . 'jetform.json' ),
+			'kadence matching fields'            => array( $base . 'kadence.json' ),
 			'metform matching fields'            => array( $base . 'metform.json' ),
 			'wpforms matching fields'            => array( $base . 'wpforms.json' ),
 			'elementor hook storage'              => array( $base . 'elementor.json' ),

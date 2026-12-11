@@ -3,7 +3,7 @@
  * Plugin Name: ClickTrail – UTM, Click ID & Ad Tracking (with Consent)
  * Plugin URI:  https://github.com/vizuh/click-trail-handler
  * Description: Consent-aware marketing attribution for WordPress. Captures UTMs, click IDs, and referrers, enriches WooCommerce orders and forms, collects browser events, and supports optional server-side delivery.
- * Version:     1.15.0
+ * Version:     1.16.0
  * Author:      Vizuh
  * Author URI:  https://vizuh.com
  * License:     GPL-2.0-or-later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define Constants.
-define( 'CLICUTCL_VERSION', '1.15.0' );
+define( 'CLICUTCL_VERSION', '1.16.0' );
 define( 'CLICUTCL_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CLICUTCL_URL', plugin_dir_url( __FILE__ ) );
 define( 'CLICUTCL_BASENAME', plugin_basename( __FILE__ ) );
@@ -189,6 +189,13 @@ function clicutcl_init() {
 		\CLICUTCL\Admin\Notice_Suppressor::init();
 	}
 
+	// Free operational view of attributed conversions, and the one-time review
+	// request that depends on it.
+	if ( is_admin() && class_exists( 'CLICUTCL\\Admin\\Conversions_Page' ) ) {
+		\CLICUTCL\Admin\Conversions_Page::init();
+		\CLICUTCL\Admin\Review_Request::init();
+	}
+
 	// Preflight: never fatal the site if a required class is missing.
 	if ( ! class_exists( 'CLICUTCL\\Core\\Context' )
 		|| ! class_exists( 'CLICUTCL\\Modules\\Consent_Mode\\Consent_Mode' )
@@ -216,6 +223,31 @@ function clicutcl_init() {
 	$plugin->run();
 }
 add_action( 'init', 'clicutcl_init', 20 );
+
+/**
+ * Print ClickTrail's consent bridge and attribution scripts on a standalone page.
+ *
+ * For HTML documents that skip wp_head()/wp_footer(), such as a plugin-rendered landing page.
+ * Call it where the scripts belong, after ClickTrail has booted on `init`.
+ *
+ * @return void
+ */
+function clicutcl_print_standalone_scripts() {
+	if ( class_exists( 'CLICUTCL\\Plugin' ) ) {
+		CLICUTCL\Plugin::print_standalone_scripts();
+	}
+}
+
+/**
+ * Print ClickTrail's scripts on a frontend page that does not run wp_head()/wp_footer().
+ *
+ * Alias of clicutcl_print_standalone_scripts(), for theme and page-builder templates.
+ *
+ * @return void
+ */
+function clicutcl_print_frontend_scripts(): void {
+	clicutcl_print_standalone_scripts();
+}
 
 /**
  * Register the Easy Digital Downloads integration.

@@ -55,7 +55,8 @@ If you are new to the plugin, read these in order:
 
 - [guides/SETTINGS-AND-ADMIN.md](guides/SETTINGS-AND-ADMIN.md): admin IA, tab responsibilities, option stores, and compatibility URLs
 - [guides/FEATURE-TEST-MATRIX.md](guides/FEATURE-TEST-MATRIX.md): smoke coverage map for admin, WooCommerce, delivery, and diagnostics capabilities
-- [guides/CODE-QUALITY.md](guides/CODE-QUALITY.md): maintenance hotspots and known cleanup risks
+- [guides/CODE-QUALITY.md](guides/CODE-QUALITY.md): enforced quality gates, maintenance hotspots and known cleanup risks
+- [adr/0001-enforceable-quality-gates.md](adr/0001-enforceable-quality-gates.md): why the CI quality gates and the ratchet exist, and what they measure
 
 ## I want to benchmark ClickTrail against another tracking plugin
 

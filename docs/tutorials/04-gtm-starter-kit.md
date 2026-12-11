@@ -114,6 +114,39 @@ Preview is local container evidence, not provider delivery evidence. Use each
 provider's own test or diagnostics surface before treating a destination as
 working.
 
+## Switching "Purchase counts when" to the order is paid
+
+ClickTrail 1.17 (spec 014) adds **Events > Conversion semantics > Purchase counts when**. Existing
+installs keep "The visitor reaches the thank-you page (legacy)"; fresh installs start on "The order is
+paid". Read this before switching.
+
+1. **What does not change:** the dataLayer event is still named `purchase` and its shape is unchanged.
+   A tag on the `purchase` custom event (this kit's `CE - purchase`: GA4 purchase, Google Ads purchase,
+   Meta Pixel `Purchase`) needs no edit. Browser and server copies keep the same `event_id`
+   (`purchase_<order_id>`), so Meta Pixel and CAPI still dedupe.
+2. **What moves:** a trigger that fires on a thank-you or order-received page URL counts page visits,
+   not paid orders: bank-transfer and failed-order pages, reloads, and in this kit the
+   `Google Ads - Thank You Conversion` tag on `Page View - Thank You Page`. For ecommerce, move it to the
+   `purchase` event trigger. For lead gen, move it to the form's lead event, or keep it knowing it
+   counts page views.
+3. **Order of operations:** first, in GTM, point the conversion at the `purchase` event and pause the
+   thank-you page-view tag in the same published version (safe in both modes, because `purchase` fires
+   in both); then switch the setting to the order is paid. Never leave a page-view conversion and a
+   `purchase` conversion live for the same action, or a card order paid at checkout is counted twice.
+4. **What looks different afterwards:** on-hold, pending and failed orders stop counting; cash on
+   delivery counts at `processing`; the server `purchase` can arrive when an administrator marks the
+   order paid, days after the visit (check the ad platform's conversion window and its dedupe on
+   `event_id`); a renewal or administrator-created order counts as `order_paid`, not `purchase`.
+5. **New event:** `ct_thank_you_view` is pushed on thank-you pages in every install. A trigger that
+   matches every custom event sees one more event name; it carries no value.
+6. **Rolling back:** set the option back to the thank-you page. Sent `purchase` events are not
+   retracted. An order already counted by the server in paid mode (marker `server`) is treated as
+   handled, so its thank-you page pushes no second `purchase`.
+7. **Lead gen:** with the legacy "Thank-you page counts as a lead: Always", a site with a form
+   integration and a matched thank-you page counts one lead at submit and another at the page. Choose
+   one source per form: keep the form lead and set the page to Never, or choose "Only when no form
+   submit was seen" if some forms have no integration.
+
 ## Regeneration boundary
 
 The checked-in JSON is the import artifact. Regeneration uses:

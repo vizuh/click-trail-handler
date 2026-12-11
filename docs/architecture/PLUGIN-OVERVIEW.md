@@ -224,6 +224,8 @@ The admin surface now also includes:
 - Attribution Readiness test-payload analysis and copy-only URL guidance
 - settings backup and restore
 - Diagnostics Woo order trace lookup
+- a Conversions screen (`page=clicutcl-conversions`) listing trusted conversions from `wp_clicutcl_touch_events`, with filters and CSV export (booted from `clicutcl.php` with `Conversions_Page::init()`)
+- a one-time WordPress.org review request after the first trusted attributed conversion (`Review_Request::init()`, ClickTrail screens only)
 
 ## Active vs Legacy
 
