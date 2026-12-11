@@ -301,7 +301,7 @@ Older releases: see the [full changelog](https://github.com/vizuh/click-trail-ha
 == Upgrade Notice ==
 
 = 2.0.0 =
-Behaviour change: lifecycle/update returns 403 until "Enable lifecycle endpoint" is on. Adds read-only WP-CLI commands; Site Health shows additional ClickTrail checks. Remote (REST) access is off by default. Updates the conversions table to schema 7; back up large sites first.
+Behaviour change: lifecycle/update returns 403 until "Enable lifecycle endpoint" is on. Adds read-only WP-CLI commands; Site Health shows additional ClickTrail checks. Remote (REST) access is off by default. Updates the conversions table to schema 7; back up large sites first. No setting changes.
 
 = 1.15.0 =
 CookieYes and WP Consent API are now consent sources. If Consent source is saved as ClickTrail banner on a CookieYes site, switch it to CookieYes or Auto-detect. AI assistant visits are labelled from utm_source.

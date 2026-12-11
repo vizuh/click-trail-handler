@@ -599,10 +599,18 @@ final class AgentSurfaceParityTest extends TestCase {
 		}
 		self::boot();
 
-		$ability = call_user_func( Registrar_Parity_Lookup::execute( 'clicktrail/list-conversions' ), array( 'per_page' => 5000 ) );
-		$cli     = $this->cli( 'conversions list', array( 'format' => 'json', 'limit' => '5000' ) );
+		$attempts = 0;
+		do {
+			$before  = time();
+			$ability = call_user_func( Registrar_Parity_Lookup::execute( 'clicktrail/list-conversions' ), array( 'per_page' => 5000 ) );
+			$cli     = $this->cli( 'conversions list', array( 'format' => 'json', 'limit' => '5000' ) );
+			++$attempts;
+		} while ( time() !== $before && $attempts < 5 );
+		$this->assertSame( $before, time(), 'the two calls did not run within one second' );
 		$this->assertSame( 0, $cli['exit'] );
 		$this->assertCount( 1, $cli['stdout'] );
+		// FR-006: the same envelope on both surfaces, the clamp warning included.
+		$this->assertSame( $ability, json_decode( $cli['stdout'][0], true ) );
 		foreach ( array( 'ability' => $ability, 'cli' => json_decode( $cli['stdout'][0], true ) ) as $surface => $envelope ) {
 			$this->assertIsArray( $envelope, $surface );
 			$this->assertCount( 100, $envelope['data']['rows'], $surface );
@@ -655,11 +663,19 @@ final class AgentSurfaceParityTest extends TestCase {
 				self::boot();
 			}
 			foreach ( array( 'list-conversions', 'get-attribution-summary' ) as $id ) {
-				$now     = time();
-				$ability = Operations::run( $id, array(), Access::for_current_user(), $now );
-				$cli     = json_decode( Commands::encode( Commands::execute( $id, array(), $now ) ), true );
-				$this->assertSame( $ability, $cli, "{$variant} {$id}" );
-				$runs[ $variant ][ $id ] = $ability;
+				$execute  = self::recorded_abilities()[ (string) Operations::get( $id )['ability'] ]['execute_callback'];
+				$attempts = 0;
+				do {
+					$now     = time();
+					$direct  = Operations::run( $id, array(), Access::for_current_user(), $now );
+					$cli     = json_decode( Commands::encode( Commands::execute( $id, array(), $now ) ), true );
+					$ability = call_user_func( $execute, array() );
+					++$attempts;
+				} while ( time() !== $now && $attempts < 5 );
+				$this->assertSame( $direct, $cli, "{$variant} {$id}: CLI" );
+				// SEC-006: the three surfaces return the stored value as the same JSON string.
+				$this->assertSame( $direct, $ability, "{$variant} {$id}: ability" );
+				$runs[ $variant ][ $id ] = $direct;
 			}
 		}
 

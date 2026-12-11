@@ -139,6 +139,53 @@ namespace {
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_update_option_calls'] );
 		}
 
+		/**
+		 * Multisite (spec 048 edge cases): the flag is per site and the reset runs on every site of the
+		 * network, writing only where the flag was on.
+		 */
+		public function test_preserved_data_resets_the_flag_on_every_site_of_a_network(): void {
+			$GLOBALS['clicktrail_test_blogs']      = array(
+				1 => array( 'clicutcl_tracking_v2' => self::tracking( 1 ) ),
+				2 => array( 'clicutcl_tracking_v2' => self::tracking( 0 ) ),
+				3 => array( 'clicutcl_tracking_v2' => self::tracking( 1 ) ),
+			);
+			$GLOBALS['clicktrail_test_blog_id']    = 1;
+			$GLOBALS['clicktrail_test_blog_stack'] = array();
+			$GLOBALS['clicktrail_test_options']    = $GLOBALS['clicktrail_test_blogs'][1];
+			$GLOBALS['clicktrail_test_is_multisite'] = true;
+
+			if ( ! function_exists( 'get_sites' ) ) {
+				function get_sites( $args = array() ) {
+					return array_keys( $GLOBALS['clicktrail_test_blogs'] );
+				}
+			}
+			if ( ! function_exists( 'switch_to_blog' ) ) {
+				function switch_to_blog( $blog_id ) {
+					$GLOBALS['clicktrail_test_blogs'][ $GLOBALS['clicktrail_test_blog_id'] ] = $GLOBALS['clicktrail_test_options'];
+					$GLOBALS['clicktrail_test_blog_stack'][]                                  = $GLOBALS['clicktrail_test_blog_id'];
+					$GLOBALS['clicktrail_test_blog_id']                                       = (int) $blog_id;
+					$GLOBALS['clicktrail_test_options']                                       = $GLOBALS['clicktrail_test_blogs'][ (int) $blog_id ];
+					return true;
+				}
+			}
+			if ( ! function_exists( 'restore_current_blog' ) ) {
+				function restore_current_blog() {
+					$GLOBALS['clicktrail_test_blogs'][ $GLOBALS['clicktrail_test_blog_id'] ] = $GLOBALS['clicktrail_test_options'];
+					$GLOBALS['clicktrail_test_blog_id']                                       = (int) array_pop( $GLOBALS['clicktrail_test_blog_stack'] );
+					$GLOBALS['clicktrail_test_options']                                       = $GLOBALS['clicktrail_test_blogs'][ $GLOBALS['clicktrail_test_blog_id'] ];
+					return true;
+				}
+			}
+
+			$this->run_uninstall( true );
+
+			foreach ( array( 1, 2, 3 ) as $blog_id ) {
+				$this->assertSame( self::tracking( 0 ), $GLOBALS['clicktrail_test_blogs'][ $blog_id ]['clicutcl_tracking_v2'], 'site ' . $blog_id );
+			}
+			// Sites 1 and 3 had the flag on; site 2 is not written.
+			$this->assertSame( array( 'clicutcl_tracking_v2', 'clicutcl_tracking_v2' ), $GLOBALS['clicktrail_test_update_option_calls'] );
+		}
+
 		public function test_uninstall_option_names_contain_the_tracking_option(): void {
 			require_once dirname( __DIR__, 2 ) . '/includes/database/class-installer.php';
 

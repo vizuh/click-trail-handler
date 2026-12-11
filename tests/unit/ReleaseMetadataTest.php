@@ -229,6 +229,11 @@ final class ReleaseMetadataTest extends TestCase {
 			foreach ( array( 'WP-CLI', 'Site Health', 'off by default' ) as $needle ) {
 				$this->assertStringContainsString( $needle, $notice );
 			}
+			// FR-031: 2.0.0 changes the schema (045 shipped, path B), so the notice names the table update
+			// and the backup, and says that no setting changes.
+			foreach ( array( 'schema 7', 'back up large sites first', 'No setting changes' ) as $needle ) {
+				$this->assertStringContainsString( $needle, $notice );
+			}
 		}
 	}
 }
