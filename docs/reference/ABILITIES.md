@@ -30,10 +30,11 @@ Inputs are all optional. Bounds are enforced inside `Operations::run()`: a numbe
 | `clicktrail/check-consent` | `check-consent` | consent-mode settings and detected consent platforms (configuration only) | none | - |
 | `clicktrail/get-compatibility` | `get-compatibility` | WordPress and PHP versions, Abilities API, caching, optimizer and call-tracking plugins | none | - |
 | `clicktrail/run-doctor` | `doctor` | one report over the sections above and the conflict scan | none | at most 100 findings |
+| `clicktrail/plan-repair` | `plan-repair` | proposals for current findings as a before/after diff, nothing applied (044, [REPAIR-PLANS.md](REPAIR-PLANS.md)) | `code`, `source` (`scan`, `doctor`, `forms`; default `scan`), `limit` | `limit` 1 to 50 (default 20) |
 
-The set is derived from the catalog, not listed in the registrar: an operation is registered when it is read-only, runnable, has a callable and has an ability name of the form `clicktrail/<lowercase letters, digits, dashes>`. A provider added later (for example 044's `Repair_Operations` with `clicktrail/plan-repair`) is registered without a registrar change. The reserved names `clicktrail/plan-repair` (until a provider supplies it), `clicktrail/run-test` and `clicktrail/apply-repair` are never registered. When two operations carry the same ability name, the first in catalog order wins.
+The set is derived from the catalog, not listed in the registrar: an operation is registered when it is read-only, runnable, has a callable and has an ability name of the form `clicktrail/<lowercase letters, digits, dashes>`. A provider is registered without a registrar change: 044's `Repair_Operations` supplies `clicktrail/plan-repair`. The reserved names `clicktrail/run-test` and `clicktrail/apply-repair` are never registered. When two operations carry the same ability name, the first in catalog order wins.
 
-Input and output schemas are the catalog's: `docs/reference/agent-operations/core.json` is the exported snapshot. The registrar only makes sure every input schema has `type: object` and a top-level `default` (an empty object), because WordPress substitutes that default for a missing input, and drops an empty `properties` (PHP would send it as the JSON array `[]`, which is not a valid JSON Schema), so the abilities that take no input list `{"type":"object","default":{}}`.
+Input and output schemas are the catalog's: `docs/reference/agent-operations/core.json` and `repair.json` are the exported snapshots. The registrar only makes sure every input schema has `type: object` and a top-level `default` (an empty object), because WordPress substitutes that default for a missing input, and drops an empty `properties` (PHP would send it as the JSON array `[]`, which is not a valid JSON Schema), so the abilities that take no input list `{"type":"object","default":{}}`.
 
 ## Result
 
@@ -93,7 +94,7 @@ Read this before turning the flag on.
 | 6.9 and later, flag on | category `clicktrail` and the abilities above registered |
 | a build with only one of `wp_register_ability()` / `wp_register_ability_category()` | treated as absent |
 
-The hooks are attached at plugin load (through `Services\Surfaces::boot()` in `clicutcl.php`), not on `init`, because core fires `wp_abilities_api_init` the first time the registry is requested, which can be before ClickTrail's `init` callback. See [HOOKS-REFERENCE.md](HOOKS-REFERENCE.md#wordpress-abilities-api-hooks-clicktrail-attaches-to) and [REST-API.md](REST-API.md#core-abilities-api-routes-not-clicktrail-routes).
+The hooks are attached at plugin load (through `Services\Surfaces::boot()` in `clicutcl.php`), not on `init`, because core fires `wp_abilities_api_init` the first time the registry is requested, which can be before ClickTrail's `init` callback. See [HOOKS-REFERENCE.md](HOOKS-REFERENCE.md#abilities-api) and [REST-API.md](REST-API.md#core-abilities-api-routes-not-clicktrail-routes).
 
 ## Not verified
 

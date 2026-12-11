@@ -623,15 +623,6 @@ Not ClickTrail hooks, listed because they are the integration's contract (verifi
 - `um_submit_form_register` (action, priority 5, no arguments read): marks the request as a UM registration form submit; fires for every submit after UM's validation hook ran (UM's own handler at priority 10 stops when there are errors), before it inserts the user
 - `um_registration_complete` (action, priority 10, `$user_id`, `$args`, `$form_data`): fires after UM stored the submitted details and extra data; `$form_data` is `null` for a user added from wp-admin, which ClickTrail ignores. `$args` contains the submitted password and is never read.
 
-## WordPress Abilities API hooks ClickTrail attaches to
-
-Not ClickTrail hooks; core actions of the Abilities API (WordPress 6.9 and later, confirmed in `php-stubs/wordpress-stubs` 7.2.0 and the 6.9 source). `CLICUTCL\Abilities\Registrar::register()` attaches them at plugin load (through `Services\Surfaces::boot()`), only when both `wp_register_ability()` and `wp_register_ability_category()` exist:
-
-- `wp_abilities_api_categories_init` (action, priority 10) -> `Registrar::register_category`: registers category `clicktrail`
-- `wp_abilities_api_init` (action, priority 10) -> `Registrar::register_abilities`: registers one `clicktrail/*` ability per read-only catalog operation
-
-Both callbacks register nothing while the feature flag `abilities_enabled` is off (the default). ClickTrail adds no action or filter of its own for abilities. See [ABILITIES.md](ABILITIES.md).
-
 ## Form Submissions
 
 ### `clicutcl_form_submission_logged`
@@ -950,6 +941,19 @@ local/development environments block delivery unless explicitly overridden.
 ## WordPress core hooks ClickTrail attaches to
 
 Core hooks, not ClickTrail hooks: listed so the places where plugin state leaves ClickTrail's own screens are on record. ClickTrail adds no filter or action of its own for them.
+
+### Abilities API
+
+Core actions of the Abilities API (WordPress 6.9 and later, confirmed in `php-stubs/wordpress-stubs` 7.2.0 and the 6.9 source). `CLICUTCL\Abilities\Registrar::register()` attaches them at plugin load (through `Services\Surfaces::boot()`), only when both `wp_register_ability()` and `wp_register_ability_category()` exist:
+
+- `wp_abilities_api_categories_init` (action, priority 10) -> `Registrar::register_category`: registers category `clicktrail`
+- `wp_abilities_api_init` (action, priority 10) -> `Registrar::register_abilities`: registers one `clicktrail/*` ability per read-only catalog operation
+
+Both callbacks register nothing while the feature flag `abilities_enabled` is off (the default). ClickTrail adds no action or filter of its own for abilities. See [ABILITIES.md](ABILITIES.md).
+
+### WP-CLI
+
+- `init` (action) -> `CLICUTCL\CLI\Commands::add_commands` (priority 10), attached by `Commands::register()`; it adds the `wp clicktrail` commands with `WP_CLI::add_command()`. Attached at plugin load (through `Services\Surfaces::boot()`) only inside a WP-CLI process; outside WP-CLI nothing is attached. See [WP-CLI.md](WP-CLI.md).
 
 ### Site Health
 

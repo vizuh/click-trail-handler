@@ -27,10 +27,11 @@ final class SurfacesBootTest extends TestCase {
 
 		Surfaces::boot();
 
-		// The Abilities surface ships in spec 041 and is inert without the Abilities API (WordPress < 6.9).
+		// Both surfaces ship (041, 042) and boot() loads them; without the Abilities API (WordPress < 6.9)
+		// and outside WP-CLI each must stay inert: no hook, option read, write, query or failure.
 		$this->assertFalse( function_exists( 'wp_register_ability' ) );
-		// Spec 042 ships the WP-CLI surface: boot() now loads it, and outside WP-CLI it must stay inert,
-		// which the assertions below (no hook, option read, write, query or failure) still check.
+		$this->assertFalse( defined( 'WP_CLI' ) && WP_CLI );
+		$this->assertTrue( class_exists( 'CLICUTCL\\Abilities\\Registrar', false ) );
 		$this->assertTrue( class_exists( 'CLICUTCL\\CLI\\Commands', false ) );
 		$this->assertSame( array(), $GLOBALS['ct_services_hooks'] );
 		$this->assertSame( array(), $GLOBALS['ct_services_option_reads'] );

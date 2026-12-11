@@ -187,7 +187,7 @@ A translated template may use only `%s` / `%d` placeholders (optionally numbered
 
 ## Surfaces
 
-Catalog id `plan-repair`, read-only, capability `manage_options`. Ability `clicktrail/plan-repair` (041, WordPress 6.9+) and `wp clicktrail repair plan --code=<code> --source=<source> --limit=<n> --format=json` (042) where those surfaces are installed; see their reference pages for transport details. This slice registers no surface itself.
+Catalog id `plan-repair`, read-only, capability `manage_options`. Ability `clicktrail/plan-repair` (041, WordPress 6.9+, while the `abilities_enabled` flag is on) and `wp clicktrail repair plan --code=<code> --source=<source> --limit=<n> --format=json` (042); both are generated from the catalog and return the `Operations::run()` envelope unchanged ([ABILITIES.md](ABILITIES.md), [WP-CLI.md](WP-CLI.md)). This slice registers no surface itself.
 
 ## Known limitations
 

@@ -7,7 +7,7 @@
 
 ## Purpose
 
-`wp clicktrail ...` reads ClickTrail state from the shell. Every command is read-only and is a thin adapter over one operation of the application-services catalog (`CLICUTCL\Services\Operations`, see [APPLICATION-SERVICES.md](APPLICATION-SERVICES.md)). The commands are generated from the catalog at run time: an operation with a CLI path becomes a command, so the list below equals `docs/reference/agent-operations/core.json`. A path that is already taken is skipped (first wins), and so is a path that would put a command under a one-word command (`status extra` while `status` exists, or `repair` while `repair plan` exists), because WP-CLI cannot add a subcommand to a leaf command.
+`wp clicktrail ...` reads ClickTrail state from the shell. Every command is read-only and is a thin adapter over one operation of the application-services catalog (`CLICUTCL\Services\Operations`, see [APPLICATION-SERVICES.md](APPLICATION-SERVICES.md)). The commands are generated from the catalog at run time: an operation with a CLI path becomes a command, so the list below equals the operations of `docs/reference/agent-operations/*.json` (`core.json` and 044's `repair.json`). A path that is already taken is skipped (first wins), and so is a path that would put a command under a one-word command (`status extra` while `status` exists, or `repair` while `repair plan` exists), because WP-CLI cannot add a subcommand to a leaf command.
 
 Code: `includes/CLI/class-commands.php` (`CLICUTCL\CLI\Commands`), registered by `Services\Surfaces::boot()`. Outside a WP-CLI process the class adds nothing: no hook, no command, no option read. Inside WP-CLI it registers the commands on `init`.
 
@@ -25,7 +25,7 @@ Code: `includes/CLI/class-commands.php` (`CLICUTCL\CLI\Commands`), registered by
 | `wp clicktrail consent check` | `check-consent` | `clicktrail/consent-check.v1` | none |
 | `wp clicktrail compatibility` | `get-compatibility` | `clicktrail/compatibility.v1` | none |
 | `wp clicktrail doctor` | `doctor` | `clicktrail/doctor.v1` | `--fail-on=<critical\|attention>` (a command flag, not an input field; default `critical`) |
-| `wp clicktrail repair plan` | `plan-repair` (reserved) | none in this version | none; see "repair plan" below |
+| `wp clicktrail repair plan` | `plan-repair` (044) | `clicktrail/repair-plan.v1` | `--code=<finding code>` (empty for all), `--source=<scan\|doctor\|forms>` (default `scan`), `--limit=<1-50>` (default 20); see "repair plan" below |
 
 `<event>` is one of `form_submission`, `purchase`, `lead`, `book_appointment`, `sign_up`. `wp help clicktrail <command>` lists the flags with the descriptions and allowed values taken from the operation's input schema.
 
@@ -108,7 +108,7 @@ Stored attribution values (source, medium, campaign, landing path, integration k
 
 ## `repair plan`
 
-`wp clicktrail repair plan` is reserved for the repair planner (spec 044). While no planner is installed it exits 1 with "`wp clicktrail repair plan` is not available: this ClickTrail version does not include it. Nothing was changed." and writes nothing. When a version ships the `plan-repair` operation, the same command runs it with no change to the CLI code.
+`wp clicktrail repair plan` runs the repair planner (spec 044, `plan-repair`): it prints proposals as a before/after diff and applies nothing; see [REPAIR-PLANS.md](REPAIR-PLANS.md). The command is generated from the catalog like the others: a build without the `Repair_Operations` provider keeps the path as a reserved name, and then the command exits 1 with "`wp clicktrail repair plan` is not available: this ClickTrail version does not include it. Nothing was changed." and writes nothing.
 
 ## Not provided
 

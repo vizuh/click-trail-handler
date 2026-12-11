@@ -9,7 +9,7 @@
 
 `CLICUTCL\Services` is an in-process, read-only layer that answers questions about one ClickTrail site: is storage ready, which integrations are detected, is tracking reaching the database, what does attribution look like, is delivery healthy, are forms wired, is consent configured, what in the environment could interfere. Each answer is a `Result` envelope with stable codes and a fixed shape.
 
-Nothing in this layer is exposed. There is no REST route, no ability, no WP-CLI command and no admin screen for it. `Services\Surfaces::boot()` (called from `clicutcl.php`) registers a surface class only when that class exists; in this slice none does. Surfaces arrive in 041 (Abilities API) and 042 (WP-CLI). The Diagnostics screen still uses the legacy conflict-scan report and is unchanged.
+The layer has no REST route and no admin screen of its own. It is exposed only through two surfaces that `Services\Surfaces::boot()` (called from `clicutcl.php`) registers: `CLICUTCL\Abilities\Registrar` (041, WordPress Abilities API, off until the `abilities_enabled` flag is on; [ABILITIES.md](ABILITIES.md)) and `CLICUTCL\CLI\Commands` (042, `wp clicktrail`, only under WP-CLI; [WP-CLI.md](WP-CLI.md)). Both call `Operations::run()` and return its envelope unchanged; `AgentSurfaceParityTest` checks that for every catalog operation. Site Health (043) and the repair planner (044) call services in process. The Diagnostics screen still uses the legacy conflict-scan report and is unchanged.
 
 Main files (see [CODE-MAP.md](../architecture/CODE-MAP.md#application-services)):
 
@@ -64,7 +64,7 @@ A statement backed only by a setting or by plugin detection is never reported as
 
 ## Operations
 
-All ten operations are read-only, need `manage_options` and have both an ability name (041) and a CLI path under `wp clicktrail` (042). Inputs are validated and clamped by `Operations::run()` only; the services trust what they get. An integer input may arrive as an int, an integral float or a digit string with an optional sign (WP-CLI passes strings); a whole number of any size is clamped, never rejected, and anything else (a fraction, `1e3`, hex, an empty string) is `clicktrail_invalid_input`.
+All eleven operations (ten from `Core_Operations`, `plan-repair` from `Repair_Operations`, 044) are read-only, need `manage_options` and have both an ability name (041) and a CLI path under `wp clicktrail` (042). Inputs are validated and clamped by `Operations::run()` only; the services trust what they get. An integer input may arrive as an int, an integral float or a digit string with an optional sign (WP-CLI passes strings); a whole number of any size is clamped, never rejected, and anything else (a fraction, `1e3`, hex, an empty string) is `clicktrail_invalid_input`.
 
 | id | ability | cli | schema | inputs | bounds |
 |---|---|---|---|---|---|
@@ -78,10 +78,13 @@ All ten operations are read-only, need `manage_options` and have both an ability
 | `check-consent` | `clicktrail/check-consent` | `consent check` | `clicktrail/consent-check.v1` | none | fixed size |
 | `get-compatibility` | `clicktrail/get-compatibility` | `compatibility` | `clicktrail/compatibility.v1` | none | fixed size |
 | `doctor` | `clicktrail/run-doctor` | `doctor` | `clicktrail/doctor.v1` | none | seven sections; at most 100 findings, counts taken before the cap |
+| `plan-repair` | `clicktrail/plan-repair` | `repair plan` | `clicktrail/repair-plan.v1` | see [REPAIR-PLANS.md](REPAIR-PLANS.md) | see [REPAIR-PLANS.md](REPAIR-PLANS.md); proposals only, nothing is applied |
 
 The doctor runs `get-status`, `get-compatibility`, `get-tracking-health`, `get-delivery-health`, `check-consent`, `list-integrations` and the conflict scan, merges their findings (each with `source`), drops exact duplicates, sorts by severity and caps the list. A section that throws is reported as `unavailable` in `data.sections` and as a `section.unavailable` warning with redacted error text; the other sections still run.
 
-Reserved names, supplied by no provider in this slice (`Operations::reserved()`; running one returns `clicktrail_operation_unavailable`): `plan-repair` (`clicktrail/plan-repair`, `repair plan`, expected from 044), `run-test` (`clicktrail/run-test`), `apply-repair` (`clicktrail/apply-repair`).
+`get-tracking-health` reports `data.conversions_seen` (any trusted conversion is stored) next to `data.attributed_conversion_seen`, and raises `tracking.no_attributed_conversion` only when a conversion is stored and none is fully attributed: a site with no stored conversion has nothing to fix (spec 043 FR-026).
+
+Reserved names, supplied by no provider (`Operations::reserved()`; running one returns `clicktrail_operation_unavailable`): `run-test` (`clicktrail/run-test`), `apply-repair` (`clicktrail/apply-repair`). `plan-repair` was reserved until 044 supplied it. `core.json` is the export of the core provider alone, so it still lists `plan-repair` as reserved; `repair.json` lists it as an operation, and a name is available when any catalog file lists it under `operations`.
 
 Input schemas use only `type`, `properties`, `enum`, `default`, `description` and `format: date`, plus a top-level `default` of `{}`. Numeric bounds and string formats are stated in the property description and enforced by `Operations::run()`. Unknown input keys are ignored. Output schemas use only `type`, `properties`, `items`, `enum` and `description`; there is no `additionalProperties`, so adding an optional field never fails validation.
 
@@ -233,7 +236,7 @@ Not bounded:
 - `doctor` runs the conflict scan, which reads every form of every supported builder; `MAX_FINDINGS` caps only the output;
 - every `list-conversions` call runs one `COUNT(*)` over the filtered set; that count is `total` and is not capped;
 - `list-integrations` and `doctor` run `Conversions_Query::integrations()`, a `SELECT DISTINCT integration … LIMIT 50` with no index on `integration`, whose cost grows with the conversion table. Only the first 50 stored keys (alphabetical) are read, so past 50 distinct keys a later integration can show `runtime_seen: false` although conversions from it exist;
-- `get-tracking-health` and `doctor` run `Conversions_Query::has_attributed_conversion()`, a `LIMIT 1` probe that reads every conversion row when none is fully attributed.
+- `get-tracking-health` and `doctor` run `Conversions_Query::has_attributed_conversion()`, a `LIMIT 1` probe that reads every conversion row when none is fully attributed, and then, only when it finds none, `Conversions_Query::has_conversion()`, a `LIMIT 1` probe over trusted rows.
 
 No surface adds rate limiting. Once an operation is exposed, any credential with `manage_options` can repeat these calls; limiting who holds such credentials is the operator's job.
 
