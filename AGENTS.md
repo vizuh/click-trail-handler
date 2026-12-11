@@ -61,6 +61,9 @@ It defines:
   - `tools/qa/e2e/EVIDENCE-*.md` (newest date wins)
 - Current maintenance posture and cleanup hotspots:
   - `docs/guides/CODE-QUALITY.md`
+- Voice, claim wording, WordPress.org readme limits, and in-product copy:
+  - `docs/guides/COPY-AND-VOICE-GUIDE.md` (claim rules stay in section 4 of
+    `docs/guides/COMPETITIVE-POSITIONING-AND-ACQUISITION-ROADMAP-2026-08-22.md`)
 
 ## Docs Update Triggers
 
@@ -77,6 +80,12 @@ It defines:
 - Integration behavior changes:
   - update `docs/reference/INTEGRATIONS.md`
   - update product readmes when claims or support levels change
+- Public copy changes (readme title, short description, changelog wording, admin text) or a new
+  runtime evidence run:
+  - follow `docs/guides/COPY-AND-VOICE-GUIDE.md`
+  - keep the lists in "What we have tested" (what ran, what has not) the same in `readme.txt`,
+    `README.md`, `README.en.md` and `README.pt-BR.md`
+  - log title, short description or tag changes as an experiment in `ROADMAP.md`
 - Architecture, bootstrap, or file-layout changes:
   - update `docs/architecture/PLUGIN-OVERVIEW.md`
   - update `docs/architecture/CODE-MAP.md`
