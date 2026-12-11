@@ -26,6 +26,9 @@ class Bot_Request {
 	 *
 	 * Each token is tested against the Facebook, Instagram and LINE in-app browsers, which must
 	 * not match (`facebookexternalhit` is the preview fetcher, not the in-app `FBAN`/`FBAV` UA).
+	 *
+	 * Not the browser `BotDetector` list in clicutcl-attribution.js, which only decides whether
+	 * attribution capture runs; the two serve different policies on purpose (specs/031-thank-you-bot-gate).
 	 */
 	private const DEFAULT_TOKENS = array(
 		'googlebot',
