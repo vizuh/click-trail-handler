@@ -21,7 +21,7 @@ namespace {
 	final class ConflictScanFormFieldsTest extends TestCase {
 		protected function setUp(): void {
 			require_once __DIR__ . '/AdminSettingsSaveStubs.php';
-			// Production loads these through Form_Integration_Manager::register_adapters(); the autoloader cannot.
+			// Production loads these through Form_Integration_Manager::register_adapters().
 			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/interface-form-adapter.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-abstract-form-adapter.php';
 			if ( ! function_exists( 'esc_url' ) ) {
