@@ -145,6 +145,9 @@ Prefer adding an executable check over adding prose here.
 - "Unused" is a hypothesis in WordPress: hooks, filters, AJAX actions, REST routes, shortcodes, cron
   events, `uninstall.php` and templates call code by name. Search for the string before deleting.
 - Stop when the slice is verified. Record remaining debt instead of absorbing it into the same change.
+- The full method (modes, evidence rules, risk classes, templates and read-only helper scripts) is
+  `.claude/skills/untangle-production-codebase/SKILL.md`. Agents without skill support can read it
+  directly.
 
 ## Review Defaults
 
