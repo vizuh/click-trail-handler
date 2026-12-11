@@ -77,6 +77,8 @@ That improves breadth safety, but it is still not a full WordPress runtime or in
 - WooCommerce browser events and milestone hooks
 - adapter payload translation against real downstream endpoints
 
+The Playground compatibility lab (`tools/qa/playground/`, spec 047) adds a middle layer for the read-only operations of `CLICUTCL\Services`: six pinned WordPress Playground blueprints (WordPress 6.5 without the Abilities API, 7.2, WooCommerce, Contact Form 7, Complianz, Autoptimize), a fixture mu-plugin that seeds fixed data through the plugin's own PHP API, and 38 scenario cases, one file per core operation, that compare the result envelope. `npm run test:playground` validates blueprints and scenarios against `docs/reference/agent-operations/*.json` offline and runs in CI (`quality-gates.yml`, job `ratchet`); `tools/qa/playground/run.sh` boots the cases and is a manual command that needs network access. The scenarios have not been run yet. It runs on SQLite, not MySQL, and does not replace the podman harness. See [COMPATIBILITY-LAB.md](../reference/COMPATIBILITY-LAB.md).
+
 ## 5. Repeat-visit attribution (1.10.5 status)
 
 Repro: `node tools/qa/repeat-visit-scenarios.js [plugin-root]` replays visits through the real attribution script and prints what the stored payload, a decorated link and the Calendly stamp carry. Asserted coverage lives in `tools/qa/smoke.js`, `tools/qa/cmp-transition.test.js`, `tests/unit/ClickIdPrecedenceTest.php` and `tests/unit/CF7SubmissionOutcomeTest.php`; `tools/qa/e2e/ci.sh` replays and asserts the full browser, form and Calendly webhook round trip on a throwaway WordPress, in CI on every pull request (`.github/workflows/e2e-attribution.yml`).

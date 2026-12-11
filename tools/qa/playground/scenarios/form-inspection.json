@@ -1,0 +1,85 @@
+{
+  "contract": 1,
+  "id": "form-inspection",
+  "operation": "inspect-form",
+  "cases": [
+    {
+      "id": "form-inspection.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/form-inspection.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "findings": {
+          "present": [],
+          "absent": [
+            "forms.no_attribution_fields",
+            "forms.attribution_fields_partial",
+            "integrations.detected_capture_off"
+          ]
+        },
+        "data": [
+          {
+            "path": "total_forms",
+            "equals": 0
+          },
+          {
+            "path": "builders",
+            "type": "array"
+          },
+          {
+            "path": "builders",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "form-inspection.wp-latest.empty",
+      "blueprint": "wp-latest",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/form-inspection.v1",
+        "status": [
+          "ok"
+        ],
+        "truncated": false,
+        "findings": {
+          "present": [],
+          "absent": [
+            "forms.no_attribution_fields",
+            "forms.attribution_fields_partial",
+            "integrations.detected_capture_off"
+          ]
+        },
+        "data": [
+          {
+            "path": "total_forms",
+            "equals": 0
+          },
+          {
+            "path": "builders",
+            "type": "array"
+          },
+          {
+            "path": "builders",
+            "length": 0
+          }
+        ]
+      }
+    }
+  ]
+}

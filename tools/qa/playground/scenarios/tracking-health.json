@@ -1,0 +1,142 @@
+{
+  "contract": 1,
+  "id": "tracking-health",
+  "operation": "get-tracking-health",
+  "cases": [
+    {
+      "id": "tracking-health.wp-minimum.empty",
+      "blueprint": "wp-minimum",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/tracking-health.v1",
+        "status": [
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "tracking.no_attributed_conversion",
+            "tracking.heartbeat_missing"
+          ],
+          "absent": []
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready"
+          ]
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          },
+          {
+            "path": "attributed_conversion_seen",
+            "equals": false
+          },
+          {
+            "path": "order_coverage.available",
+            "equals": false
+          },
+          {
+            "path": "heartbeat.last_seen",
+            "equals": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "tracking-health.wp-latest.baseline",
+      "blueprint": "wp-latest",
+      "fixture": "baseline",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/tracking-health.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "tracking.heartbeat_missing"
+          ],
+          "absent": [
+            "tracking.no_attributed_conversion"
+          ]
+        },
+        "evidence": {
+          "include": [
+            "runtime"
+          ],
+          "exclude": []
+        },
+        "data": [
+          {
+            "path": "storage_ready",
+            "equals": true
+          },
+          {
+            "path": "attributed_conversion_seen",
+            "equals": true
+          }
+        ],
+        "must_not_contain": [
+          "ct-lab-marker-session",
+          "ct-lab-marker-hashed-email"
+        ]
+      }
+    },
+    {
+      "id": "tracking-health.woocommerce.empty",
+      "blueprint": "woocommerce",
+      "fixture": "empty",
+      "actor": "administrator",
+      "input": {},
+      "support": "supported",
+      "unsupported_reason": "",
+      "expect": {
+        "error": null,
+        "schema": "clicktrail/tracking-health.v1",
+        "status": [
+          "ok",
+          "attention"
+        ],
+        "findings": {
+          "present": [
+            "tracking.no_attributed_conversion"
+          ],
+          "absent": []
+        },
+        "warnings": {
+          "present": [],
+          "absent": [
+            "storage.not_ready"
+          ]
+        },
+        "data": [
+          {
+            "path": "order_coverage.available",
+            "equals": true
+          },
+          {
+            "path": "order_coverage.windows",
+            "type": "array"
+          },
+          {
+            "path": "storage_ready",
+            "equals": true
+          }
+        ]
+      }
+    }
+  ]
+}
