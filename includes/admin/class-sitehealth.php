@@ -57,6 +57,10 @@ class SiteHealth {
 			'test'  => array( $this, 'test_cookie_seen' ),
 		);
 
+		$tests['direct']['clicutcl_conversion_semantics'] = array(
+			'label' => __( 'ClickTrail: Conversion semantics', 'click-trail-handler' ),
+			'test'  => array( $this, 'test_conversion_semantics' ),
+		);
 		// Only on WooCommerce sites: the check counts orders and has nothing to measure otherwise.
 		if ( Order_Attribution_Coverage::is_available() ) {
 			$tests['direct']['clicutcl_order_attribution_coverage'] = array(
@@ -283,6 +287,63 @@ class SiteHealth {
 			'label'       => __( 'Attribution cookie not present in request', 'click-trail-handler' ),
 			'description' => $description,
 		);
+	}
+
+	/**
+	 * Reports when a purchase counts and whether a thank-you page counts as a lead (informational in both modes).
+	 *
+	 * @return array Site Health result.
+	 */
+	public function test_conversion_semantics(): array {
+		$options = \CLICUTCL\Settings\Attribution_Settings::get_all();
+		$paid    = \CLICUTCL\Settings\Attribution_Settings::PURCHASE_TRIGGER_PAID === \CLICUTCL\Settings\Attribution_Settings::get_purchase_trigger( $options );
+		$labels  = array(
+			'always'   => __( 'always (legacy)', 'click-trail-handler' ),
+			'fallback' => __( 'only when no form submit was seen in the visit', 'click-trail-handler' ),
+			'never'    => __( 'never', 'click-trail-handler' ),
+		);
+		$lead    = $labels[ \CLICUTCL\Settings\Attribution_Settings::get_thank_you_lead( $options ) ];
+
+		$description = $paid
+			? __( 'Purchase counts when the order is paid.', 'click-trail-handler' )
+			: __( 'Purchase counts when the visitor reaches the thank-you page (legacy). See the migration notes in the ClickTrail documentation before switching to the paid order.', 'click-trail-handler' );
+		/* translators: %s: thank-you lead mode. */
+		$description .= ' ' . sprintf( __( 'Thank-you page counts as a lead: %s.', 'click-trail-handler' ), $lead );
+
+		$hint = $this->describe_order_confirmation_template();
+		if ( '' !== $hint ) {
+			$description .= ' ' . $hint;
+		}
+
+		return array(
+			'status'      => 'good',
+			'label'       => $paid
+				? __( 'ClickTrail counts purchases when the order is paid', 'click-trail-handler' )
+				: __( 'ClickTrail counts purchases at the thank-you page', 'click-trail-handler' ),
+			'description' => $description,
+		);
+	}
+
+	/**
+	 * Hint when a block theme's WooCommerce order-confirmation template has no "Additional information" block.
+	 *
+	 * The browser `purchase` and the `ct_thank_you_view` step print from `woocommerce_thankyou`, which the block
+	 * order-confirmation template runs only inside that block; the server `purchase` does not depend on it.
+	 *
+	 * @return string Empty when not applicable or the block is present.
+	 */
+	private function describe_order_confirmation_template(): string {
+		if ( ! class_exists( 'WooCommerce' ) || ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() || ! function_exists( 'get_block_template' ) || ! function_exists( 'get_stylesheet' ) ) {
+			return '';
+		}
+
+		$template = get_block_template( get_stylesheet() . '//order-confirmation', 'wp_template' );
+		$content  = is_object( $template ) && isset( $template->content ) ? (string) $template->content : '';
+		if ( false !== strpos( $content, 'wp:woocommerce/order-confirmation-additional-information' ) ) {
+			return '';
+		}
+
+		return __( 'The WooCommerce order confirmation template does not appear to contain the "Additional information" block, so the thank-you page may not print the browser purchase or the ct_thank_you_view event. The server-side purchase is not affected.', 'click-trail-handler' );
 	}
 
 	/**

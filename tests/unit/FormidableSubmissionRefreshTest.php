@@ -561,5 +561,32 @@ namespace {
 			$this->assertSame( 'jonas@example.com', $adapter->identity_inputs[0]['email'] );
 			$this->assertSame( 'Jonas', $adapter->identity_inputs[0]['name'] );
 		}
+
+		public function test_derived_channel_and_source_summary_are_filled_at_submit(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$this->formidable(
+				array(
+					1 => ct_frm_field( 1, 'text', 'name1', 'name' ),
+					8 => ct_frm_field( 8, 'hidden', 'ct_channel', 'Channel' ),
+					9 => ct_frm_field( 9, 'hidden', 'k9', 'ct_source_summary' ),
+				)
+			);
+
+			$out = ( new Formidable_Adapter() )->refresh_entry_values( self::values( array( 1 => 'Jonas', 8 => 'forged', 9 => '' ) ) )['item_meta'];
+
+			$this->assertSame( 'Google Ads', $out[8] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $out[9] );
+			$this->assertSame( 'Jonas', $out[1] );
+		}
 	}
 }

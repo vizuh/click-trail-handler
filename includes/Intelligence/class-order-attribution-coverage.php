@@ -334,7 +334,7 @@ final class Order_Attribution_Coverage {
 			'date_created' => '>=' . $since,
 		);
 		if ( ! empty( $meta_query ) ) {
-			$args['meta_query'] = $meta_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded to a date window and cached for minutes.
+			$args['meta_query'] = $meta_query;
 		}
 
 		$result = wc_get_orders( $args );
@@ -371,7 +371,7 @@ final class Order_Attribution_Coverage {
 			),
 		);
 		if ( ! empty( $meta_query ) ) {
-			$args['meta_query'] = $meta_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded to a date window and cached for minutes.
+			$args['meta_query'] = $meta_query;
 		}
 
 		$query = new \WP_Query( $args );

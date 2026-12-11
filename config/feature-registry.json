@@ -262,7 +262,8 @@
       "smoke_test_ids": [
         "woo-order-paid",
         "woo-order-refunded",
-        "woo-order-cancelled"
+        "woo-order-cancelled",
+        "purchase-trigger-paid"
       ]
     },
     "edd_order_attribution": {

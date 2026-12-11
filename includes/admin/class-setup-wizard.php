@@ -15,6 +15,8 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Settings\Attribution_Settings;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -157,7 +159,10 @@ class Setup_Wizard {
 		update_option( self::OPTION_MODE, 'easy', false );
 		update_option( self::OPTION_COMPLETE, time(), false );
 
-		wp_safe_redirect( admin_url( 'admin.php?page=clicutcl-settings&clicutcl_wizard=done' ) );
+		if ( class_exists( '\\CLICUTCL\\Admin\\Conversions_Page' ) ) {
+			Conversions_Page::flag_wizard_done();
+		}
+		wp_safe_redirect( self::completion_url() );
 		exit;
 	}
 
@@ -558,6 +563,11 @@ class Setup_Wizard {
 		if ( $env['edd'] ) {
 			$parts[] = __( 'Easy Digital Downloads: ON', 'click-trail-handler' );
 		}
+		if ( $env['woocommerce'] || $env['edd'] ) {
+			$parts[] = Attribution_Settings::PURCHASE_TRIGGER_PAID === Attribution_Settings::get_purchase_trigger()
+				? __( 'Purchases: counted when the order is paid', 'click-trail-handler' )
+				: __( 'Purchases: counted at the thank-you page', 'click-trail-handler' );
+		}
 		if ( ! empty( $env['ultimate_member'] ) ) {
 			$parts[] = __( 'Ultimate Member: ON', 'click-trail-handler' );
 		}
@@ -570,10 +580,10 @@ class Setup_Wizard {
 				</div>
 
 				<h1 class="clicutcl-wizard__title">
-					<?php esc_html_e( "You're set up", 'click-trail-handler' ); ?>
+					<?php esc_html_e( 'Ready to save', 'click-trail-handler' ); ?>
 				</h1>
 				<p class="clicutcl-wizard__subtitle">
-					<?php esc_html_e( 'ClickTrail is tracking your visitors. Attribution data will appear in your form entries as soon as someone submits a form with UTMs in the URL.', 'click-trail-handler' ); ?>
+					<?php esc_html_e( 'Save to turn on capture. After that, each conversion and the campaign behind it appears on the Conversions screen.', 'click-trail-handler' ); ?>
 				</p>
 
 				<div class="clicutcl-wizard__summary">
@@ -586,13 +596,27 @@ class Setup_Wizard {
 					</p>
 				</div>
 
+				<?php if ( array() !== self::forms_needing_fields( $env ) ) : ?>
+					<p class="clicutcl-wizard__test-tip">
+						<strong><?php esc_html_e( 'One more step for your forms:', 'click-trail-handler' ); ?></strong>
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: %s: form plugin names. */
+								__( '%s store attribution only after ClickTrail fields are added to each form. You can add them in one click per form.', 'click-trail-handler' ),
+								implode( ', ', self::forms_needing_fields( $env ) )
+							)
+						);
+						?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=clicutcl-settings&tab=forms#forms-field-setup' ) ); ?>"><?php esc_html_e( 'Open form field setup', 'click-trail-handler' ); ?></a>
+					</p>
+				<?php endif; ?>
+
 				<p class="clicutcl-wizard__test-tip">
 					<strong><?php esc_html_e( 'Quick test:', 'click-trail-handler' ); ?></strong>
-					<?php esc_html_e( 'Open your site with', 'click-trail-handler' ); ?>
-					<code>?utm_source=test</code>
-					<?php esc_html_e( 'in the URL, submit a form, and look for', 'click-trail-handler' ); ?>
-					<code>ct_utm_source=test</code>
-					<?php esc_html_e( 'in the entry.', 'click-trail-handler' ); ?>
+					<?php esc_html_e( 'In a private window (your own admin visits are not tracked), open your site with', 'click-trail-handler' ); ?>
+					<code>?utm_source=test&amp;utm_campaign=setup-check</code>
+					<?php esc_html_e( 'added to the address, send a form or place a test order, then check that it appears on the Conversions screen.', 'click-trail-handler' ); ?>
 				</p>
 
 			</div><!-- /.panel-inner -->
@@ -603,7 +627,7 @@ class Setup_Wizard {
 					<?php esc_html_e( 'Back', 'click-trail-handler' ); ?>
 				</button>
 				<button type="submit" class="button button-primary clicutcl-wizard__btn">
-					<?php esc_html_e( 'View my tracking dashboard', 'click-trail-handler' ); ?>
+					<?php esc_html_e( 'Save and see my conversions', 'click-trail-handler' ); ?>
 					<span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span>
 				</button>
 			</div>
@@ -615,5 +639,33 @@ class Setup_Wizard {
 			</p>
 		</div>
 		<?php
+	}
+	/**
+	 * Where a completed wizard lands: the Conversions screen (which shows a
+	 * one-time saved notice) when it is registered, else Settings.
+	 *
+	 * @return string
+	 */
+	public static function completion_url(): string {
+		$page = class_exists( '\\CLICUTCL\\Admin\\Conversions_Page' ) ? Conversions_Page::PAGE_SLUG : 'clicutcl-settings';
+		return admin_url( 'admin.php?page=' . $page );
+	}
+
+	/**
+	 * Detected form plugins that store attribution only once ClickTrail fields are
+	 * added (the ones Form_Field_Connector can add in one click).
+	 *
+	 * @param array $env Setup_Detector::run() result.
+	 * @return string[] Plugin labels.
+	 */
+	public static function forms_needing_fields( array $env ): array {
+		$needs  = array( 'gf', 'wpforms', 'formidable', 'forminator' );
+		$labels = array();
+		foreach ( (array) ( $env['forms'] ?? array() ) as $form ) {
+			if ( is_array( $form ) && ! empty( $form['active'] ) && in_array( (string) ( $form['key'] ?? '' ), $needs, true ) ) {
+				$labels[] = (string) ( $form['label'] ?? $form['key'] );
+			}
+		}
+		return $labels;
 	}
 }

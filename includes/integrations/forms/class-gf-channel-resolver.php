@@ -110,7 +110,9 @@ class Gf_Channel_Resolver {
 	/**
 	 * Resolve a channel label from an attribution payload and optional referrer.
 	 *
-	 * Priority order matches the JS classifier:
+	 * Priority order matches the JS classifier except one known difference (#266): the browser has an
+	 * extra step for a paid utm_medium without a click ID and takes 5 paid mediums where this takes 3.
+	 * Order:
 	 *   1. Paid click IDs (Google, Microsoft, LinkedIn, X, Reddit, TikTok,
 	 *      Pinterest, Snapchat) → respective Ads label. `gad_source` counts as
 	 *      Google Ads and `oppref` as `ChatGPT Ads`.

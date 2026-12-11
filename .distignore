@@ -16,6 +16,8 @@ tests/
 config/feature-test-matrix.json
 phpcs.xml.dist
 phpunit.xml.dist
+phpstan.neon.dist
+phpstan-baseline.neon
 
 # Node / npm
 node_modules/

@@ -75,6 +75,9 @@ class Admin {
 		add_action( 'wp_ajax_clicutcl_lookup_woo_order_trace', array( $this, 'ajax_lookup_woo_order_trace' ) );
 		add_action( 'wp_ajax_clicutcl_lookup_whatsapp_ref', array( $this, 'ajax_lookup_whatsapp_ref' ) );
 		add_action( 'wp_ajax_clicutcl_attribution_readiness', array( $this, 'ajax_attribution_readiness' ) );
+		add_action( 'wp_ajax_clicutcl_list_form_connections', array( $this, 'ajax_list_form_connections' ) );
+		add_action( 'wp_ajax_clicutcl_connect_form_fields', array( $this, 'ajax_connect_form_fields' ) );
+		add_action( 'wp_ajax_clicutcl_build_utm_link', array( $this, 'ajax_build_utm_link' ) );
 
 		if ( is_multisite() ) {
 			add_action( 'network_admin_menu', array( $this, 'network_admin_menu' ) );
@@ -153,7 +156,7 @@ class Admin {
 
 		// WooCommerce order attribution coverage (#260); store order counts are for shop managers only.
 		// Nothing is shown without WooCommerce or recent orders.
-		if ( current_user_can( 'manage_woocommerce' ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce capability; this sniff only knows WordPress core capabilities.
+		if ( current_user_can( 'manage_woocommerce' ) ) {
 			foreach ( Order_Attribution_Coverage::summary_lines() as $coverage_line ) {
 				echo '<tr><td><strong>' . esc_html__( 'Order Attribution', 'click-trail-handler' ) . '</strong></td><td>' . esc_html( $coverage_line ) . '</td></tr>';
 			}
@@ -620,6 +623,8 @@ class Admin {
 				'cookie_scope'         => in_array( $attr_options['cookie_scope'] ?? 'host', Cookie_Scope::scopes(), true ) ? $attr_options['cookie_scope'] : 'host',
 				'cookie_custom_domain' => (string) ( $attr_options['cookie_custom_domain'] ?? '' ),
 				'cookie_reissue'       => ! empty( $attr_options['attribution_cookie_reissue'] ) ? 1 : 0,
+				'purchase_trigger'     => Attribution_Settings::get_purchase_trigger( $attr_options ),
+				'thank_you_lead'       => Attribution_Settings::get_thank_you_lead( $attr_options ),
 				'ga4_measurement_id'   => (string) ( $attr_options['ga4_measurement_id'] ?? '' ),
 				'decorate_links'       => ! empty( $attr_options['enable_link_decoration'] ) ? 1 : 0,
 				'allowed_domains'      => $this->format_multiline_setting( $attr_options['link_allowed_domains'] ?? '' ),
@@ -1031,6 +1036,12 @@ class Admin {
 			'enable_whatsapp'             => ! empty( $forms_whatsapp['enabled'] ) ? 1 : 0,
 			'whatsapp_append_attribution' => ! empty( $forms_whatsapp['append_attribution'] ) ? 1 : 0,
 		);
+		// A client that does not send these fields keeps the stored conversion semantics.
+		foreach ( array( 'purchase_trigger', 'thank_you_lead' ) as $semantics_key ) {
+			if ( array_key_exists( $semantics_key, $capture ) ) {
+				$attr_input[ $semantics_key ] = $capture[ $semantics_key ];
+			}
+		}
 		// A client that does not send the field must not clear the stored GA4 measurement ID.
 		if ( array_key_exists( 'ga4_measurement_id', $capture ) ) {
 			$attr_input['ga4_measurement_id'] = $capture['ga4_measurement_id'];
@@ -1210,6 +1221,15 @@ class Admin {
 				'default'  => 0,
 				'sanitize' => array( $this, 'sanitize_toggle' ),
 			),
+			// Legacy defaults: an existing install keeps today's behaviour; only a fresh install is seeded `paid` / `never`.
+			'purchase_trigger'            => array(
+				'default'  => Attribution_Settings::PURCHASE_TRIGGER_THANKYOU,
+				'sanitize' => array( $this, 'sanitize_purchase_trigger' ),
+			),
+			'thank_you_lead'              => array(
+				'default'  => Attribution_Settings::THANK_YOU_LEAD_ALWAYS,
+				'sanitize' => array( $this, 'sanitize_thank_you_lead' ),
+			),
 			'ga4_measurement_id'          => array(
 				'default'  => '',
 				'sanitize' => array( $this, 'sanitize_ga4_measurement_ids' ),
@@ -1356,6 +1376,30 @@ class Admin {
 		$value = is_scalar( $value ) ? strtolower( trim( (string) $value ) ) : '';
 
 		return in_array( $value, Cookie_Scope::scopes(), true ) ? $value : Cookie_Scope::SCOPE_HOST;
+	}
+
+	/**
+	 * Sanitize `purchase_trigger`; anything unknown falls back to the legacy `thankyou`.
+	 *
+	 * @param mixed $value Raw input.
+	 * @return string
+	 */
+	private function sanitize_purchase_trigger( $value ) {
+		$value = is_scalar( $value ) ? strtolower( trim( (string) $value ) ) : '';
+
+		return Attribution_Settings::get_purchase_trigger( array( 'purchase_trigger' => $value ) );
+	}
+
+	/**
+	 * Sanitize `thank_you_lead`; anything unknown falls back to the legacy `always`.
+	 *
+	 * @param mixed $value Raw input.
+	 * @return string
+	 */
+	private function sanitize_thank_you_lead( $value ) {
+		$value = is_scalar( $value ) ? strtolower( trim( (string) $value ) ) : '';
+
+		return Attribution_Settings::get_thank_you_lead( array( 'thank_you_lead' => $value ) );
 	}
 
 	/**

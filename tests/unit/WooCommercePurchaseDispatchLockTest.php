@@ -28,6 +28,16 @@ namespace CLICUTCL\Server_Side {
 			}
 
 			/**
+			 * Record a skipped dispatch reason.
+			 *
+			 * @param string $reason Failure reason.
+			 * @return void
+			 */
+			public static function record_failure( $reason ) {
+				$GLOBALS['clicktrail_test_dispatch_failures'][] = $reason;
+			}
+
+			/**
 			 * Adapter key used in trace snapshots.
 			 *
 			 * @return string
@@ -88,6 +98,9 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-eventv2.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-event-translator-v1-to-v2.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-claim-lock.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-bot-request.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-woocommerce.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
 
@@ -292,7 +305,11 @@ namespace {
 		}
 
 		public function get_status() {
-			return 'processing';
+			return (string) ( $GLOBALS['clicktrail_test_woo_status'] ?? 'processing' );
+		}
+
+		public function get_created_via() {
+			return (string) ( $GLOBALS['clicktrail_test_woo_created_via'] ?? 'checkout' );
 		}
 
 		public function get_items() {
@@ -350,8 +367,30 @@ namespace {
 				$GLOBALS['clicktrail_test_woo_saves'],
 				$GLOBALS['clicktrail_test_woo_db'],
 				$GLOBALS['clicktrail_test_woo_created'],
-				$GLOBALS['clicktrail_test_woo_paid']
+				$GLOBALS['clicktrail_test_woo_paid'],
+				$GLOBALS['clicktrail_test_woo_status'],
+				$GLOBALS['clicktrail_test_woo_created_via']
 			);
+		}
+
+		/**
+		 * Count dataLayer `purchase` pushes in thank-you output (the `ct_thank_you_view` step is a separate push).
+		 *
+		 * @param string $output Captured output.
+		 * @return int
+		 */
+		private static function purchase_pushes( string $output ): int {
+			return substr_count( $output, '"event":"purchase"' );
+		}
+
+		/**
+		 * Count `ct_thank_you_view` step pushes in thank-you output.
+		 *
+		 * @param string $output Captured output.
+		 * @return int
+		 */
+		private static function step_pushes( string $output ): int {
+			return substr_count( $output, '"event":"ct_thank_you_view"' );
 		}
 
 		/**
@@ -385,7 +424,7 @@ namespace {
 			$output = $this->run_racing_thank_you_loads();
 
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Exactly one server dispatch.' );
-			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ), 'Exactly one dataLayer purchase push.' );
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'Exactly one dataLayer purchase push.' );
 			$this->assertSame( 'yes', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] );
 			$this->assertArrayNotHasKey( 'clicutcl_purchase_lock_' . self::ORDER_ID, $GLOBALS['clicktrail_test_options'], 'Option lock released after the marker is saved.' );
 			$this->assertSame( 0, $GLOBALS['clicktrail_test_post_meta_calls'], 'Guard uses the order object API only (posts storage and HPOS identical).' );
@@ -397,7 +436,7 @@ namespace {
 			$output = $this->run_racing_thank_you_loads();
 
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Exactly one server dispatch.' );
-			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ), 'Exactly one dataLayer purchase push.' );
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'Exactly one dataLayer purchase push.' );
 			$this->assertSame( 'yes', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] );
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'No option row is written when a persistent object cache holds the lock.' );
 			$this->assertArrayNotHasKey( 'clicutcl_purchase_lock_' . self::ORDER_ID, $GLOBALS['clicktrail_test_cache']['clicutcl'] ?? array(), 'Cache lock released after the marker is saved.' );
@@ -411,7 +450,7 @@ namespace {
 			ob_start();
 			try {
 				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
-				$this->assertSame( '', ob_get_contents() );
+				$this->assertSame( 0, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -427,7 +466,7 @@ namespace {
 
 			$output = $this->run_racing_thank_you_loads();
 
-			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ) );
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
 		}
 
 		public function test_order_created_and_paid_long_ago_never_pushes(): void {
@@ -438,7 +477,7 @@ namespace {
 			ob_start();
 			try {
 				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
-				$this->assertSame( '', ob_get_contents() );
+				$this->assertSame( 0, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -450,7 +489,7 @@ namespace {
 
 			$output = $this->run_racing_thank_you_loads();
 
-			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ) );
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
 		}
 
 		/**
@@ -563,7 +602,7 @@ namespace {
 			ob_start();
 			try {
 				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
-				$this->assertSame( '', ob_get_contents() );
+				$this->assertSame( 0, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -598,7 +637,7 @@ namespace {
 			ob_start();
 			try {
 				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
-				$this->assertSame( '', ob_get_contents() );
+				$this->assertSame( 0, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -617,7 +656,7 @@ namespace {
 			ob_start();
 			try {
 				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
-				$this->assertSame( 1, substr_count( (string) ob_get_contents(), 'window.dataLayer.push(' ) );
+				$this->assertSame( 1, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -644,7 +683,7 @@ namespace {
 			ob_start();
 			try {
 				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
-				$this->assertSame( '', ob_get_contents() );
+				$this->assertSame( 0, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -685,6 +724,104 @@ namespace {
 			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_cache']['clicutcl'] );
 		}
 
+		/**
+		 * Run one thank-you load with the given request user agent and return its output.
+		 *
+		 * @param string|null $user_agent Request user agent; null leaves it unset.
+		 * @return string
+		 */
+		private function thank_you_load_as( ?string $user_agent ): string {
+			if ( null === $user_agent ) {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			} else {
+				$_SERVER['HTTP_USER_AGENT'] = $user_agent;
+			}
+
+			ob_start();
+			try {
+				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
+				return (string) ob_get_contents();
+			} finally {
+				ob_end_clean();
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+		}
+
+		/**
+		 * @return array<string,array{string,string}>
+		 */
+		public static function botUserAgentProvider(): array {
+			require_once dirname( __DIR__ ) . '/helpers/thank-you-user-agents.php';
+			return ClickTrail_Test_User_Agents::bots();
+		}
+
+		/**
+		 * @return array<string,array{string}>
+		 */
+		public static function buyerUserAgentProvider(): array {
+			require_once dirname( __DIR__ ) . '/helpers/thank-you-user-agents.php';
+			return ClickTrail_Test_User_Agents::buyers();
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_bot_request_emits_nothing_and_leaves_the_marker_unset( string $token, string $user_agent ): void {
+			$before = $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ];
+
+			$this->assertSame( '', $this->thank_you_load_as( $user_agent ), $token . ': no dataLayer script.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No server dispatch.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'No option lock taken.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_cache'], 'No cache lock taken.' );
+			$this->assertSame( 0, $GLOBALS['clicktrail_test_woo_saves'], 'Order not saved.' );
+			$this->assertSame( $before, $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ], 'Marker and meta unchanged.' );
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_buyer_load_after_a_bot_load_pushes_exactly_once( string $token, string $user_agent ): void {
+			$this->thank_you_load_as( $user_agent );
+			$output = $this->thank_you_load_as( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' );
+			$output .= $this->thank_you_load_as( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' );
+
+			$this->assertSame( 1, self::purchase_pushes( $output ), $token . ': the buyer still gets exactly one push.' );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Exactly one server dispatch.' );
+			$this->assertSame( 'yes', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] );
+		}
+
+		/**
+		 * @dataProvider buyerUserAgentProvider
+		 */
+		public function test_buyer_and_in_app_browsers_push_as_before( string $user_agent ): void {
+			$output = $this->thank_you_load_as( $user_agent );
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]['_clicutcl_tracking_sent'] );
+		}
+
+		public function test_missing_user_agent_is_treated_as_a_buyer(): void {
+			$output = $this->thank_you_load_as( null );
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		public function test_bot_gate_follows_the_filtered_token_list(): void {
+			$GLOBALS['clicktrail_test_filters']['clicutcl_thank_you_bot_user_agents'] = static function ( $tokens ) {
+				$tokens   = array_values( array_diff( $tokens, array( 'twitterbot' ) ) );
+				$tokens[] = 'readaloud-agent';
+				return $tokens;
+			};
+
+			$this->assertSame( '', $this->thank_you_load_as( 'Mozilla/5.0 ReadAloud-Agent/3' ), 'An added token gates.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+
+			$output = $this->thank_you_load_as( 'Twitterbot/1.0' );
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'A removed token no longer gates.' );
+		}
+
 		public function test_acquire_returns_a_request_unique_value(): void {
 			$acquire = new ReflectionMethod( WooCommerce::class, 'acquire_purchase_lock' );
 			$acquire->setAccessible( true );
@@ -699,6 +836,489 @@ namespace {
 			$this->assertNotSame( '', $cached );
 			$this->assertNotSame( $first, $cached );
 			$this->assertSame( $cached, $GLOBALS['clicktrail_test_cache']['clicutcl'][ self::LOCK_KEY ] );
+		}
+
+		/*
+		 * Conversion semantics (spec 014): `purchase_trigger`, the step event, the paid-time server purchase.
+		 */
+
+		/**
+		 * Store attribution settings for this (isolated) test process.
+		 *
+		 * @param array $settings Attribution settings.
+		 */
+		private static function settings( array $settings ): void {
+			\CLICUTCL\Core\Storage\Option_Cache::set( 'clicutcl_attribution_settings', $settings );
+		}
+
+		private static function paid_mode( array $extra = array() ): void {
+			self::settings( array_merge( array( 'purchase_trigger' => 'paid' ), $extra ) );
+		}
+
+		private function thank_you_load(): string {
+			ob_start();
+			try {
+				( new WooCommerce() )->push_purchase_event( self::ORDER_ID );
+				return (string) ob_get_contents();
+			} finally {
+				ob_end_clean();
+			}
+		}
+
+		/**
+		 * @return array<int,string>
+		 */
+		private static function dispatched_names(): array {
+			return array_column( $GLOBALS['clicktrail_test_dispatches'], 'event_name' );
+		}
+
+		private static function marker(): string {
+			return (string) ( $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::PURCHASE_MARKER_META_KEY ] ?? '' );
+		}
+
+
+		public function test_legacy_mode_pushes_the_step_event_beside_the_unchanged_purchase(): void {
+			$output = $this->thank_you_load();
+
+			$this->assertSame( 1, self::step_pushes( $output ) );
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( array( 'purchase' ), self::dispatched_names() );
+			$this->assertSame( 'yes', self::marker(), 'Legacy marker value unchanged.' );
+			$this->assertStringContainsString( '"thank_you":{"context":"order_confirmation","order_status":"processing","payment_state":"paid","transaction_id":"4815"}', $output );
+			$this->assertStringContainsString( 'ct_thankyou_view_4815', $output, 'Once per order per tab session.' );
+		}
+
+		public function test_step_event_carries_no_value_items_or_customer_data(): void {
+			$output = $this->thank_you_load();
+			$this->assertSame( 1, preg_match( '/window\.dataLayer\.push\((\{"event":"ct_thank_you_view".*?\})\);/', $output, $match ) );
+			$step = json_decode( $match[1], true );
+
+			$this->assertSame( array( 'event', 'event_id', 'datalayer_version', 'thank_you' ), array_keys( $step ) );
+			$this->assertSame( 'thank_you_view_4815', $step['event_id'] );
+			$this->assertSame( array( 'context', 'order_status', 'payment_state', 'transaction_id' ), array_keys( $step['thank_you'] ) );
+		}
+
+		public function test_legacy_failed_order_still_pushes_a_purchase(): void {
+			$GLOBALS['clicktrail_test_woo_status'] = 'failed';
+
+			$output = $this->thank_you_load();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'thankyou mode keeps 1.16 behaviour (documented).' );
+			$this->assertStringContainsString( '"order_status":"failed","payment_state":"unpaid"', $output );
+		}
+
+		/**
+		 * @return array<string,array{array}>
+		 */
+		public static function legacySettingsProvider(): array {
+			return array(
+				'key absent'    => array( array() ),
+				'key thankyou'  => array( array( 'purchase_trigger' => 'thankyou' ) ),
+				'invalid value' => array( array( 'purchase_trigger' => 'on-payment' ) ),
+			);
+		}
+
+		/**
+		 * @dataProvider legacySettingsProvider
+		 */
+		public function test_legacy_mode_paid_hooks_dispatch_order_paid_only( array $settings ): void {
+			self::settings( $settings );
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+
+			$this->assertSame( array( 'order_paid' ), self::dispatched_names() );
+			$this->assertSame( '', self::marker() );
+		}
+
+		public function test_paid_at_checkout_then_thank_you_counts_once_per_channel(): void {
+			self::paid_mode();
+
+			// payment_complete(): the status hook runs first, then woocommerce_payment_complete.
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+
+			$this->assertSame( array( 'order_paid', 'purchase' ), self::dispatched_names() );
+			$this->assertSame( 'purchase_4815', $GLOBALS['clicktrail_test_dispatches'][1]['event_id'] );
+			$this->assertSame( 'server', self::marker() );
+			$traces = $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::TRACE_META_KEY ];
+			$this->assertSame( 'woocommerce_order_status_changed', $traces['purchase']['source_hook'] );
+
+			$output = $this->thank_you_load();
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'The browser copy is still pushed after the server copy.' );
+			$this->assertStringContainsString( '"event_id":"purchase_4815"', $output );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'], 'No second server purchase.' );
+			$this->assertSame( 'yes', self::marker() );
+
+			$this->assertSame( 0, self::purchase_pushes( $this->thank_you_load() ), 'Reload or second tab pushes nothing.' );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		public function test_silently_paid_order_dispatches_from_the_thank_you_page_under_its_own_lock(): void {
+			self::paid_mode();
+
+			$output = $this->thank_you_load();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( array( 'purchase' ), self::dispatched_names(), 'Exactly one server dispatch from the thank-you request.' );
+			$this->assertSame( 'woocommerce_thankyou', $GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::TRACE_META_KEY ]['purchase']['source_hook'] );
+			$this->assertSame( 'yes', self::marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
+		}
+
+		public function test_bacs_on_hold_then_paid_by_an_administrator(): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_woo_status'] = 'on-hold';
+
+			$output = $this->thank_you_load();
+			$this->assertSame( 0, self::purchase_pushes( $output ) );
+			$this->assertSame( 1, self::step_pushes( $output ) );
+			$this->assertStringContainsString( '"order_status":"on-hold","payment_state":"unpaid"', $output );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', self::marker() );
+			$this->assertSame( 0, $GLOBALS['clicktrail_test_woo_saves'], 'An unpaid thank-you load writes nothing to the order.' );
+
+			$GLOBALS['clicktrail_test_woo_status'] = 'processing';
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'on-hold', 'processing', null );
+			$this->assertSame( array( 'order_paid', 'purchase' ), self::dispatched_names() );
+			$this->assertSame( 'server', self::marker() );
+
+			$GLOBALS['clicktrail_test_woo_status'] = 'completed';
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'processing', 'completed', null );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'], 'processing to completed sends nothing more.' );
+
+			$this->assertSame( 1, self::purchase_pushes( $this->thank_you_load() ), 'The buyer reloading later gets the browser purchase once.' );
+			$this->assertSame( 0, self::purchase_pushes( $this->thank_you_load() ) );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', self::marker() );
+		}
+
+		/**
+		 * @return array<string,array{string}>
+		 */
+		public static function unpaidStatusProvider(): array {
+			return array(
+				'pending'   => array( 'pending' ),
+				'on-hold'   => array( 'on-hold' ),
+				'failed'    => array( 'failed' ),
+				'cancelled' => array( 'cancelled' ),
+				'refunded'  => array( 'refunded' ),
+				'draft'     => array( 'checkout-draft' ),
+				'custom'    => array( 'awaiting-shipment' ),
+			);
+		}
+
+		/**
+		 * @dataProvider unpaidStatusProvider
+		 */
+		public function test_paid_mode_never_counts_an_unpaid_status( string $status ): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_woo_status'] = $status;
+
+			$output = $this->thank_you_load();
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', $status, null );
+
+			$this->assertSame( 0, self::purchase_pushes( $output ) );
+			$this->assertStringContainsString( '"order_status":"' . $status . '","payment_state":"unpaid"', $output );
+			$this->assertNotContains( 'purchase', self::dispatched_names() );
+			$this->assertSame( '', self::marker() );
+		}
+
+		public function test_paid_statuses_filter_narrows_cash_on_delivery_to_completed(): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_filters']['clicutcl_woocommerce_paid_statuses'] = static function () {
+				return array( 'completed' );
+			};
+
+			$this->assertSame( 0, self::purchase_pushes( $this->thank_you_load() ), 'COD at processing is not counted once narrowed.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+
+			$GLOBALS['clicktrail_test_woo_status'] = 'completed';
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'processing', 'completed', null );
+			$this->assertSame( array( 'order_paid', 'purchase' ), self::dispatched_names() );
+		}
+
+		public function test_cash_on_delivery_processing_counts_by_default(): void {
+			self::paid_mode();
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+
+			$this->assertContains( 'purchase', self::dispatched_names() );
+		}
+
+		/**
+		 * @return array<string,array{string}>
+		 */
+		public static function ineligibleCreatedViaProvider(): array {
+			return array(
+				'subscription renewal' => array( 'subscription' ),
+				'admin'                => array( 'admin' ),
+				'rest api'             => array( 'rest-api' ),
+				'empty'                => array( '' ),
+			);
+		}
+
+		/**
+		 * @dataProvider ineligibleCreatedViaProvider
+		 */
+		public function test_non_checkout_orders_emit_order_paid_only( string $created_via ): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_woo_created_via'] = $created_via;
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			$output = $this->thank_you_load();
+
+			$this->assertSame( array( 'order_paid' ), self::dispatched_names() );
+			$this->assertSame( 0, self::purchase_pushes( $output ) );
+			$this->assertSame( 1, self::step_pushes( $output ) );
+			$this->assertSame( '', self::marker() );
+		}
+
+		/**
+		 * @return array<string,array{string}>
+		 */
+		public static function eligibleCreatedViaProvider(): array {
+			return array(
+				'classic checkout' => array( 'checkout' ),
+				'store api'        => array( 'store-api' ),
+				'filter added'     => array( 'express-pay' ),
+			);
+		}
+
+		/**
+		 * @dataProvider eligibleCreatedViaProvider
+		 */
+		public function test_checkout_orders_and_filtered_values_are_eligible( string $created_via ): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_woo_created_via'] = $created_via;
+			$GLOBALS['clicktrail_test_filters']['clicutcl_woocommerce_purchase_created_via'] = static function ( $values ) {
+				$values[] = 'express-pay';
+				return $values;
+			};
+
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+
+			$this->assertSame( array( 'order_paid', 'purchase' ), self::dispatched_names() );
+		}
+
+		public function test_legacy_mode_ignores_the_created_via_rule(): void {
+			$GLOBALS['clicktrail_test_woo_created_via'] = 'subscription';
+
+			$this->assertSame( 1, self::purchase_pushes( $this->thank_you_load() ) );
+		}
+
+		/**
+		 * Re-enter the status hook from inside the thank-you request's locked dispatch.
+		 */
+		private function run_thank_you_racing_status_change(): string {
+			$reentered = false;
+			$GLOBALS['clicktrail_test_filters']['clicutcl_woocommerce_purchase_payload'] = static function ( $payload ) use ( &$reentered ) {
+				if ( ! $reentered ) {
+					$reentered = true;
+					( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+				}
+				return $payload;
+			};
+
+			return $this->thank_you_load();
+		}
+
+		public function test_concurrent_thank_you_and_status_change_dispatch_once_with_option_lock(): void {
+			self::paid_mode();
+
+			$output = $this->run_thank_you_racing_status_change();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( 1, count( array_keys( self::dispatched_names(), 'purchase', true ) ), 'Exactly one server purchase.' );
+			$this->assertSame( 'yes', self::marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
+		}
+
+		public function test_concurrent_thank_you_and_status_change_dispatch_once_with_object_cache_lock(): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_ext_object_cache'] = true;
+
+			$output = $this->run_thank_you_racing_status_change();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( 1, count( array_keys( self::dispatched_names(), 'purchase', true ) ) );
+			$this->assertSame( 'yes', self::marker() );
+		}
+
+		public function test_status_change_that_loses_the_claim_writes_no_marker(): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_options'][ self::LOCK_KEY ] = 'thank-you-request|' . time();
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'pending', 'processing', null );
+
+			$this->assertSame( array( 'order_paid' ), self::dispatched_names() );
+			$this->assertSame( '', self::marker() );
+		}
+
+		public function test_failed_server_dispatch_stays_open_for_the_thank_you_page(): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_dispatch_fails'] = true;
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			unset( $GLOBALS['clicktrail_test_dispatch_fails'] );
+			$this->assertSame( '', self::marker() );
+
+			$this->assertSame( 1, self::purchase_pushes( $this->thank_you_load() ) );
+			$this->assertSame( array( 'order_paid', 'purchase', 'purchase' ), self::dispatched_names(), 'The thank-you page retries the server copy.' );
+			$this->assertSame( 'yes', self::marker() );
+		}
+
+		public function test_server_refuses_an_order_created_before_retention_while_thank_you_keeps_paid_date_first(): void {
+			self::paid_mode();
+			$GLOBALS['clicktrail_test_woo_created'] = time() - ( ( Woo_Order_Privacy::retention_days() + 30 ) * DAY_IN_SECONDS );
+			$GLOBALS['clicktrail_test_woo_paid']    = time();
+
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			$this->assertSame( array( 'order_paid' ), self::dispatched_names(), 'order_paid has no retention guard; purchase does.' );
+
+			$this->assertSame( 1, self::purchase_pushes( $this->thank_you_load() ), 'Browser copy follows the paid date.' );
+			$this->assertSame( array( 'order_paid' ), self::dispatched_names(), 'No server copy from the thank-you page either.' );
+			$this->assertSame( 'browser', self::marker() );
+			$this->assertSame( 0, self::purchase_pushes( $this->thank_you_load() ) );
+		}
+
+		public function test_administrator_cookie_never_decides_the_buyers_consent(): void {
+			define( 'WP_CLI', true ); // Not a customer request (isolated process).
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::CONSENT_META_KEY ] = wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => true ), true ) );
+			$_COOKIE = array( 'ct_consent_state' => wp_json_encode( array( 'marketing' => false ) ) );
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'on-hold', 'processing', null );
+
+			$this->assertSame( array( 'order_paid', 'purchase' ), self::dispatched_names(), 'Granted snapshot wins over the denied admin cookie.' );
+			$this->assertTrue( $GLOBALS['clicktrail_test_dispatches'][1]['consent']['marketing'] );
+			$this->assertSame( 'server', self::marker() );
+		}
+
+		public function test_denied_snapshot_wins_over_a_granted_administrator_cookie(): void {
+			define( 'WP_CLI', true );
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::CONSENT_META_KEY ] = wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => false ), true ) );
+
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'on-hold', 'processing', null );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', self::marker(), 'consent_denied leaves the server channel open.' );
+		}
+
+		public function test_missing_snapshot_with_consent_required_fails_closed_and_not_required_sends(): void {
+			define( 'WP_CLI', true );
+			self::paid_mode( array( 'require_consent' => 1 ) );
+
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', self::marker() );
+
+			\CLICUTCL\Core\Storage\Option_Cache::delete( 'clicutcl_attribution_settings' );
+			self::paid_mode();
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			$this->assertContains( 'purchase', self::dispatched_names() );
+		}
+
+		public function test_refund_after_paid_does_not_retract_and_a_reopened_order_does_not_redispatch(): void {
+			self::paid_mode();
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+
+			$GLOBALS['clicktrail_test_woo_status'] = 'refunded';
+			( new WooCommerce() )->track_refunded_milestone( self::ORDER_ID );
+			$GLOBALS['clicktrail_test_woo_status'] = 'processing';
+			( new WooCommerce() )->track_paid_milestone_from_status_change( self::ORDER_ID, 'refunded', 'processing', null );
+
+			$this->assertSame( array( 'order_paid', 'purchase', 'order_refunded' ), self::dispatched_names() );
+			$this->assertSame( 'server', self::marker() );
+		}
+
+		public function test_paid_mode_order_paid_milestone_is_identical(): void {
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			$legacy = $GLOBALS['clicktrail_test_dispatches'][0];
+
+			$GLOBALS['clicktrail_test_dispatches']                                  = array();
+			$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ]                    = array( '_clicutcl_lt_source' => 'google' );
+			\CLICUTCL\Core\Storage\Option_Cache::delete( 'clicutcl_attribution_settings' );
+			self::paid_mode();
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+
+			$this->assertSame( $legacy, $GLOBALS['clicktrail_test_dispatches'][0] );
+			$this->assertSame( 'order_paid_4815', $legacy['event_id'] );
+		}
+
+		public function test_server_marker_survives_retention_and_erase(): void {
+			self::use_admin_order_storage();
+			self::paid_mode();
+			( new WooCommerce() )->track_paid_milestone( self::ORDER_ID );
+			$this->assertSame( 'server', self::marker() );
+
+			( new Woo_Order_Privacy() )->erase_order_data( 'buyer@example.com' );
+			( new Woo_Order_Privacy() )->purge_expired_order_metadata( 90 );
+
+			$this->assertSame( 'server', self::marker() );
+		}
+
+		/**
+		 * @return array<string,array{string,string,bool}>
+		 */
+		public static function markerProvider(): array {
+			return array(
+				'empty server'     => array( '', 'server', false ),
+				'empty browser'    => array( '', 'browser', false ),
+				'server server'    => array( 'server', 'server', true ),
+				'server browser'   => array( 'server', 'browser', false ),
+				'browser browser'  => array( 'browser', 'browser', true ),
+				'browser server'   => array( 'browser', 'server', false ),
+				'yes server'       => array( 'yes', 'server', true ),
+				'yes browser'      => array( 'yes', 'browser', true ),
+				'legacy truthy'    => array( '1', 'browser', true ),
+			);
+		}
+
+		/**
+		 * @dataProvider markerProvider
+		 */
+		public function test_marker_channels( string $marker, string $channel, bool $done ): void {
+			$this->assertSame( $done, WooCommerce::marker_has_channel( $marker, $channel ) );
+		}
+
+		public function test_marker_union(): void {
+			$this->assertSame( 'server', WooCommerce::marker_with_channel( '', 'server' ) );
+			$this->assertSame( 'browser', WooCommerce::marker_with_channel( '', 'browser' ) );
+			$this->assertSame( 'yes', WooCommerce::marker_with_channel( 'server', 'browser' ) );
+			$this->assertSame( 'yes', WooCommerce::marker_with_channel( 'browser', 'server' ) );
+			$this->assertSame( 'yes', WooCommerce::marker_with_channel( 'yes', 'server' ) );
+		}
+
+		public function test_switching_back_to_legacy_treats_a_server_marker_as_handled(): void {
+			$GLOBALS['clicktrail_test_woo_db'][ self::ORDER_ID ][ WooCommerce::PURCHASE_MARKER_META_KEY ] = 'server';
+
+			$output = $this->thank_you_load();
+
+			$this->assertSame( 0, self::purchase_pushes( $output ) );
+			$this->assertSame( 1, self::step_pushes( $output ) );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_paid_mode_bot_gate_still_runs_first( string $token, string $user_agent ): void {
+			self::paid_mode();
+
+			$this->assertSame( '', $this->thank_you_load_as( $user_agent ), $token );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', self::marker() );
+		}
+
+		public function test_withheld_consent_pushes_nothing_in_paid_mode(): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			$_COOKIE = array( 'ct_consent_state' => wp_json_encode( array( 'marketing' => false ) ) );
+
+			$this->assertSame( '', $this->thank_you_load() );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
 		}
 	}
 }

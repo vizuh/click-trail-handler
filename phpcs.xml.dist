@@ -19,6 +19,15 @@
 	<rule ref="WordPress-Extra" />
 	<rule ref="WordPress-Docs" />
 
+	<!-- WooCommerce's shop-manager capability (WooCommerce core roles); the sniff only knows WordPress core capabilities. -->
+	<rule ref="WordPress.WP.Capabilities">
+		<properties>
+			<property name="custom_capabilities" type="array">
+				<element value="manage_woocommerce" />
+			</property>
+		</properties>
+	</rule>
+
 	<!-- PSR-oriented readability subset -->
 	<rule ref="Generic.Formatting.MultipleStatementAlignment" />
 	<rule ref="Squiz.ControlStructures.ControlSignature" />

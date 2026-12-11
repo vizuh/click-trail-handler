@@ -32,10 +32,13 @@ class Form_Readiness_Analyzer {
 	 */
 	private const ADAPTER_PATTERNS = array(
 		'cf7'        => 'automatic_hidden',
+		'everest'    => 'matching_fields',
 		'fluent'     => 'automatic_hidden',
 		'formidable' => 'matching_fields',
 		'forminator' => 'matching_fields',
 		'gravity'    => 'matching_fields',
+		'jetform'    => 'matching_fields',
+		'kadence'    => 'matching_fields',
 		'metform'    => 'matching_fields',
 		'wpforms'    => 'matching_fields',
 		'elementor'  => 'hook_storage',

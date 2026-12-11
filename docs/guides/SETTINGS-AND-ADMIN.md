@@ -18,6 +18,7 @@ Top-level menu:
 Submenus:
 
 - `Settings`
+- `Conversions` (`includes/admin/class-conversions-page.php`, registered at `admin_menu` priority 20, position 1)
 - `Logs`
 - `Diagnostics`
 
@@ -86,6 +87,8 @@ Primary user-facing controls:
 - embedded widget hosts (exact hosts for `window.ClickTrail.decorateEmbedUrl()`)
 - GA4 measurement ID (`ga4_measurement_id`): pins which `_ga_<property>` cookie supplies the GA4 session ID when several GA4 properties share the domain; empty reads the first `_ga_*` cookie with a session ID (source-present / runtime-unverified, #135)
 
+UTM link builder card (#261, not a setting): enter a landing page URL, source, medium, campaign and optional term and content, then **Build link**. Values are trimmed, lower-cased, capped at 255 bytes and RFC 3986 encoded (spaces become `%20`; `{` and `}` stay literal so ValueTrack and Meta macros still work). Existing query parameters are kept, an existing `utm_*` parameter is replaced, and the UTM parameters go before any `#fragment`. Non-HTTP schemes, credentials in the URL and control characters are rejected; an empty source or medium is named and no link is offered. The card then shows the channel the server classifier (`Gf_Channel_Resolver::resolve()`, no referrer) gives a click on that link, warns when it is `Unknown`, and adds a softer note when the medium contains `paid`, `cpc`, `ppc` or `cpm` but the result is not an ads label. It also notes a macro and a landing page on another host. The output is a read-only field with an explicit **Copy link** button. Nothing is stored, logged, counted or sent off the site, and the fields are empty after a reload. Logic in `CLICUTCL\Admin\Utm_Link_Builder`, AJAX action `clicutcl_build_utm_link`.
+
 ## Forms
 
 Purpose:
@@ -97,9 +100,12 @@ Primary controls:
 - client-side capture fallback
 - dynamic-content watching
 - overwrite behavior
+- form field setup (one-click `ct_*` fields, #247)
 - WhatsApp tracking
 - external form source webhooks
 - advanced observer selector
+
+Form field setup (card `forms-field-setup`) lists the published forms of Gravity Forms, WPForms, Formidable Forms and Forminator, grouped by builder, as Connected, Partly connected (with the missing names) or Not connected. The state is read from each form's fields on every load; ClickTrail stores no list of connected forms. **Connect** acts on one form only (there is no "connect all" and nothing connects on activation or form creation): it re-reads the form and adds a hidden field for each key of the standard set (`Form_Field_Connector::STANDARD_KEYS`: `ct_ft_source`, `ct_ft_medium`, `ct_ft_campaign`, `ct_ft_channel`, `ct_lt_source`, `ct_lt_medium`, `ct_lt_campaign`, `ct_lt_channel`, `ct_gclid`, `ct_fbclid`, `ct_msclkid`) the form does not already carry. "Already carries" is the adapter's own marker rule (`marked_keys()` on each adapter), so a field added by hand under any accepted marker counts and a label such as `ct_gclid note` does not. A second Connect adds nothing ("Already connected"). The new fields carry no value; the adapters fill them at submit. The result tells the operator to reload an open form editor (a save from a stale editor can drop the new fields), lists keys not added when the builder refused one, and, for Gravity Forms, says when the form's Attribution Tracking switch is off. On WPForms Lite Connect adds nothing and shows the manual steps, because the Hidden field is Pro-only and never renders in Lite. Diagnostics' Conflict Scan links each "has no ct_* attribution fields" finding to the form editor and to this card (`tab=forms#forms-field-setup`). Builder details: `docs/reference/INTEGRATIONS.md`.
 
 ## Events
 
@@ -118,6 +124,7 @@ Primary controls:
 - sGTM setup wizard with preview checks and destination template hints
 - WooCommerce storefront events
 - richer Woo `dataLayer` contract and optional consent-aware `user_data`
+- Conversion semantics: **Purchase counts when** (`purchase_trigger`) and **Thank-you page counts as a lead** (`thank_you_lead`), stored in `clicutcl_attribution_settings` and sent as `capture.purchase_trigger` / `capture.thank_you_lead` in the unified payload, with the double-counting warning
 - registry-driven destination toggles
 - destination enablement
 - lifecycle update intake
@@ -126,7 +133,7 @@ WooCommerce guidance now lives inside the `Events` tab rather than in a separate
 
 - where WooCommerce order attribution is stored
 - that the `Source` column and `Marketing Attribution` order panel support classic and HPOS order screens
-- how purchase pushes work on the thank-you page
+- how purchase pushes work in the browser and the server pipeline (when they count is the Conversion semantics card)
 - what the optional storefront events setting does, including `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout`
 - what the richer Woo `dataLayer` contract adds for GTM-first setups
 - where to verify Woo attribution and event output
@@ -204,6 +211,8 @@ Relevant keys:
 - `embed_allowed_domains`
 - `ga4_measurement_id` (default empty): one or more GA4 measurement IDs (`G-` plus letters and digits, comma separated, uppercased on save, anything else dropped; the setup wizard writes the same key). Localized as `clicutcl_config.ga4MeasurementId` and pins the `_ga_<ID>` cookie that supplies `ga_session_id` / `ga_session_number`
 - `enable_whatsapp`
+- `purchase_trigger` (`thankyou` | `paid`; schema default and missing key `thankyou`, fresh installs seeded `paid`): when a WooCommerce or Easy Digital Downloads `purchase` counts. `paid` reports it when the order reaches a paid status (server copy from the paid hooks, browser copy on the thank-you page only for a paid order); see [INTEGRATIONS.md](../reference/INTEGRATIONS.md#conversion-semantics-purchase_trigger-spec-014). Never written by upgrades or the setup wizard
+- `thank_you_lead` (`always` | `fallback` | `never`; schema default and missing key `always`, fresh installs seeded `never`): whether a page matched by `clicutcl_thank_you_matchers` also pushes the legacy `lead` after its `ct_thank_you_view` step. Localized as `clicutclEventsConfig.thankYouLead`
 - `whatsapp_append_attribution` (default off): the pre-filled WhatsApp text gets a short `Ref: CT-<8 chars>` code that the server maps to the stored attribution; Diagnostics > WhatsApp Reference Lookup resolves it. The click event `contact_whatsapp_start` does not depend on this setting
 
 Sanitizer:
@@ -274,7 +283,7 @@ Used internally by:
 - WooCommerce storefront events flag
 - destination enablement
 - external provider secrets
-- lifecycle token
+- lifecycle endpoint switch and token (`lifecycle.crm_ingestion.enabled`, default 0, and `lifecycle.crm_ingestion.token`); with the switch off, `lifecycle/update` refuses token callers with 403 `lifecycle_disabled`
 - dedup, security, and diagnostics tuning
 
 This option remains active for backward compatibility even though "Tracking v2" is no longer user-facing.
@@ -297,6 +306,13 @@ Relevant destination keys now include:
 - `pinterest`
 - `tiktok`
 
+Form capture and form-event identity keys:
+
+- `form_capture`: one switch per form platform, keyed by the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`). Default `1`. `0` registers no submission hooks for that platform, so its submissions are not logged, deduplicated or dispatched, and Elementor's `ct_*` hidden-field fill stops too. The browser events script also sends nothing for that platform: the Contact Form 7 lead, and the `form_start` and `form_submit_attempt` events for a form detected as Contact Form 7, Gravity Forms, WPForms, Ninja Forms, Fluent Forms, Elementor Forms or Formidable.
+- `identity_policy.form_submission_identity`: `hashed` (default) keeps the hashed email and phone on form-submission events; `none` stores and dispatches no identity for form submissions. Unknown values fall back to `hashed`.
+
+There is no admin control for these keys in this release; set them in the `clicutcl_tracking_v2` option.
+
 ## Unified Settings AJAX
 
 The active settings screen uses these admin AJAX actions:
@@ -304,6 +320,11 @@ The active settings screen uses these admin AJAX actions:
 - `wp_ajax_clicutcl_get_admin_settings`
 - `wp_ajax_clicutcl_save_admin_settings`
 - `wp_ajax_clicutcl_sgtm_preview_check`
+- `wp_ajax_clicutcl_list_form_connections` (Forms > Form field setup: forms and their `ct_*` state; read-only)
+- `wp_ajax_clicutcl_connect_form_fields` (`builder` = `gravity`, `wpforms`, `formidable` or `forminator`, `form_id`; adds the missing standard fields to that one form; HTTP 400 with the same result shape when nothing was added)
+- `wp_ajax_clicutcl_build_utm_link` (UTM link builder on the Capture tab; `manage_options` and the settings nonce; read-only)
+
+All require `manage_options` and the `clicutcl_admin_settings` nonce.
 
 Implemented in:
 
@@ -330,6 +351,51 @@ The sGTM setup wizard uses:
 - `wp_ajax_clicutcl_sgtm_preview_check`
 
 That action evaluates the current unsaved Events payload, probes the configured loader and collector URLs when possible, and returns destination template hints for GTM-first rollout checks.
+
+## Conversions Screen
+
+Screen: `page=clicutcl-conversions`. Capability: `manage_options`.
+
+Backed by:
+
+- `includes/admin/class-conversions-page.php` (screen, filters, empty states, CSV handler)
+- `includes/admin/class-conversions-list-table.php` (`WP_List_Table`, 20 rows per page)
+- `includes/admin/class-conversions-query.php` (all SQL, status rules, CSV row building)
+- `wp_clicutcl_touch_events` (schema 6)
+
+Lists trusted conversions (`form_submission`, `purchase`, `lead`, `book_appointment`, `sign_up` with
+`intake` `server` or `webhook`, plus pre-schema-6 `form_submission` / `purchase` rows): date (site
+timezone), type, integration, first and last touch source / medium / campaign, landing path, and an
+attribution status (`Attributed` = source plus medium or campaign; `Partially attributed`; `No campaign
+data`). Missing values show a dash with "Not recorded" for screen readers; nothing is inferred as direct.
+
+Filters (GET, read only when the `_ctnonce` nonce is valid): date from/to, integration, conversion type,
+status, and a search across campaign, source, medium and landing path. Pagination uses LIMIT/OFFSET.
+
+Export: `Export CSV` posts to `admin-post.php?action=clicutcl_export_conversions` with a nonce and the
+current filters. The handler checks `manage_options` and the nonce (403 otherwise), streams UTF-8 with a
+BOM, at most 50 000 rows in keyset batches of 500, and prefixes cells that start with `=`, `+`, `-`, `@`,
+tab, CR or LF (after leading spaces) with `'`. Columns: `conversion_id, created_at_utc, conversion_type,
+integration, attribution_status, ft_source, ft_medium, ft_campaign, lt_source, lt_medium, lt_campaign,
+landing_path, order_id, value, currency`. No click IDs, visitor IDs, session IDs or form contents.
+
+Empty states: storage not ready (links to Diagnostics); attribution capture off; no supported plugin
+detected; first-run guide with a test URL (`?utm_source=clicktrail-test&utm_medium=test&utm_campaign=setup-check`)
+and a reminder about consent; filtered no-results.
+
+The setup wizard now saves first, then redirects here and shows a one-time success notice (per-user
+transient `clicutcl_wizard_done_<user_id>`, 10 minutes).
+
+## Review Request
+
+`includes/admin/class-review-request.php`. Shown only to `manage_options` users, only on ClickTrail
+screens (not the setup wizard), only after `Conversions_Query::has_attributed_conversion()` finds a trusted,
+attributed row. Option `clicutcl_review_request` (autoload off, removed on uninstall) holds `state`
+(`pending`, `dismissed`, `reviewed`, `expired`), `eligible_at` and `shown_at`. The notice expires 14 days
+after first display; a negative eligibility check is cached for 12 hours in a transient. "Leave a review"
+and "Dismiss" are nonce-protected `admin-post.php?action=clicutcl_review_request` links; "Leave a review"
+redirects to the WordPress.org review form with `wp_safe_redirect` (host allowed for that call only).
+No external request is made from PHP and no incentive is offered.
 
 ## Logs Screen
 
@@ -393,6 +459,8 @@ Additional admin surfaces:
   - cache/conflict detection
   - admin heartbeat visibility
   - attribution cookie visibility
+  - conversion semantics (`good` in both modes): which `purchase_trigger` and `thank_you_lead` apply, the migration-notes pointer in legacy mode, and a hint when a block theme's WooCommerce order-confirmation template lacks the "Additional information" block
+- setup wizard step 3: with WooCommerce or EDD active, the summary adds "Purchases: counted when the order is paid" or "Purchases: counted at the thank-you page"
   - WooCommerce order attribution coverage (WooCommerce only): recommended when fewer than 50% of the last 7 days' eligible orders carry attribution, judged only from 10 eligible orders; consent-denied orders are excluded. The threshold and minimum are filterable (`clicutcl_attribution_coverage_threshold`, `clicutcl_attribution_coverage_min_orders`); there is no settings screen for them
 
 ## Network Settings

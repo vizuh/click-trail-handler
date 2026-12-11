@@ -37,6 +37,7 @@ Type:
 Purpose:
 
 - add extra thank-you page matchers for browser lead detection
+- a matched page always pushes the `ct_thank_you_view` funnel step (`thank_you.context = lead_thank_you`, dataLayer only, once per path per tab); whether it also pushes the legacy `lead` follows the `thank_you_lead` setting (`always`, the default for existing installs; `fallback`, only when no form lead or form submit was seen in the tab; `never`, the default for fresh installs). On the WooCommerce order-received page the script pushes no step of its own (PHP prints the `order_confirmation` step there)
 
 Arguments:
 
@@ -168,6 +169,35 @@ add_filter( 'clicutcl_sensitive_query_keys', function ( $keys ) {
 } );
 ```
 
+### `clicutcl_form_capture_enabled`
+
+Type:
+
+- filter
+
+Purpose:
+
+- decide whether one form plugin's submission hooks are registered
+
+Notes:
+
+- runs for each form adapter in `Form_Integration_Manager::activate_adapters()`; `$platform` is the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`), or an empty string when the adapter has none
+- the default comes from `form_capture.<platform>` in `clicutcl_tracking_v2` (on when unset)
+- returning `false` registers no submission hooks for that platform, so nothing is logged, deduplicated or dispatched for it; the Elementor `ct_*` hidden-field fill is part of those hooks and stops too. The browser events script also skips that platform's form events (the same filter feeds `clicutclEventsConfig.disabledForms`)
+
+Arguments:
+
+- `bool $enabled`
+- `string $platform`
+
+Example:
+
+```php
+add_filter( 'clicutcl_form_capture_enabled', function ( $enabled, $platform ) {
+	return 'elementor_forms' === $platform ? false : $enabled;
+}, 10, 2 );
+```
+
 ## Consent
 
 ### `clicutcl_consent_defaults`
@@ -246,7 +276,7 @@ Type:
 Purpose:
 
 - let form adapters write the requesting visitor's attribution cookie into rendered form HTML (CF7 hidden
-  fields, Gravity Forms `gform_field_value`, Fluent Forms hidden inputs, Elementor, WPForms, Formidable Forms and Forminator hidden fields; MetForm is not
+  fields, Gravity Forms `gform_field_value`, Fluent Forms hidden inputs, Elementor, WPForms, Everest Forms, Formidable Forms and Forminator hidden fields; MetForm is not
   filled at render, the filter has no effect on it);
   default `false` keeps every `ct_*` value empty so a page cache cannot serve one visitor's values to another
   (#152); return `true` only on sites without a full-page cache
@@ -300,7 +330,7 @@ Purpose:
 
 `clicutcl_v2_token_nonce_limit` receives the allowance per window (`int`): the `token_nonce_limit` setting when above 0, otherwise the route default (120 for `events/batch`, 30 for `attribution-token/sign` and `whatsapp-ref`). It is counted per (token nonce, client IP, body `session_id`/`visitor_id`) in a fixed window of at most one hour; clamped to 0-5000, where returning `0` disables the cap. A request without a session id shares one per-(nonce, IP) bucket with ten times the allowance. Rejections answer 429 `nonce_replay_limited` and are counted in failure telemetry.
 
-The rate-limit filters receive the route scope as their second argument: `events_batch`, `attribution_token_sign`, `attribution_token_verify`, `whatsapp_ref` (#145) and `cookie_reissue` (the attribution cookie re-issue route, #141). The reference-code TTL follows the attribution retention (`cookie_days`). Three filters bound the table (#145):
+The rate-limit filters receive the route scope as their second argument: `events_batch`, `attribution_token_sign`, `attribution_token_verify`, `whatsapp_ref` (#145), `cookie_reissue` (the attribution cookie re-issue route, #141) and `lifecycle` (`lifecycle/update` token callers; administrators are not counted). The reference-code TTL follows the attribution retention (`cookie_days`). Three filters bound the table (#145):
 
 ### `clicutcl_whatsapp_ref_max_rows`
 
@@ -608,16 +638,16 @@ Purpose:
 
 Arguments:
 
-- `$provider` (`string`): `gravityforms`, `wpforms`, `fluentform`, `formidable`, `forminator`, `ninjaforms`, `elementor_forms`, `contact-form-7`, `metform`, `sureforms`
+- `$provider` (`string`): `gravityforms`, `wpforms`, `fluentform`, `formidable`, `forminator`, `ninjaforms`, `elementor_forms`, `contact-form-7`, `everestforms`, `metform`, `sureforms`, `jetformbuilder`, `kadence_forms`
 - `$form_id` (`int|string`): provider form ID
-- `$entry_id` (`int|string|null`): provider entry ID; `null` for Contact Form 7 and Elementor Forms (Pro), for a Ninja Forms form without a Save action, and for a SureForms form that does not store entries
+- `$entry_id` (`int|string|null`): provider entry ID; `null` for Contact Form 7 and Elementor Forms (Pro), for a Ninja Forms form without a Save action, for a SureForms form that does not store entries, for Kadence Blocks Forms, and for a JetFormBuilder form without the Save Form Record action (with it, the record ID)
 - `$event_id` (`string`): ClickTrail event ID (`form_<32 hex>`, an HMAC of the dedupe key, stable for an entry), also stored in `clicutcl_events.event_data.event_id` and sent as the server event's ID
 - `$lead_id` (`string`): `lead_` + `$event_id` without a leading `evt_`. Derived from the server event ID, so it matches the `clicutcl_events` row and the server-side event; it is **not** the ID of the browser `lead` push, which is generated separately in the browser
 - `$payload` (`array`): the attribution payload that was logged (no resolved identity)
 
 Notes:
 
-- Gravity Forms, WPForms, Fluent Forms, Formidable Forms and Forminator (entry meta), MetForm and SureForms (entry `extras`) already write `ct_event_id` and `ct_lead_id` into their entry; use this action for Ninja Forms, Elementor Forms (Pro), Contact Form 7 and any other store
+- Gravity Forms, WPForms, Fluent Forms, Everest Forms, Formidable Forms and Forminator (entry meta), MetForm and SureForms (entry `extras`) already write `ct_event_id` and `ct_lead_id` into their entry; use this action for Ninja Forms, Elementor Forms (Pro), Contact Form 7, JetFormBuilder, Kadence Blocks Forms and any other store
 - source-present / runtime-unverified
 
 
@@ -641,8 +671,45 @@ Arguments:
 
 When it fires:
 
-- on the first order receipt render that is allowed to emit a purchase (complete `sale` order, current marketing consent, no `_clicutcl_tracking_sent` marker, dispatch lock won)
+- on the first order receipt render that is allowed to emit a purchase (complete `sale` order, current marketing consent, request user agent not listed in `clicutcl_thank_you_bot_user_agents`, no `_clicutcl_tracking_sent` marker, dispatch lock won)
 - there is no `clicutcl_order_attribution_saved` equivalent for EDD
+
+## Thank-you and Receipt Purchase
+
+### `clicutcl_thank_you_bot_user_agents`
+
+Type:
+
+- filter
+
+Purpose:
+
+- list the user-agent substrings that mark a WooCommerce order-received or EDD receipt request as a non-buyer client
+  (crawler, link-preview fetcher, read-aloud agent)
+- a matching request emits no `dataLayer` purchase, dispatches no server copy, takes no lock and leaves the
+  `_clicutcl_tracking_sent` marker untouched, so the buyer's own later load still emits the purchase
+- matching is a case-insensitive substring test against the current request's `User-Agent` header, never the order's
+  stored checkout user agent; an empty or missing user agent is never treated as a bot
+- non-string and empty entries are dropped; a non-array return disables the gate
+
+Arguments:
+
+- `string[] $tokens` defaults: `googlebot`, `bingbot`, `applebot`, `facebookexternalhit`, `twitterbot`,
+  `linkedinbot`, `slackbot`, `telegrambot`, `discordbot`, `skypeuripreview`
+
+When it fires:
+
+- on each `woocommerce_thankyou` and `edd_order_receipt_before_table` render that passed the consent checks, before the
+  marker read, retention check, lock, dispatch and print
+- when the Diagnostics debug window is on, a gated request writes one `error_log` line (`thank_you_bot_gate`, surface,
+  order ID, matched token) and nothing else from the request
+
+Notes:
+
+- do not add a token that also appears in a real buyer's in-app browser (for example `fban`, `fbav`, `instagram`,
+  `line/`): that buyer's purchase would never be counted
+- no read-aloud agent token is listed by default because its user agent could not be confirmed from a public source;
+  add it here once seen in a request log
 
 ## WooCommerce
 
@@ -656,6 +723,30 @@ Purpose:
 Arguments:
 
 - `$payload` (`array`)
+- `$order` (`WC_Order`)
+
+### `clicutcl_woocommerce_paid_statuses`
+
+Purpose:
+
+- with `purchase_trigger = paid`, the order statuses at which a WooCommerce `purchase` counts (browser copy on the thank-you page, server copy from the paid hooks)
+- default `wc_get_is_paid_statuses()` (`processing`, `completed`, itself filterable with WooCommerce's `woocommerce_order_is_paid_statuses`); return `array( 'completed' )` to stop counting cash on delivery at `processing`
+- does not change `order_paid`, which keeps WooCommerce's own list
+
+Arguments:
+
+- `$statuses` (`string[]`, slugs without the `wc-` prefix)
+
+### `clicutcl_woocommerce_purchase_created_via`
+
+Purpose:
+
+- with `purchase_trigger = paid`, the `$order->get_created_via()` values whose orders count as a `purchase`
+- default `checkout` (classic checkout) and `store-api` (block checkout); add a gateway's own value if it creates orders itself. Renewals (`subscription`), `admin`, `rest-api` and empty values emit `order_paid` only
+
+Arguments:
+
+- `$values` (`string[]`)
 - `$order` (`WC_Order`)
 
 ### `clicutcl_woocommerce_order_milestone_payload`
@@ -753,14 +844,18 @@ Type:
 
 Purpose:
 
-- override the resolved channel label before it is stored as `ct_ft_channel` entry meta
+- override the resolved channel label before it is stored as `ct_ft_channel` / `ct_lt_channel` entry meta, and before it fills a `ct_channel` / `ct_source_summary` dynamic-population input (#259)
 
 Arguments:
 
 - `string $channel` — computed label (e.g. `"Google Ads"`, `"ChatGPT"`, `"Unknown"`)
 - `array $payload` — full attribution payload at submission time
-- `array $entry` — Gravity Forms entry object
+- `array $entry` — Gravity Forms entry object; an empty array for the `ct_channel` / `ct_source_summary` call, which runs at `gform_pre_submission` before the entry exists
 - `array $form` — Gravity Forms form object
+
+Notes:
+
+- an empty return falls back to `Unknown`
 
 ### `clicutcl_gf_merge_tag_value`
 

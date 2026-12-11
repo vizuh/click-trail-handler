@@ -1,0 +1,27 @@
+# Static analysis gate. See docs/adr/0001-enforceable-quality-gates.md.
+# Existing findings live in phpstan-baseline.neon and may only shrink (tools/qa/quality-ratchet.js).
+includes:
+	- vendor/szepeviktor/phpstan-wordpress/extension.neon
+	- phpstan-baseline.neon
+
+parameters:
+	level: 5
+	phpVersion: 80100
+	bootstrapFiles:
+		- tests/phpstan/bootstrap.php
+	treatPhpDocTypesAsCertain: false
+	paths:
+		- clicutcl.php
+		- uninstall.php
+		- includes
+	ignoreErrors:
+		# Optional third-party plugins (WooCommerce, Gravity Forms, EDD, Formidable, Forminator,
+		# WPForms, CF7, SureForms, Action Scheduler) are not installed for analysis. A missing class
+		# outside CLICUTCL\ is reported only when it is not one of those; a missing CLICUTCL\ class,
+		# such as an unqualified global class used inside a namespace (#272), is always reported.
+		-
+			identifier: class.notFound
+			message: '#(unknown class|^Class|^Instantiated class|invalid type|invalid return type) (?!CLICUTCL\\)[A-Za-z_\\]+[ .]#'
+		-
+			identifier: function.notFound
+			message: '#^Function (wc_|edd_|gform_|rgpost|wpforms|as_)\S* not found\.$#'

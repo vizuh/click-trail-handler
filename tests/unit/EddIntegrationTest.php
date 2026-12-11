@@ -15,8 +15,12 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-consent.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-claim-lock.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-bot-request.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-edd-order-privacy.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-woocommerce.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-edd.php';
 	require_once dirname( __DIR__ ) . '/helpers/edd-functions.php';
 
@@ -191,7 +195,8 @@ namespace {
 				$GLOBALS['clicktrail_test_is_admin'],
 				$GLOBALS['clicktrail_test_doing_ajax'],
 				$GLOBALS['clicktrail_test_doing_cron'],
-				$GLOBALS['clicktrail_test_identity_input']
+				$GLOBALS['clicktrail_test_identity_input'],
+				$GLOBALS['clicktrail_test_edd_order_by_id']
 			);
 		}
 
@@ -215,8 +220,18 @@ namespace {
 			return $GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ] ?? array();
 		}
 
+		/**
+		 * Count dataLayer `purchase` pushes (the `ct_thank_you_view` step is a separate push).
+		 *
+		 * @param string $output Receipt output.
+		 * @return int
+		 */
+		private static function purchase_pushes( string $output ): int {
+			return substr_count( $output, 'window.dataLayer.push({"event":"purchase"' );
+		}
+
 		private function decode_push( string $output ): array {
-			$this->assertSame( 1, preg_match( '/window\.dataLayer\.push\((.*)\);/s', $output, $match ), 'One dataLayer push expected.' );
+			$this->assertSame( 1, preg_match( '/window\.dataLayer\.push\((\{"event":"purchase".*)\);\s*<\/script>/sU', $output, $match ), 'One dataLayer purchase push expected.' );
 			$decoded = json_decode( $match[1], true );
 			$this->assertIsArray( $decoded );
 			return $decoded;
@@ -327,8 +342,8 @@ namespace {
 			$first  = $this->receipt();
 			$second = $this->receipt();
 
-			$this->assertStringContainsString( 'window.dataLayer.push(', $first );
-			$this->assertSame( '', $second );
+			$this->assertSame( 1, self::purchase_pushes( $first ) );
+			$this->assertSame( 0, self::purchase_pushes( $second ) );
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 		}
 
@@ -347,11 +362,11 @@ namespace {
 		public function test_unpaid_and_refund_orders_do_not_fire(): void {
 			$pending         = new EddTest_Order();
 			$pending->status = 'pending';
-			$this->assertSame( '', $this->receipt( $pending ) );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $pending ) ) );
 
 			$refunded         = new EddTest_Order();
 			$refunded->status = 'refunded';
-			$this->assertSame( '', $this->receipt( $refunded ) );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $refunded ) ) );
 
 			$refund_row       = new EddTest_Order();
 			$refund_row->type = 'refund';
@@ -364,10 +379,10 @@ namespace {
 		public function test_a_pending_order_fires_once_after_it_completes(): void {
 			$order         = new EddTest_Order();
 			$order->status = 'pending';
-			$this->assertSame( '', $this->receipt( $order ) );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $order ) ) );
 
 			$order->status = 'complete';
-			$this->assertStringContainsString( 'window.dataLayer.push(', $this->receipt( $order ) );
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt( $order ) ) );
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 		}
 
@@ -376,14 +391,50 @@ namespace {
 			$GLOBALS['clicktrail_test_filters']['clicutcl_edd_purchase_payload'] = function ( $payload ) use ( &$reentered ) {
 				if ( ! $reentered ) {
 					$reentered = true;
-					$this->assertSame( '', $this->receipt(), 'The rival request loses the lock.' );
+					$this->assertSame( 0, self::purchase_pushes( $this->receipt() ), 'The rival request loses the lock.' );
 				}
 				return $payload;
 			};
 
 			$output = $this->receipt();
 
-			$this->assertSame( 1, substr_count( $output, 'window.dataLayer.push(' ) );
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->meta()[ Edd::SENT_META_KEY ] );
+		}
+
+		/**
+		 * @return array<string,array{string,string}>
+		 */
+		public static function botUserAgentProvider(): array {
+			require_once dirname( __DIR__ ) . '/helpers/thank-you-user-agents.php';
+			return ClickTrail_Test_User_Agents::bots();
+		}
+
+		/**
+		 * @dataProvider botUserAgentProvider
+		 */
+		public function test_bot_receipt_load_emits_nothing_and_the_buyer_load_still_counts( string $token, string $user_agent ): void {
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$before = $this->meta();
+
+			$_SERVER['HTTP_USER_AGENT'] = $user_agent;
+			try {
+				$this->assertSame( '', $this->receipt(), $token . ': no dataLayer script.' );
+			} finally {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'], 'No server dispatch.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'No lock taken.' );
+			$this->assertSame( $before, $this->meta(), 'No sent marker written.' );
+
+			$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 307.0.0.34.111 (iPhone15,2; iOS 17_1; en_US; en; scale=3.00; 1179x2556; 532277011)';
+			try {
+				$output = $this->receipt();
+			} finally {
+				unset( $_SERVER['HTTP_USER_AGENT'] );
+			}
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'The buyer (in-app browser) still gets the purchase.' );
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertSame( 'yes', $this->meta()[ Edd::SENT_META_KEY ] );
 		}
@@ -391,7 +442,7 @@ namespace {
 		public function test_preexisting_marker_returns_before_taking_a_lock(): void {
 			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::SENT_META_KEY ] = 'yes';
 
-			$this->assertSame( '', $this->receipt() );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt() ) );
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'The marker is checked before any lock is taken.' );
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
 		}
@@ -399,38 +450,38 @@ namespace {
 		public function test_an_order_older_than_the_retention_window_emits_nothing(): void {
 			$old = new EddTest_Order( 91 * DAY_IN_SECONDS );
 
-			$this->assertSame( '', $this->receipt( $old ), 'Retention already expired this order; its receipt must not count it again.' );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $old ) ), 'Retention already expired this order; its receipt must not count it again.' );
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], 'No lock is taken.' );
 			$this->assertArrayNotHasKey( Edd::SENT_META_KEY, $this->meta() );
 
 			$inside = new EddTest_Order( 89 * DAY_IN_SECONDS );
-			$this->assertStringContainsString( 'window.dataLayer.push(', $this->receipt( $inside ), 'An order still inside the window is unaffected.' );
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt( $inside ) ), 'An order still inside the window is unaffected.' );
 		}
 
 		public function test_an_old_order_completed_just_now_still_pushes(): void {
 			$order                 = new EddTest_Order( 100 * DAY_IN_SECONDS );
 			$order->date_completed = gmdate( 'Y-m-d H:i:s' );
-			$this->assertStringContainsString( 'window.dataLayer.push(', $this->receipt( $order ) );
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt( $order ) ) );
 		}
 
 		public function test_an_order_created_and_completed_long_ago_emits_nothing(): void {
 			$order                 = new EddTest_Order( 200 * DAY_IN_SECONDS );
 			$order->date_completed = gmdate( 'Y-m-d H:i:s', time() - 100 * DAY_IN_SECONDS );
-			$this->assertSame( '', $this->receipt( $order ) );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $order ) ) );
 		}
 
 		public function test_an_unreadable_creation_date_emits_nothing(): void {
 			$order               = new EddTest_Order();
 			$order->date_created = '';
 
-			$this->assertSame( '', $this->receipt( $order ) );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $order ) ) );
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
 		}
 
 		public function test_revisiting_the_receipt_after_retention_and_erase_does_not_push_again(): void {
 			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
-			$this->assertStringContainsString( 'window.dataLayer.push(', $this->receipt() );
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt() ) );
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 
 			// Subject erase and the Diagnostics purge remove the consent snapshot and attribution, not the marker.
@@ -446,7 +497,7 @@ namespace {
 
 			$this->assertTrue( $erase['items_removed'] );
 			$this->assertSame( array( Edd::SENT_META_KEY => 'yes' ), $this->meta(), 'Only the personal-data-free marker is left.' );
-			$this->assertSame( '', $this->receipt(), 'A later receipt visit must not push the purchase again.' );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt() ), 'A later receipt visit must not push the purchase again.' );
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'And must not dispatch a second server copy.' );
 		}
 
@@ -464,7 +515,7 @@ namespace {
 			ob_start();
 			try {
 				$edd->push_purchase_event( new EddTest_Order(), array() );
-				$this->assertSame( '', ob_get_contents() );
+				$this->assertSame( 0, self::purchase_pushes( (string) ob_get_contents() ) );
 			} finally {
 				ob_end_clean();
 			}
@@ -478,7 +529,7 @@ namespace {
 			$rival = 'other-request|' . time();
 			$GLOBALS['clicktrail_test_options'][ self::LOCK_KEY ] = $rival;
 
-			$this->assertSame( '', $this->receipt() );
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt() ) );
 
 			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertArrayNotHasKey( Edd::SENT_META_KEY, $this->meta() );
@@ -504,6 +555,204 @@ namespace {
 			$this->receipt();
 
 			$this->assertSame( 1.5, $GLOBALS['clicktrail_test_dispatches'][0]['value'] );
+		}
+
+		/*
+		 * Conversion semantics (spec 014): `purchase_trigger = paid` and the receipt step event.
+		 */
+
+		private static function paid_mode( array $extra = array() ): void {
+			\CLICUTCL\Core\Storage\Option_Cache::set( 'clicutcl_attribution_settings', array_merge( array( 'purchase_trigger' => 'paid' ), $extra ) );
+		}
+
+		/**
+		 * Register an order for edd_get_order() and return it.
+		 *
+		 * @param string $status Order status.
+		 * @param int    $age    Seconds since creation.
+		 * @return EddTest_Order
+		 */
+		private static function stored_order( string $status = 'complete', int $age = 3600 ): EddTest_Order {
+			$order         = new EddTest_Order( $age );
+			$order->status = $status;
+			$GLOBALS['clicktrail_test_edd_order_by_id'][ self::ORDER_ID ] = $order;
+			return $order;
+		}
+
+		private function marker(): string {
+			return (string) ( $this->meta()[ Edd::SENT_META_KEY ] ?? '' );
+		}
+
+		public function test_receipt_pushes_the_step_event_for_any_status(): void {
+			$pending         = new EddTest_Order();
+			$pending->status = 'pending';
+
+			$output = $this->receipt( $pending );
+
+			$this->assertSame( 1, substr_count( $output, '"event":"ct_thank_you_view"' ) );
+			$this->assertStringContainsString( '"thank_you":{"context":"order_confirmation","order_status":"pending","payment_state":"unpaid","transaction_id":"EDD-4815"}', $output );
+			$this->assertStringContainsString( 'ct_thankyou_view_edd_4815', $output );
+			$this->assertSame( 0, self::purchase_pushes( $output ) );
+
+			$complete = $this->receipt();
+			$this->assertStringContainsString( '"order_status":"complete","payment_state":"paid"', $complete );
+			$this->assertSame( 1, self::purchase_pushes( $complete ), 'Legacy mode: receipt purchase unchanged.' );
+		}
+
+		public function test_legacy_mode_status_change_dispatches_nothing(): void {
+			self::stored_order();
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', $this->marker() );
+		}
+
+		public function test_pending_then_complete_counts_once_per_channel(): void {
+			self::paid_mode();
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$order = self::stored_order( 'pending' );
+
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $order ) ), 'Off-site gateway: receipt while pending.' );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+
+			$order->status = 'complete';
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'publish' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'purchase_edd_4815', $GLOBALS['clicktrail_test_dispatches'][0]['event_id'] );
+			$this->assertTrue( $GLOBALS['clicktrail_test_dispatches'][0]['consent']['marketing'] );
+			$this->assertSame( 'server', $this->marker() );
+
+			$output = $this->receipt( $order );
+			$this->assertSame( 1, self::purchase_pushes( $output ), 'The returning buyer gets the browser purchase once.' );
+			$this->assertSame( 'purchase_edd_4815', $this->decode_push( $output )['event_id'] );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'No second server dispatch.' );
+			$this->assertSame( 'yes', $this->marker() );
+
+			$this->assertSame( 0, self::purchase_pushes( $this->receipt( $order ) ) );
+		}
+
+		public function test_paid_mode_receipt_of_a_completed_order_sends_both_copies_under_its_own_lock(): void {
+			self::paid_mode();
+
+			$output = $this->receipt();
+
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->marker() );
+			$this->assertArrayNotHasKey( self::LOCK_KEY, $GLOBALS['clicktrail_test_options'] );
+		}
+
+		public function test_status_change_racing_the_receipt_dispatches_once(): void {
+			self::paid_mode();
+			self::stored_order();
+			$GLOBALS['clicktrail_test_filters']['clicutcl_edd_purchase_payload'] = static function ( $payload ) {
+				static $reentered = false;
+				if ( ! $reentered ) {
+					$reentered = true;
+					( new Edd() )->on_status_change( 4815, 'complete', 'pending' );
+				}
+				return $payload;
+			};
+
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt() ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		/**
+		 * @return array<string,array{string,string,string}>
+		 */
+		public static function nonPurchaseProvider(): array {
+			return array(
+				'refunded'               => array( 'sale', 'refunded', 'refunded' ),
+				'failed'                 => array( 'sale', 'failed', 'failed' ),
+				'pending'                => array( 'sale', 'pending', 'pending' ),
+				'recurring renewal'      => array( 'sale', 'edd_subscription', 'edd_subscription' ),
+				'refund row'             => array( 'refund', 'complete', 'complete' ),
+				'hook says complete only' => array( 'sale', 'pending', 'complete' ),
+			);
+		}
+
+		/**
+		 * @dataProvider nonPurchaseProvider
+		 */
+		public function test_paid_mode_never_dispatches_a_non_sale_or_unpaid_order( string $type, string $status, string $hook_status ): void {
+			self::paid_mode();
+			$order       = self::stored_order( $status );
+			$order->type = $type;
+
+			( new Edd() )->on_status_change( self::ORDER_ID, $hook_status, 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', $this->marker() );
+		}
+
+		public function test_server_refuses_an_order_created_before_the_retention_window(): void {
+			self::paid_mode();
+			self::stored_order( 'complete', 200 * DAY_IN_SECONDS );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		public function test_administrator_cookie_never_decides_the_buyers_consent(): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			$GLOBALS['clicktrail_test_is_admin'] = true;
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => true ), true ) );
+			$_COOKIE['ct_consent_state'] = wp_json_encode( array( 'marketing' => false ) );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Granted snapshot wins over the denied admin cookie.' );
+			$this->assertTrue( $GLOBALS['clicktrail_test_dispatches'][0]['consent']['marketing'] );
+			$this->assertArrayNotHasKey( 'user_agent', $GLOBALS['clicktrail_test_identity_input'], "The administrator's user agent is not the buyer's." );
+			$this->assertSame( 'server', $this->marker() );
+		}
+
+		public function test_denied_snapshot_wins_over_a_granted_administrator_cookie(): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			$GLOBALS['clicktrail_test_is_admin'] = true;
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => false ), true ) );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', $this->marker() );
+		}
+
+		public function test_missing_snapshot_with_consent_required_fails_closed(): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			$GLOBALS['clicktrail_test_doing_cron'] = true;
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		public function test_failed_server_dispatch_leaves_the_channel_open_for_the_receipt(): void {
+			self::paid_mode();
+			self::stored_order();
+			$GLOBALS['clicktrail_test_dispatch_fails'] = true;
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+			unset( $GLOBALS['clicktrail_test_dispatch_fails'] );
+			$this->assertSame( '', $this->marker() );
+
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt() ) );
+			$this->assertCount( 2, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		public function test_registers_the_status_hook(): void {
+			$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/integrations/class-edd.php' );
+
+			$this->assertStringContainsString( "add_action( 'edd_update_payment_status', array( \$this, 'on_status_change' ), 20, 3 );", $source );
 		}
 	}
 }

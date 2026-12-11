@@ -121,12 +121,16 @@ when they write a key that is missing from this table. The built-in banner's `ct
 | `ct_visitor_id` | cookie, local | `clicutcl-attribution.js`, `clicutcl-events.js` | Pseudonymous visitor ID | 365 days | no | Marketing | per `cookie_scope` (host-only or `domain=<cookieDomain>`) |
 | `ct_pending_v1` | session | `clicutcl-attribution.js` | Landing-page signals promoted on the next page (only when consent is not required or already granted) | tab | no | Marketing | origin (browser storage) |
 | `ct_thankyou_lead_<path>` | session | `clicutcl-events.js` | Deduplicates a thank-you-page lead | tab | no | Statistics | origin (browser storage) |
+| `ct_thankyou_view_<path or order>` | session | `clicutcl-events.js` (`<path>`); inline order-received / EDD receipt script (`<order id>`, `edd_<order id>`) | Pushes the `ct_thank_you_view` funnel step once per thank-you page or order per tab (value `1`) | tab | no | Statistics | origin (browser storage) |
+| `ct_lead_seen` | session | `clicutcl-events.js`, `clicutcl-attribution.js` | A form lead (`lead`, `lead_submit`) was pushed in this tab, so `thank_you_lead = fallback` does not count the thank-you page again (value `1`, no form content) | tab | no | Statistics | origin (browser storage) |
+| `ct_form_submit_seen` | session | `clicutcl-events.js` | A form was submitted in this tab (same purpose as `ct_lead_seen`; value `1`, no form content) | tab | no | Statistics | origin (browser storage) |
 | `ct_wa_ref` | session | `clicutcl-attribution.js` | Server-confirmed WhatsApp reference code and a hash of the attribution it maps to (only with WhatsApp tracking and Append attribution on) | tab | no | Marketing | origin (browser storage) |
 | `ct_consent_state` | cookie | `clicutcl-consent-bridge.js` | Consent decision read by the server | 365 days | decision only | Necessary | per `cookie_scope` (host-only or `domain=<cookieDomain>`) |
 | `ct_consent_v1` | local | `clicutcl-consent-bridge.js` | Consent decision shared across tabs | until changed | decision only | Necessary | origin (browser storage) |
 | `ct_consent` | cookie | `clicutcl-consent.js` | Built-in banner decision (plugin source only) | 365 days | decision only | Necessary | per `cookie_scope` (host-only or `domain=<cookieDomain>`) |
 | `ct_cookie_reissue` | local | `clicutcl-attribution.js` | Marker that the script wrote the attribution cookie and the server has not yet re-issued it (`{w, t, x?}`: write time, last attempt time, mirror expiry of a restored cookie; no attribution data). Written only with the re-issue setting on and marketing consent live; removed when the server answers, on consent withdrawal and with the cookie | until the server answers or consent is withdrawn | no | Marketing | origin (browser storage) |
 | `ct_cookie_scope` | local | `clicutcl-attribution.js`, `clicutcl-consent-bridge.js`, `clicutcl-consent.js` | Last cookie domain the plugin applied (empty means host-only), so a scope change can expire the previous cookies. Written only next to a domain-scoped cookie or a migration. | until changed | no (written with the first domain-scoped cookie) | Necessary | origin (browser storage) |
+| `ct_scope_probe` | cookie | `clicutcl-attribution.js`, `clicutcl-consent-bridge.js`, `clicutcl-consent.js` | Test cookie (value `1`) written with the intended `domain` and removed in the same synchronous call, to learn whether the browser accepts that domain (see below) | removed in the same call | no | Necessary | the `domain` being tested |
 <!-- storage-inventory:end -->
 
 Server re-issue (#141): Safari ITP caps cookies created with `document.cookie` (24 hours after a link-decorated landing, deletion after 7 days without interaction; quotes in `specs/009-itp-cookie-reissue/research.md`). With `attribution_cookie_reissue` on, the browser asks the server once after it writes the attribution cookie and the response sets the same cookie as an HTTP-set cookie with the configured retention. It is a REST `POST`, never a page response (a page that sets a cookie is not cached by CDNs), only when marketing consent is granted in the request's own consent cookie, with the same value and no added field. Retention is `cookie_days` from each re-issue, and a re-issue only follows a script write of the cookie, so it does not extend retention beyond what the script itself would have given. Consent withdrawal expires the cookie from the script as before (the cookie is deliberately not `HttpOnly`). Site owners should list this behaviour with the `attribution` cookie in their cookie policy: it is the same cookie, now set by the server as well as the script.
@@ -145,7 +149,12 @@ CMP notes:
   marketing consent, and only after the visitor has answered the banner.
 - **WP Consent API**: the banner plugin that writes the API decides the categories; ClickTrail reads `marketing` and
   `statistics`. A site with the API but no banner writing it never resolves consent through it (ClickTrail falls back
-  to its timeout setting).
+  to its timeout setting). With the API active, ClickTrail registers the keys above that its current settings can
+  write through `wp_add_cookie_info()` under the service `ClickTrail` (Marketing → `marketing`, Statistics →
+  `statistics`, Necessary → `functional`), so a banner that lists the API's cookies shows them. An explicit
+  `ClickTrail` service decision (`<prefix>_consented_services`) sets both marketing and analytics and wins over the
+  categories; without one the categories apply. `WpConsentApiCookiesTest` fails when this table and the registered
+  list disagree on a key or its category, so a new key must be added in both places.
 
 ## Geo Consent Resolution
 
@@ -188,6 +197,8 @@ not touch the Dispatcher failure telemetry. The calling-code table is the ISO 31
 `includes/tracking/class-phone-calling-codes.php`; national trunk prefixes (for example a leading `0` in UK or
 German numbers) are not stripped. Source-present / runtime-unverified in a live WordPress.
 
+Form submissions (`write_and_dispatch_submission()` in the form adapter base class) store in `clicutcl_events` only an IP-anonymized copy of the identity: `hashed_email` (SHA-256 of the trimmed, lower-cased address) and `hashed_phone` (SHA-256 of the E.164 number), plus the anonymized IP and the user agent. Plain email and phone are not written to that table. The hashes are unsalted, so they remain personal data: anyone holding a candidate address can recompute its hash. The full identity, including the raw IP and user agent, still goes to server-side dispatch. `identity_policy.form_submission_identity` = `none` stops both the logging and the dispatch of identity for form submissions, and `form_capture.<platform>` = `0` stops all capture for that form plugin.
+
 HubSpot embedded form capture (`assets/js/clicutcl-events.js`) reads only identifiers: `formId` and `instanceId`
 from HubSpot's v4 event, the conversion ID from `getConversionId()`, and the form `id` from a legacy
 `hsFormCallback` message. It never calls `getFieldValue()` / `getFormFieldValues()` and never reads the legacy
@@ -197,6 +208,29 @@ events route. It writes no browser storage (the dedupe markers are in memory) an
 Legacy messages pass the external-message origin rule (same host or `clicutcl_iframe_origin_allowlist`, which
 now includes HubSpot's form host `hsforms.net` by default); the exact origin of iframe-rendered legacy embeds is
 not verified.
+
+### Conversions screen and CSV export (schema 6, unreleased)
+
+- Access: `manage_options` for the screen, the export and the review-request actions; the export and review actions
+  also need a nonce (403 otherwise). Filters are read from GET only with a valid nonce, from POST only on export.
+- What is shown and exported: conversion type, time, integration key, first/last-touch source, medium and campaign,
+  landing **path**, order ID, value and currency. Not shown or exported: click IDs, `visitor_id`, `session_id`,
+  `event_id`, form contents, emails or names. UTM values are free text and can still contain personal data if a
+  campaign was tagged that way; treat the CSV as personal data.
+- `landing_path` keeps only the URL path (no query string, fragment, scheme or host), because query strings can carry
+  click IDs or personal data.
+- CSV cells that a spreadsheet could execute (leading `=`, `+`, `-`, `@`, tab, CR, LF, including after leading spaces,
+  and their full-width forms) are prefixed with `'`; numeric columns are written only when numeric.
+- Multisite: every query is scoped to the current `blog_id`.
+- Trust: only server-side and signed-webhook rows are listed; browser-route conversion events are stored with
+  `intake=browser` and not listed, so a visitor cannot inject rows into the list by posting to `/events/batch`.
+- Trust cannot be pre-empted: a server-side or webhook write with the same event key replaces a row the browser route
+  wrote first, so posting a guessed event ID does not hide a real conversion.
+- No new storage of personal data beyond the landing path: the new columns are derived from data already stored per
+  event; retention and erasure of `wp_clicutcl_touch_events` are unchanged. The personal-data exporter now also returns
+  `ft_source`, `ft_medium`, `ft_campaign`, `landing_path` and `integration` (the first-touch columns were missing before).
+- The review request makes no outbound request from PHP, stores only state and timestamps in
+  `clicutcl_review_request` (deleted on uninstall) and offers no incentive.
 
 The personal-data eraser currently targets matching rows from the events table, the structured touch
 events table (`clicutcl_touch_events`, matched on the exact hashed-email `visitor_id`), and the server-side
@@ -382,15 +416,16 @@ visitor A's click IDs and UTM values to visitor B, whose lead then carries A's a
 
 Controls:
 
-- server render is empty by default (CF7, Gravity Forms, Fluent Forms, Elementor, WPForms, Formidable Forms, Forminator; MetForm renders nothing from ClickTrail; SureForms renders nothing at all, its field names are not `ct_*`); the filter
+- server render is empty by default (CF7, Gravity Forms, Fluent Forms, Elementor, WPForms, Everest Forms, Formidable Forms, Forminator; MetForm renders nothing from ClickTrail; SureForms renders nothing at all, its field names are not `ct_*`; JetFormBuilder and Kadence Blocks Forms are filled at submit only, but their own Hidden-field value sources can still render a value, see INTEGRATIONS.md); the filter
   `clicutcl_render_server_attribution_values` (default `false`) restores the old render for sites without a
-  page cache
+  page cache; the derived `ct_channel` and `ct_source_summary` fields (#259) render empty even then and exist
+  only at submit time, computed from the consented cookie (blank without a cookie or consent, posted values ignored)
 - the browser Injector fills the visitor's own values after load and writes a hidden `ct_fill_source=js` into
   each form it fills; `Injector.clear()` removes it on consent denial
 - submit rule per adapter: a readable cookie is authoritative and keys it lacks are blanked; with no cookie,
-  posted values are kept only with the marker (CF7, Fluent Forms, MetForm block builder; SureForms honours a posted marker but the Injector cannot mark its forms), otherwise blanked (Formidable Forms inputs are
-  named `item_meta[<field id>]`, so the Injector never fills or marks them and its fields are always blanked
-  without a cookie); consent blocked blanks
+  posted values are kept only with the marker (CF7, Fluent Forms, MetForm block builder, JetFormBuilder and Kadence Blocks Forms, whose inputs are named `ct_*`, though whether their front-end scripts post the marker is not yet run-verified; SureForms honours a posted marker but the Injector cannot mark its forms), otherwise blanked (Formidable Forms inputs are
+  named `item_meta[<field id>]` and Everest Forms inputs `everest_forms[form_fields][<field id>]`, so the Injector
+  never fills or marks them and their fields are always blanked without a cookie); consent blocked blanks
   every posted `ct_*` before the provider stores or mails it; ClickTrail's own log receives the post-rule set
 - `ct_fill_source` is stripped by the adapters and is never stored, logged or forwarded; a forged marker without
   a cookie keeps only values the submitter already controlled

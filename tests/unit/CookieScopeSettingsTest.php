@@ -169,6 +169,8 @@ namespace {
 				array(
 					'cookie_scope'               => 'registrable',
 					'attribution_cookie_reissue' => 1,
+					'purchase_trigger'           => 'paid',
+					'thank_you_lead'             => 'never',
 				),
 				$GLOBALS['clicktrail_test_options']['clicutcl_attribution_settings']
 			);

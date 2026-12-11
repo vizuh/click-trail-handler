@@ -738,10 +738,17 @@ trait Admin_Pages_Trait {
 					$severity = isset( $finding['severity'] ) ? sanitize_key( (string) $finding['severity'] ) : 'info';
 					$title    = isset( $finding['title'] ) ? sanitize_text_field( (string) $finding['title'] ) : '';
 					$detail   = isset( $finding['detail'] ) ? sanitize_text_field( (string) $finding['detail'] ) : '';
+					$actions  = isset( $finding['actions'] ) && is_array( $finding['actions'] ) ? $finding['actions'] : array();
 					?>
 					<li class="clicktrail-inline-notice <?php echo 'high' === $severity ? 'clicktrail-inline-notice--warning' : ''; ?>">
 						<span class="dashicons <?php echo 'high' === $severity ? 'dashicons-warning' : 'dashicons-info-outline'; ?>" aria-hidden="true"></span>
-						<span><strong><?php echo esc_html( $title ); ?></strong> <?php echo esc_html( $detail ); ?></span>
+						<span><strong><?php echo esc_html( $title ); ?></strong> <?php echo esc_html( $detail ); ?>
+							<?php foreach ( $actions as $action ) : ?>
+								<?php if ( is_array( $action ) && ! empty( $action['url'] ) && ! empty( $action['label'] ) ) : ?>
+									<a href="<?php echo esc_url( (string) $action['url'] ); ?>"><?php echo esc_html( (string) $action['label'] ); ?> &rarr;</a>
+								<?php endif; ?>
+							<?php endforeach; ?>
+						</span>
 					</li>
 				<?php endforeach; ?>
 			</ul>

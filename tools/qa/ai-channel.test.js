@@ -11,7 +11,11 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const SOURCE = fs.readFileSync(path.join(ROOT, 'assets/js/clicutcl-attribution.js'), 'utf8');
 const LANDING = 'https://shop.example.test/landing/';
-const FIXTURE = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/ai-channel/cases.json'), 'utf8'));
+// tests/fixtures/channel-medium/cases.json (#261) holds utm_medium cases for the UTM link builder's check.
+const FIXTURE = {
+  cases: ['tests/fixtures/ai-channel/cases.json', 'tests/fixtures/channel-medium/cases.json']
+    .flatMap((file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')).cases),
+};
 
 function boot({ referrer, url, stored = null }) {
   const jar = Object.create(null);

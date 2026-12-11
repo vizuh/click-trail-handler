@@ -20,7 +20,7 @@ class Installer {
 	 * Schema version. Bump when table definitions change; `maybe_upgrade()`
 	 * re-runs dbDelta on existing installs until the stored version matches.
 	 */
-	public const DB_VERSION = 5;
+	public const DB_VERSION = 6;
 
 	/**
 	 * Option key for the installed schema version.
@@ -92,6 +92,7 @@ class Installer {
 		'clicutcl_setup_complete',
 		'clicutcl_gtm_offer_dismissed',
 		'clicutcl_gtm_offer_subscribed',
+		'clicutcl_review_request',
 		'clicutcl_activated_at',
 		'clicutcl_first_order_tracked_at',
 		'clicutcl_db_ready',
@@ -135,8 +136,9 @@ class Installer {
 	}
 
 	/**
-	 * Seed `cookie_scope` and `attribution_cookie_reissue` on a genuinely fresh install only: no attribution option
-	 * and no sign of earlier use. Anything else keeps the schema defaults (`host`, re-issue off).
+	 * Seed `cookie_scope`, `attribution_cookie_reissue`, `purchase_trigger` and `thank_you_lead` on a genuinely
+	 * fresh install only: no attribution option and no sign of earlier use. Anything else keeps the schema
+	 * defaults (`host`, re-issue off, `thankyou`, `always`), so an upgrade never changes what counts as a purchase.
 	 *
 	 * Called from the activation hook, never from maybe_upgrade().
 	 *
@@ -155,6 +157,8 @@ class Installer {
 			array(
 				'cookie_scope'               => self::default_cookie_scope(),
 				'attribution_cookie_reissue' => 1,
+				'purchase_trigger'           => 'paid',
+				'thank_you_lead'             => 'never',
 			),
 			'',
 			false
@@ -253,13 +257,17 @@ class Installer {
 			order_id bigint(20) unsigned DEFAULT NULL,
 			amount decimal(12,4) DEFAULT NULL,
 			currency varchar(8) DEFAULT NULL,
+			intake varchar(16) DEFAULT NULL,
+			integration varchar(40) DEFAULT NULL,
+			landing_path varchar(255) DEFAULT NULL,
 			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			UNIQUE KEY blog_event_key (blog_id, event_key),
 			KEY visitor_id (visitor_id),
 			KEY order_id (order_id),
 			KEY blog_id (blog_id),
-			KEY created_at (created_at)
+			KEY created_at (created_at),
+			KEY blog_event_created (blog_id, event_name, created_at)
 		) $charset_collate;";
 
 		// Short WhatsApp reference codes -> attribution snapshot (spec 008). `UNIQUE (blog_id, code)`
@@ -291,6 +299,9 @@ class Installer {
 		$touch_events_ready  = self::table_exists( $touch_events_table )
 			&& self::column_exists( $touch_events_table, 'event_id' )
 			&& self::column_exists( $touch_events_table, 'event_key' )
+			&& self::column_exists( $touch_events_table, 'intake' )
+			&& self::column_exists( $touch_events_table, 'integration' )
+			&& self::column_exists( $touch_events_table, 'landing_path' )
 			&& self::has_touch_event_unique_key( $touch_events_table );
 		$whatsapp_refs_ready = self::table_exists( $whatsapp_refs_table );
 		$checked_at          = time();

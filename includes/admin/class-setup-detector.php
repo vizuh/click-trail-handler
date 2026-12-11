@@ -101,6 +101,11 @@ class Setup_Detector {
 				'active' => defined( 'ELEMENTOR_PRO_VERSION' ) || class_exists( '\ElementorPro\Modules\Forms\Module' ),
 			),
 			array(
+				'key'    => 'everest',
+				'label'  => 'Everest Forms',
+				'active' => defined( 'EVF_VERSION' ) || class_exists( 'EverestForms' ),
+			),
+			array(
 				'key'    => 'fluent',
 				'label'  => 'Fluent Forms',
 				'active' => defined( 'FLUENTFORM' ) || class_exists( '\FluentForm\Framework\Foundation\Application' ),
@@ -114,6 +119,16 @@ class Setup_Detector {
 				'key'    => 'forminator',
 				'label'  => 'Forminator',
 				'active' => defined( 'FORMINATOR_VERSION' ) || class_exists( 'Forminator' ),
+			),
+			array(
+				'key'    => 'jetformbuilder',
+				'label'  => 'JetFormBuilder',
+				'active' => defined( 'JET_FORM_BUILDER_VERSION' ) || function_exists( 'jet_form_builder' ),
+			),
+			array(
+				'key'    => 'kadence_forms',
+				'label'  => 'Kadence Blocks Forms',
+				'active' => defined( 'KADENCE_BLOCKS_VERSION' ) || class_exists( 'KB_Ajax_Advanced_Form' ),
 			),
 			array(
 				'key'    => 'metform',
@@ -196,8 +211,8 @@ class Setup_Detector {
 	/**
 	 * Detect active caching, optimisation, and CDN layers.
 	 *
-	 * Returns an array of label strings for detected tools — same logic as
-	 * `detect_cache_conflict_labels()` in the diagnostics trait, kept in sync.
+	 * Returns an array of label strings for detected tools. This is the one list: the diagnostics
+	 * trait's `detect_cache_conflict_labels()` delegates here, so the wizard and the Conflict Scan agree.
 	 *
 	 * @return array<int,string>
 	 */
@@ -215,6 +230,9 @@ class Setup_Detector {
 		}
 		if ( defined( 'AUTOPTIMIZE_PLUGIN_VERSION' ) ) {
 			$found[] = 'Autoptimize';
+		}
+		if ( defined( 'NITROPACK_VERSION' ) ) {
+			$found[] = 'NitroPack';
 		}
 		if ( defined( 'SiteGround_Optimizer\VERSION' ) || defined( 'SITEGROUND_OPTIMIZER_VERSION' ) ) {
 			$found[] = 'SiteGround Optimizer';

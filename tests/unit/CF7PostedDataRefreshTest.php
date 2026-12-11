@@ -253,5 +253,28 @@ namespace {
 			$_COOKIE['production_consent']                   = 'denied';
 			$check( 'consent blocked' );
 		}
+
+		public function test_derived_channel_and_source_summary_are_filled_at_submit_and_render_empty(): void {
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/forms/class-gf-channel-resolver.php';
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'           => 'g1',
+						'lt_channel'      => 'Google Ads',
+						'lt_campaign'     => 'spring-sale',
+						'lt_landing_page' => 'https://example.com/landing?gclid=x',
+					)
+				),
+			);
+			$out = ( new CF7_Adapter() )->refresh_posted_data( array( 'ct_channel' => 'forged', 'ct_source_summary' => 'forged', 'ct_fill_source' => 'js' ) );
+
+			$this->assertSame( 'Google Ads', $out['ct_channel'] );
+			$this->assertSame( 'Google Ads / spring-sale / /landing', $out['ct_source_summary'] );
+
+			$GLOBALS['clicktrail_test_filters']['clicutcl_render_server_attribution_values'] = static fn() => true;
+			$this->form( '[hidden ct_channel]', array( 'body' => 'Lead source: [ct_source_summary]' ) );
+			$fields = ( new CF7_Adapter() )->add_hidden_fields( array() );
+			$this->assertSame( array( 'ct_channel' => '', 'ct_source_summary' => '' ), $this->ct_fields( $fields ), 'Derived fields render empty even when the render filter opts in.' );
+		}
 	}
 }
