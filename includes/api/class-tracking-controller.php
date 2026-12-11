@@ -923,7 +923,14 @@ class Tracking_Controller extends WP_REST_Controller {
 			return true;
 		}
 
-		if ( ! Tracking_Settings::feature_enabled( 'lifecycle_ingestion' ) ) {
+		// Token callers are counted before the token is compared, so guessing the token is rate limited too.
+		$rate = $this->check_rate_limit( 'lifecycle' );
+		if ( is_wp_error( $rate ) ) {
+			$this->record_gate_rejection( $rate );
+			return $rate;
+		}
+
+		if ( ! Tracking_Settings::feature_enabled( 'lifecycle_ingestion' ) || ! Tracking_Settings::lifecycle_endpoint_enabled() ) {
 			return new WP_Error( 'lifecycle_disabled', 'Lifecycle ingestion is disabled', array( 'status' => 403 ) );
 		}
 
@@ -957,9 +964,10 @@ class Tracking_Controller extends WP_REST_Controller {
 		}
 
 		$lead_id  = isset( $payload['lead_id'] ) ? sanitize_text_field( (string) $payload['lead_id'] ) : '';
+		$provider = sanitize_text_field( (string) ( $payload['provider'] ?? 'crm' ) );
 		$event_id = isset( $payload['event_id'] ) ? sanitize_text_field( (string) $payload['event_id'] ) : '';
 		if ( '' === $event_id ) {
-			$event_id = 'lifecycle_' . md5( $stage . '|' . $lead_id . '|' . wp_json_encode( $payload ) );
+			$event_id = self::derive_lifecycle_event_id( $stage, $lead_id, $provider );
 		}
 
 		$canonical = Event_Translator_V1_To_V2::translate(
@@ -969,7 +977,7 @@ class Tracking_Controller extends WP_REST_Controller {
 				'source'       => 'crm',
 				'lead_context' => array(
 					'lead_id'       => $lead_id,
-					'provider'      => sanitize_text_field( (string) ( $payload['provider'] ?? 'crm' ) ),
+					'provider'      => $provider,
 					'submit_status' => 'success',
 				),
 				'meta'         => array(
@@ -1002,6 +1010,22 @@ class Tracking_Controller extends WP_REST_Controller {
 			'event_id'   => $canonical['event_id'],
 			'event_name' => $canonical['event_name'],
 		);
+	}
+
+	/**
+	 * Event ID for a lifecycle update sent without `event_id`.
+	 *
+	 * Built only from the sanitized values the route forwards, so equivalent updates
+	 * share an ID whatever the key order or extra keys, and the body `token` (a secret)
+	 * never reaches the hash, the queue or `wp_clicutcl_touch_events.event_id`.
+	 *
+	 * @param string $stage    Sanitized stage.
+	 * @param string $lead_id  Sanitized lead ID.
+	 * @param string $provider Sanitized provider.
+	 * @return string
+	 */
+	private static function derive_lifecycle_event_id( string $stage, string $lead_id, string $provider ): string {
+		return 'lifecycle_' . md5( (string) wp_json_encode( array( $stage, $lead_id, $provider ) ) );
 	}
 
 	/**

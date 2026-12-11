@@ -349,6 +349,16 @@ class Settings {
 	}
 
 	/**
+	 * Whether the admin setting "Enable lifecycle endpoint" (`lifecycle.crm_ingestion.enabled`) is on.
+	 *
+	 * @return bool
+	 */
+	public static function lifecycle_endpoint_enabled(): bool {
+		$settings = self::get();
+		return ! empty( $settings['lifecycle']['crm_ingestion']['enabled'] );
+	}
+
+	/**
 	 * Check whether feature flag is enabled.
 	 *
 	 * @param string $flag Flag key.

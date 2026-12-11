@@ -282,7 +282,7 @@ Used internally by:
 - WooCommerce storefront events flag
 - destination enablement
 - external provider secrets
-- lifecycle token
+- lifecycle endpoint switch and token (`lifecycle.crm_ingestion.enabled`, default 0, and `lifecycle.crm_ingestion.token`); with the switch off, `lifecycle/update` refuses token callers with 403 `lifecycle_disabled`
 - dedup, security, and diagnostics tuning
 
 This option remains active for backward compatibility even though "Tracking v2" is no longer user-facing.
