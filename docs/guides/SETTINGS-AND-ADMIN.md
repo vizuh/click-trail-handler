@@ -133,6 +133,12 @@ WooCommerce guidance now lives inside the `Events` tab rather than in a separate
 
 - where WooCommerce order attribution is stored
 - that the `Source` column and `Marketing Attribution` order panel support classic and HPOS order screens
+
+The orders list `Source` column shows the first-touch channel label (`Google Ads`, `Microsoft Ads`, `ChatGPT`, ...), from
+`Gf_Channel_Resolver` run on one touch only: the first touch when it has any value, else the latest touch as a whole, else
+the top-level click IDs. Touches are never mixed. With no classifiable signal it falls back to `source / medium`, then
+`Direct`. The `Marketing Attribution` panel lists every first-touch click ID from `Attribution_Provider::get_click_id_fields()`
+plus `gad_source`, `gad_campaignid` and `oppref`.
 - how purchase pushes work in the browser and the server pipeline (when they count is the Conversion semantics card)
 - what the optional storefront events setting does, including `view_item`, `view_item_list`, `view_cart`, `add_to_cart`, `remove_from_cart`, and `begin_checkout`
 - what the richer Woo `dataLayer` contract adds for GTM-first setups
