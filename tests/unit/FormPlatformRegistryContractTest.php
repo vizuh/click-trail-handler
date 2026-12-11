@@ -145,4 +145,47 @@ final class FormPlatformRegistryContractTest extends TestCase {
 		sort( $slugs );
 		self::assertSame( $slugs, self::doc_slugs( $path, $marker ), "{$path} slug list is out of date" );
 	}
+
+	/**
+	 * Class name => adapter source file, from the manager's register map.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function adapter_files(): array {
+		$manager = self::read( 'includes/integrations/class-form-integration-manager.php' );
+		preg_match_all( "/'(CLICUTCL\\\\Integrations\\\\Forms\\\\[A-Za-z0-9_]+)'\s*=>\s*'forms\/(class-[a-z0-9-]+\.php)'/", $manager, $rows, PREG_SET_ORDER );
+		$files = array();
+		foreach ( $rows as $row ) {
+			$files[ str_replace( '\\\\', '\\', $row[1] ) ] = 'includes/integrations/forms/' . $row[2];
+		}
+		self::assertNotEmpty( $files );
+		return $files;
+	}
+
+	/**
+	 * The slug each adapter passes to log_submission() is its PLATFORM_KEYS value.
+	 */
+	public function test_log_submission_slug_equals_platform_key(): void {
+		$keys  = self::platform_keys();
+		$files = self::adapter_files();
+		foreach ( $keys as $class => $slug ) {
+			self::assertArrayHasKey( $class, $files, "{$class} is not in the register map" );
+			$count = preg_match_all( "/->log_submission\(\s*'([^']*)'/", self::read( $files[ $class ] ), $calls );
+			self::assertSame( 1, $count, "{$class}: expected exactly one log_submission() call with a literal slug" );
+			self::assertSame( $slug, $calls[1][0], "{$class} logs under a slug that differs from PLATFORM_KEYS" );
+		}
+	}
+
+	/**
+	 * Every value of the browser provider map is a PLATFORM_KEYS slug.
+	 */
+	public function test_browser_provider_map_values_are_platform_keys(): void {
+		$source = self::read( 'includes/class-clicutcl-core.php' );
+		self::assertSame( 1, preg_match( '/function disabled_form_capture_providers\(\).*?\$slugs\s*=\s*array\((.*?)\);/s', $source, $block ) );
+		preg_match_all( "/'[a-z0-9_]+'\s*=>\s*'([a-z0-9_-]+)'/", $block[1], $pairs );
+		self::assertNotEmpty( $pairs[1] );
+		foreach ( $pairs[1] as $slug ) {
+			self::assertContains( $slug, self::platform_keys(), "browser map slug {$slug} is not a PLATFORM_KEYS value" );
+		}
+	}
 }
