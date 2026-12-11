@@ -89,7 +89,7 @@ class CLICUTCL_WooCommerce_Admin {
 		$ft_medium = (string) $order->get_meta( '_clicutcl_ft_medium' );
 
 		if ( '' !== $ft_source || '' !== $ft_medium ) {
-			echo esc_html( implode( ' / ', array_filter( array( $ft_source, $ft_medium ), 'strlen' ) ) );
+			echo esc_html( implode( ' / ', array_filter( array( $ft_source, $ft_medium ), static fn( string $part ): bool => '' !== $part ) ) );
 		} else {
 			echo '<span style="color: #999;">' . esc_html__( 'Direct', 'click-trail-handler' ) . '</span>';
 		}
