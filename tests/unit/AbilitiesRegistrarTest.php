@@ -405,6 +405,16 @@ final class AbilitiesRegistrarTest extends TestCase {
 					'default'    => array( 'kind' => 'b' ),
 				),
 			),
+			'empty properties is dropped'    => array(
+				array(
+					'type'       => 'object',
+					'properties' => array(),
+				),
+				array(
+					'type'    => 'object',
+					'default' => array(),
+				),
+			),
 			'no type becomes an object'      => array(
 				array(),
 				array(
@@ -466,6 +476,17 @@ final class AbilitiesRegistrarTest extends TestCase {
 				self::keywords_outside( $args['input_schema'], $allowed ),
 				$name . ': input schemas must not declare minimum, maximum, pattern or additionalProperties (core would reject what Operations::run() clamps). Fix the providing catalog (040 Core_Operations, 044 Repair_Operations), not the registrar.'
 			);
+		}
+	}
+
+	public function test_registered_input_schemas_never_encode_properties_as_a_json_array(): void {
+		$this->enable_abilities();
+		$this->register_and_fire();
+
+		$this->assertNotEmpty( $this->abilities() );
+		foreach ( $this->abilities() as $name => $args ) {
+			$json = (string) wp_json_encode( $args['input_schema'] );
+			$this->assertStringNotContainsString( '"properties":[]', $json, $name . ': JSON Schema requires properties to be an object' );
 		}
 	}
 

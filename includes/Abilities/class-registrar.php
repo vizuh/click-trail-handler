@@ -182,13 +182,19 @@ final class Registrar {
 
 	/**
 	 * The catalog input schema as an object schema with a top-level default, so that WordPress can
-	 * substitute the default for a null input. Every other keyword is kept as the catalog declares it.
+	 * substitute the default for a null input. An empty `properties` is dropped: PHP encodes it as the
+	 * JSON array `[]`, which is not a valid JSON Schema, and core only turns the top-level `default`
+	 * into an object. It is not cast to an object because core's validator reads `properties` as an
+	 * array. Dropping it removes no bound. Every other keyword is kept as the catalog declares it.
 	 *
 	 * @param array<string,mixed> $schema Catalog input schema.
 	 * @return array<string,mixed>
 	 */
 	private static function input_schema( array $schema ): array {
 		$schema['type'] = 'object';
+		if ( isset( $schema['properties'] ) && array() === $schema['properties'] ) {
+			unset( $schema['properties'] );
+		}
 		if ( ! array_key_exists( 'default', $schema ) ) {
 			$schema['default'] = array();
 		}

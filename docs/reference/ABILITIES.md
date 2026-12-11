@@ -23,7 +23,7 @@ Inputs are all optional. Bounds are enforced inside `Operations::run()`: a numbe
 | `clicktrail/get-status` | `get-status` | plugin and database versions, table readiness, feature flags, module switches | none | - |
 | `clicktrail/list-integrations` | `list-integrations` | form, commerce and membership integrations: detected, capture switch, stored conversion seen | `kind` (`all`, `form`, `commerce`, `membership`) | - |
 | `clicktrail/get-tracking-health` | `get-tracking-health` | browser heartbeat, cookie scope, WooCommerce order attribution coverage | none | - |
-| `clicktrail/get-attribution-summary` | `get-attribution-summary` | stored conversions of a window grouped by source, medium or campaign | `days`, `model`, `event` | `days` 1 to 90 (default 30); at most 5 000 rows walked and 50 groups; `truncated` when the row cap is reached |
+| `clicktrail/get-attribution-summary` | `get-attribution-summary` | stored conversions of a window grouped by source, medium or campaign | `days`, `model`, `event`, `group_by` (`source_medium`, `campaign`, `source_medium_campaign`; default `source_medium`) | `days` 1 to 90 (default 30); at most 5 000 rows walked and 50 groups; `truncated` when the row cap is reached |
 | `clicktrail/list-conversions` | `list-conversions` | one page of stored conversions, newest first | `page`, `per_page`, `from`, `to` (`YYYY-MM-DD`), `integration`, `event`, `status`, `include_order_id` | `per_page` 1 to 100 (default 20); `page` 1 to 100; `order_id` only with `include_order_id` |
 | `clicktrail/get-delivery-health` | `get-delivery-health` | server-side delivery settings, queue counts, scheduler, last error (redacted) | none | - |
 | `clicktrail/inspect-form` | `inspect-form` | whether Gravity Forms, WPForms, Formidable and Forminator forms carry the `ct_*` fields | `builder`, `form_id`, `limit` | `limit` 1 to 100 (default 50); `truncated` when more forms exist |
@@ -33,7 +33,7 @@ Inputs are all optional. Bounds are enforced inside `Operations::run()`: a numbe
 
 The set is derived from the catalog, not listed in the registrar: an operation is registered when it is read-only, runnable, has a callable and has an ability name of the form `clicktrail/<lowercase letters, digits, dashes>`. A provider added later (for example 044's `Repair_Operations` with `clicktrail/plan-repair`) is registered without a registrar change. The reserved names `clicktrail/plan-repair` (until a provider supplies it), `clicktrail/run-test` and `clicktrail/apply-repair` are never registered. When two operations carry the same ability name, the first in catalog order wins.
 
-Input and output schemas are the catalog's: `docs/reference/agent-operations/core.json` is the exported snapshot. The registrar only makes sure every input schema has `type: object` and a top-level `default` (an empty object), because WordPress substitutes that default for a missing input.
+Input and output schemas are the catalog's: `docs/reference/agent-operations/core.json` is the exported snapshot. The registrar only makes sure every input schema has `type: object` and a top-level `default` (an empty object), because WordPress substitutes that default for a missing input, and drops an empty `properties` (PHP would send it as the JSON array `[]`, which is not a valid JSON Schema), so the abilities that take no input list `{"type":"object","default":{}}`.
 
 ## Result
 
