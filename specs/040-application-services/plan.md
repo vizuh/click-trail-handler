@@ -31,7 +31,7 @@ The slice ships as two pull requests (tasks.md has one section each):
 
 **Project Type**: single WordPress plugin.
 
-**Performance Goals**: no added work on a front-end request beyond two `class_exists()` lookups. One operation: at most 10 `Conversions_Query::each()` batches of 500 rows (summary), one `page()` call (list; one `COUNT(*)` plus one read with `OFFSET` at most 9 900), one `Queue::get_stats()` call (delivery). Not bounded: the form read behind `inspect-form` and `doctor` (spec Known limitations).
+**Performance Goals**: no added work on a front-end request beyond two `class_exists()` lookups. One operation: at most 10 `Conversions_Query::each()` batches of 500 rows (summary), one `page()` call (list; one `COUNT(*)` plus one read with `OFFSET` at most 9 900), one `Queue::get_stats()` call (delivery). Not bounded: the form read behind `inspect-form` and `doctor`, the `SELECT DISTINCT integration` read behind `list-integrations` and `doctor`, and the `has_attributed_conversion()` probe behind `get-tracking-health` and `doctor`, which reads every conversion row when none is attributed (spec Known limitations).
 
 **Constraints**: quality ratchet (no new suppressions, baseline entries or skipped tests); PHPStan tolerates unknown non-`CLICUTCL` classes but not unknown functions outside the prefixes `wc_|edd_|gform_|rgpost|wpforms|as_`; existing reflection tests on the admin trait must pass unedited.
 
@@ -124,7 +124,7 @@ check( $capability ):
 3. Collapse runs of whitespace to one space; trim.
 4. Replace with `[redacted]`, in this order:
    - e-mail addresses (`local@domain.tld`, also when percent-encoded `%40`);
-   - phone-like runs: a run holding 7 to 15 digits that either starts with `+` or is broken up by spaces, parentheses, dots or hyphens, and is not date-shaped (`YYYY-MM-DD`, `DD.MM.YYYY`, `YYYY.MM.DD`);
+   - phone-like runs: a run holding 7 to 15 digits that either starts with `+` or is broken up by spaces, parentheses, dots or hyphens, and is not date-shaped (`YYYY-MM-DD`, `DD.MM.YYYY`, `YYYY.MM.DD`). A run may continue across spaces, so a run holding more than 15 digits (two numbers side by side, a number followed by a date) is split at whitespace and each longest sequence of whole parts that meets the rule is replaced (`555-010-9999 555-010-8888` → `[redacted] [redacted]`);
    - token-like runs: 24 or more characters of `[A-Za-z0-9_-]` that contain a segment of 20 or more characters without `-` or `_` in which both letters and digits occur.
 5. Cut to `$max` characters (multibyte-safe). A cut never leaves half of a `[redacted]` marker.
 
@@ -355,7 +355,7 @@ data.items[]                        max 40
   .kind                             string   form | commerce | membership
   .detected                         bool     Setup_Detector (inference)
   .capture_enabled                  ?bool    Form_Integration_Manager::capture_enabled( key ) for forms; null where there is no toggle
-  .runtime_seen                     bool     key present in Conversions_Query::integrations()
+  .runtime_seen                     bool     key present in Conversions_Query::integrations() (first 50 stored keys, alphabetical)
   .state                            string   not_detected | detected_capture_off | detected_not_runtime_tested | runtime_observed
 data.runtime_keys_unmatched         string[] integration keys in storage with no item above (for example webhook providers), max 50
 data.storage_ready                  bool
@@ -483,7 +483,7 @@ data.recent.failure_buckets         int      count of failure telemetry buckets
 
 `last_error.message` is `Redactor::error_text()`; `code` is `Redactor::key()`. No element of `recent_dispatches` or `failure_telemetry` is copied. The stored last error has the keys `code`, `message`, `time` (`Dispatcher::record_last_error()`); only those three are read.
 
-Findings: `delivery.pending_past_retry_interval` (high, runtime; `due_now > 0` and `oldest_next_attempt` older than `now - 600`; `due_now` is the gate because `oldest_next` in `Queue::get_stats()` is a minimum over all rows, including failed ones), `delivery.failed_rows_present` (medium, runtime; context `failed`), `delivery.queue_table_not_ready` (critical when enabled, info otherwise), `delivery.endpoint_missing` (high, configuration; enabled with no endpoint), `delivery.scheduler_missing` (medium, runtime; enabled, no cron event and no Action Scheduler). When delivery is disabled, runtime findings are `info`.
+Findings: `delivery.pending_past_retry_interval` (high, runtime; `due_now > 0` and `oldest_next_attempt` older than `now - 600`; `due_now` is the gate; and `failed` is 0, because `oldest_next` in `Queue::get_stats()` is a minimum over all rows, including failed ones, which keep their last `next_attempt_at`; with a failed row present `overdue_seconds` is null and the finding is not raised), `delivery.failed_rows_present` (medium, runtime; context `failed`), `delivery.queue_table_not_ready` (critical when enabled, info otherwise), `delivery.endpoint_missing` (high, configuration; enabled with no endpoint), `delivery.scheduler_missing` (medium, runtime; enabled, no cron event and no Action Scheduler). When delivery is disabled, runtime findings are `info`.
 
 ### inspect-form
 
@@ -524,7 +524,7 @@ data.suggested_cmp_source           string   Setup_Detector::suggested_cmp_sourc
 data.wp_consent_api                 bool     function_exists( 'wp_has_consent' )
 ```
 
-Every evidence item is `configuration` or `inference`. Findings: `consent.needs_verification` (info, configuration; whenever enabled), `consent.disabled_with_cmp_detected` (medium, inference), `consent.cmp_source_mismatch` (medium, configuration; a CMP is detected, source is neither `auto` nor the suggested one), `consent.enabled_without_cmp` (low, inference).
+Every evidence item is `configuration` or `inference`. Findings: `consent.needs_verification` (info, configuration; whenever enabled), `consent.disabled_with_cmp_detected` (medium, inference), `consent.cmp_source_mismatch` (medium, configuration; a CMP is detected and the source is neither `auto` nor the `cmp_source` of any detected CMP; context `suggested` is `auto` when more than one is detected), `consent.enabled_without_cmp` (low, inference).
 
 ### get-compatibility
 

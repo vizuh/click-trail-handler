@@ -1447,7 +1447,8 @@
                                         "type": [
                                             "integer",
                                             "null"
-                                        ]
+                                        ],
+                                        "description": "Seconds since the earliest next attempt; null when no row is due or when failed rows exist (the earliest time may then be a failed row's)."
                                     }
                                 }
                             },

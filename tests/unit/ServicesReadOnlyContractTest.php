@@ -764,6 +764,8 @@ final class ServicesReadOnlyContractTest extends TestCase {
 	}
 
 	/**
+	 * No failed row: `oldest_next` is a minimum over pending rows only.
+	 *
 	 * @dataProvider overdue_cases
 	 *
 	 * @param int         $age      Seconds since the oldest next attempt.
@@ -773,6 +775,7 @@ final class ServicesReadOnlyContractTest extends TestCase {
 	 */
 	public function test_pending_past_retry_interval( int $age, int $due, bool $enabled, ?string $severity ): void {
 		$wpdb                       = Services_Test::seed_site();
+		$wpdb->queue['failed']      = 0;
 		$wpdb->queue['due_now']     = $due;
 		$wpdb->queue['oldest_next'] = gmdate( 'Y-m-d H:i:s', self::NOW - $age );
 		$GLOBALS['clicktrail_test_options']['clicutcl_server_side']['enabled'] = $enabled ? 1 : 0;
@@ -786,7 +789,26 @@ final class ServicesReadOnlyContractTest extends TestCase {
 			$this->assertSame( $severity, $found[0]['severity'] );
 			$this->assertSame( array( 'due_now' => $due ), $found[0]['context'] );
 		}
-		$this->assertSame( $enabled ? 'medium' : 'info', self::with_code( $envelope, 'delivery.failed_rows_present' )[0]['severity'] );
+		$this->assertSame( array(), self::with_code( $envelope, 'delivery.failed_rows_present' ) );
+		$this->assertSame( $due > 0 ? $age : null, $envelope['data']['queue']['overdue_seconds'] );
+	}
+
+	/**
+	 * `Queue::get_stats()` reads `oldest_next` over every row, and a failed row keeps its last
+	 * `next_attempt_at`. With a failed row present the minimum cannot be attributed to pending rows, so
+	 * an old dead-letter row plus a pending row that has just become due raises no overdue finding.
+	 */
+	public function test_old_failed_row_does_not_make_pending_rows_overdue(): void {
+		$wpdb                       = Services_Test::seed_site();
+		$wpdb->queue['failed']      = 1;
+		$wpdb->queue['due_now']     = 1;
+		$wpdb->queue['oldest_next'] = gmdate( 'Y-m-d H:i:s', self::NOW - 3 * DAY_IN_SECONDS );
+
+		$envelope = $this->run_op( 'get-delivery-health' );
+
+		$this->assertSame( array(), self::with_code( $envelope, 'delivery.pending_past_retry_interval' ) );
+		$this->assertNull( $envelope['data']['queue']['overdue_seconds'] );
+		$this->assertSame( 'medium', self::with_code( $envelope, 'delivery.failed_rows_present' )[0]['severity'] );
 	}
 
 	public function test_delivery_health_data(): void {
@@ -805,7 +827,7 @@ final class ServicesReadOnlyContractTest extends TestCase {
 				'max_attempts_seen'    => 4,
 				'max_attempts_allowed' => 5,
 				'oldest_next_attempt'  => '2026-12-17T11:49:59Z',
-				'overdue_seconds'      => 601,
+				'overdue_seconds'      => null, // A failed row is seeded: the minimum may be that row's.
 			),
 			$data['queue']
 		);
@@ -858,6 +880,56 @@ final class ServicesReadOnlyContractTest extends TestCase {
 		);
 		$this->assertSame( array(), array_diff( array_column( $envelope['evidence'], 'basis' ), array( 'configuration', 'inference' ) ) );
 		$this->assertSame( array(), array_diff( array_column( $envelope['findings'], 'basis' ), array( 'configuration', 'inference' ) ) );
+	}
+
+	/**
+	 * With two detected CMPs the suggestion is `auto`; a source naming one of them is not a mismatch,
+	 * a source naming neither still is.
+	 *
+	 * @dataProvider two_cmp_cases
+	 *
+	 * @param string $source   Configured `cmp_source`.
+	 * @param bool   $mismatch Whether `consent.cmp_source_mismatch` is expected.
+	 */
+	public function test_consent_source_against_two_detected_cmps( string $source, bool $mismatch ): void {
+		Services_Test::seed_site(
+			array(
+				'clicutcl_consent_mode' => array(
+					'enabled'    => true,
+					'mode'       => 'strict',
+					'cmp_source' => $source,
+				),
+				'active_plugins'        => array( 'cookieyes-gdpr-cookie-consent/cookie-law-info.php', 'onetrust-cookie-consent/onetrust.php' ),
+			)
+		);
+
+		$envelope = $this->run_op( 'check-consent' );
+
+		$this->assertSame( 'auto', $envelope['data']['suggested_cmp_source'] );
+		$this->assertCount( 2, $envelope['data']['detected_cmps'] );
+		$found = self::with_code( $envelope, 'consent.cmp_source_mismatch' );
+		if ( $mismatch ) {
+			$this->assertSame(
+				array(
+					'cmp_source' => $source,
+					'suggested'  => 'auto',
+				),
+				$found[0]['context']
+			);
+		} else {
+			$this->assertSame( array(), $found );
+		}
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:bool}>
+	 */
+	public function two_cmp_cases(): array {
+		return array(
+			'first detected'  => array( 'cookieyes', false ),
+			'second detected' => array( 'onetrust', false ),
+			'not detected'    => array( 'cookiebot', true ),
+		);
 	}
 
 	public function test_consent_disabled_with_a_cmp_and_enabled_without_one(): void {
@@ -1251,9 +1323,10 @@ final class ServicesReadOnlyContractTest extends TestCase {
 			$this->run_op( $id );
 		}
 
-		// Second pass: the opposite states (no heartbeat, no conversions, a table missing, fallback off, consent off with a CMP, cache active).
-		$wpdb             = Services_Test::seed_site();
-		$wpdb->touch_rows = array();
+		// Second pass: the opposite states (no heartbeat, no conversions, a table missing, fallback off, consent off with a CMP, cache active, no failed queue row so overdue rows are reported).
+		$wpdb                  = Services_Test::seed_site();
+		$wpdb->touch_rows      = array();
+		$wpdb->queue['failed'] = 0;
 		unset( $GLOBALS['clicktrail_test_options']['clicutcl_sitehealth_status'], $GLOBALS['clicktrail_test_options']['clicutcl_whatsapp_refs_table_ready'] );
 		$GLOBALS['clicktrail_test_options']['clicutcl_attribution_settings'] = array( 'enable_js_injection' => 0 );
 		$GLOBALS['clicktrail_test_options']['clicutcl_tracking_v2']['feature_flags'] = array( 'woocommerce_storefront_events' => 1 );

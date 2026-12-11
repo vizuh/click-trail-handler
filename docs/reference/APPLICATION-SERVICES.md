@@ -100,7 +100,7 @@ One condition, one code (FR-041). A code means the same thing whichever operatio
 | `tracking.order_coverage_low` | medium | runtime | `days`, `share`, `threshold` | get-tracking-health | `tracking.order_share_below_threshold` |
 | `tracking.heartbeat_missing` | info | runtime | | get-tracking-health | `tracking.no_heartbeat` |
 | `tracking.cookie_scope_fallback` | low | configuration | `reason` | get-tracking-health | `tracking.cookie_scope_unusable` |
-| `delivery.pending_past_retry_interval` | high; info when delivery is off | runtime | `due_now` | get-delivery-health | `delivery.due_rows_overdue` |
+| `delivery.pending_past_retry_interval` | high; info when delivery is off | runtime | `due_now` | get-delivery-health (not raised while failed rows exist: the queue's oldest time may then be a failed row's) | `delivery.due_rows_overdue` |
 | `delivery.failed_rows_present` | medium; info when delivery is off | runtime | `failed` | get-delivery-health | `delivery.failed_rows` |
 | `delivery.endpoint_missing` | high | configuration | | get-delivery-health, conflict-scan | `delivery.endpoint_unset` |
 | `delivery.scheduler_missing` | medium | runtime | | get-delivery-health | `delivery.cron_unscheduled` |
@@ -109,7 +109,7 @@ One condition, one code (FR-041). A code means the same thing whichever operatio
 | `forms.more_findings` | info | configuration | `count` | inspect-form | `form.findings_over_cap` |
 | `consent.needs_verification` | info | configuration | | check-consent | `consent.enabled_unverified` |
 | `consent.disabled_with_cmp_detected` | medium | inference | | check-consent | `consent.off_with_cmp` |
-| `consent.cmp_source_mismatch` | medium | configuration | `cmp_source`, `suggested` | check-consent | `consent.source_differs_from_cmp` |
+| `consent.cmp_source_mismatch` | medium | configuration | `cmp_source`, `suggested` | check-consent (source is not `auto` and names no detected CMP) | `consent.source_differs_from_cmp` |
 | `consent.enabled_without_cmp` | low | inference | | check-consent | `consent.on_without_cmp` |
 | `compat.abilities_api_unavailable` | info | inference | | get-compatibility | `compat.no_abilities_api` |
 | `compat.caching_detected` | info | inference | `count` | get-compatibility | `compat.cache_plugin_active` |
@@ -169,7 +169,7 @@ Order in `Operations::run()`: access, then unknown or unavailable id, then capab
 1. invalid UTF-8 dropped, tags stripped;
 2. C0 and C1 control characters and every Unicode format character (general category Cf) removed: bidi controls (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), zero-width characters (U+200B to U+200D, U+2060, U+FEFF), the soft hyphen, invisible operators and the tag block U+E0000 to U+E007F, which can carry text a reader does not see; tabs and line breaks become a space;
 3. whitespace collapsed and trimmed;
-4. replaced with `[redacted]`: e-mail addresses (also percent-encoded), phone-like runs (7 to 15 digits starting with `+` or broken by spaces, parentheses, dots or hyphens, not date-shaped), token-like runs (24 or more of `[A-Za-z0-9_-]` holding a 20-character separator-free segment that mixes letters and digits);
+4. replaced with `[redacted]`: e-mail addresses (also percent-encoded), phone-like runs (7 to 15 digits starting with `+` or broken by spaces, parentheses, dots or hyphens, not date-shaped; a longer space-separated run is split at whitespace and each phone-like part replaced), token-like runs (24 or more of `[A-Za-z0-9_-]` holding a 20-character separator-free segment that mixes letters and digits);
 5. cut to `$max` characters without leaving half a marker.
 
 `Redactor::error_text( $value, $max = 200 )` is for exception messages and stored delivery errors. Steps 1 to 3, then `[redacted]` for URLs, query strings, e-mail addresses, IPv6 literals (IPv4-mapped forms such as `::ffff:192.0.2.1` included), IPv4 literals, absolute filesystem paths, quoted substrings longer than 8 characters, token-like runs (any 24 or more of `[A-Za-z0-9_-]`) and phone-like runs (7 or more digits). Short numbers such as an HTTP status or `port 443` survive.
@@ -230,7 +230,9 @@ Not bounded:
 
 - `inspect-form` reads every published form of each supported builder through `Form_Field_Connector::list_forms()` before `limit` applies;
 - `doctor` runs the conflict scan, which reads every form of every supported builder; `MAX_FINDINGS` caps only the output;
-- every `list-conversions` call runs one `COUNT(*)` over the filtered set; that count is `total` and is not capped.
+- every `list-conversions` call runs one `COUNT(*)` over the filtered set; that count is `total` and is not capped;
+- `list-integrations` and `doctor` run `Conversions_Query::integrations()`, a `SELECT DISTINCT integration … LIMIT 50` with no index on `integration`, whose cost grows with the conversion table. Only the first 50 stored keys (alphabetical) are read, so past 50 distinct keys a later integration can show `runtime_seen: false` although conversions from it exist;
+- `get-tracking-health` and `doctor` run `Conversions_Query::has_attributed_conversion()`, a `LIMIT 1` probe that reads every conversion row when none is fully attributed.
 
 No surface adds rate limiting. Once an operation is exposed, any credential with `manage_options` can repeat these calls; limiting who holds such credentials is the operator's job.
 

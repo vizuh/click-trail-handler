@@ -50,6 +50,9 @@ final class Delivery_Health_Service {
 		$failed   = absint( $stats['failed'] ?? 0 );
 		$oldest   = Redactor::iso( (string) ( $stats['oldest_next'] ?? '' ) );
 		$oldest_t = null === $oldest ? null : (int) strtotime( $oldest );
+		// `oldest_next` is MIN(next_attempt_at) over every row, and a failed row keeps its last
+		// next_attempt_at. It is the oldest pending due time only while no failed row exists.
+		$oldest_t = 0 === $failed ? $oldest_t : null;
 		$overdue  = ( $due_now > 0 && null !== $oldest_t ) ? max( 0, $now - $oldest_t ) : null;
 		$cron     = false !== wp_next_scheduled( Queue::CRON_HOOK );
 		$as       = function_exists( 'as_schedule_recurring_action' );
@@ -94,7 +97,7 @@ final class Delivery_Health_Service {
 
 		$runtime = $enabled ? null : 'info';
 
-		if ( $due_now > 0 && null !== $oldest_t && $oldest_t < $now - self::OVERDUE_SECONDS ) {
+		if ( null !== $overdue && $overdue > self::OVERDUE_SECONDS ) {
 			$result->add_finding(
 				'delivery.pending_past_retry_interval',
 				$runtime ?? 'high',
@@ -197,7 +200,10 @@ final class Delivery_Health_Service {
 								'type'        => array( 'string', 'null' ),
 								'description' => 'UTC ISO 8601 time of the earliest next attempt over all rows; null when none.',
 							),
-							'overdue_seconds'      => array( 'type' => array( 'integer', 'null' ) ),
+							'overdue_seconds'      => array(
+								'type'        => array( 'integer', 'null' ),
+								'description' => 'Seconds since the earliest next attempt; null when no row is due or when failed rows exist (the earliest time may then be a failed row\'s).',
+							),
 						),
 					),
 					'scheduler'     => array(

@@ -119,7 +119,7 @@ final class Redactor {
 		$text = (string) preg_replace_callback(
 			'/(?<![A-Za-z0-9])\+?[\d(][\d\s().\-]*\d(?![A-Za-z0-9])/',
 			static function ( array $found ): string {
-				return self::is_phone_like( $found[0] ) ? self::MARKER : $found[0];
+				return self::redact_phone_runs( $found[0] );
 			},
 			$text
 		);
@@ -249,6 +249,51 @@ final class Redactor {
 	 */
 	private static function squash( string $text ): string {
 		return trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
+	}
+
+	/**
+	 * A digit run from an attribution value with each phone-like part replaced by the marker.
+	 *
+	 * The run pattern lets spaces continue a run, so two numbers side by side arrive as one run with
+	 * more than 15 digits. Such a run is not cleared as a whole: it is split at whitespace and, from
+	 * each part, the longest sequence of whole parts that reads as a phone number is replaced.
+	 *
+	 * @param string $run Candidate run.
+	 * @return string
+	 */
+	private static function redact_phone_runs( string $run ): string {
+		if ( self::is_phone_like( $run ) ) {
+			return self::MARKER;
+		}
+		if ( (int) preg_match_all( '/\d/', $run ) <= 15 ) {
+			return $run;
+		}
+		$pieces = preg_split( '/(\s+)/', $run, -1, PREG_SPLIT_DELIM_CAPTURE );
+		if ( ! is_array( $pieces ) ) {
+			return self::MARKER;
+		}
+		// Even indexes are parts, odd indexes the whitespace between them.
+		$out   = '';
+		$count = count( $pieces );
+		for ( $i = 0; $i < $count; $i += 2 ) {
+			$end = -1;
+			for ( $j = $i; $j < $count; $j += 2 ) {
+				$window = implode( '', array_slice( $pieces, $i, $j - $i + 1 ) );
+				if ( (int) preg_match_all( '/\d/', $window ) > 15 ) {
+					break;
+				}
+				if ( self::is_phone_like( $window ) ) {
+					$end = $j;
+				}
+			}
+			if ( $end < 0 ) {
+				$out .= $pieces[ $i ] . ( $pieces[ $i + 1 ] ?? '' );
+				continue;
+			}
+			$out .= self::MARKER . ( $pieces[ $end + 1 ] ?? '' );
+			$i    = $end;
+		}
+		return $out;
 	}
 
 	/**

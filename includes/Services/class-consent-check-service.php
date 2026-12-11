@@ -44,8 +44,10 @@ final class Consent_Check_Service {
 		$regions   = $settings->get_regions();
 		$suggested = Redactor::enum( Setup_Detector::suggested_cmp_source(), $sources, 'auto' );
 		$detected  = array();
+		$found     = array();
 
 		foreach ( array_slice( Setup_Detector::detect_cmp(), 0, self::MAX_CMPS ) as $cmp ) {
+			$found[]    = Redactor::enum( $cmp['cmp_source'] ?? '', $sources, 'auto' );
 			$detected[] = array(
 				'key'   => Redactor::enum( $cmp['key'] ?? '', $sources, 'custom' ),
 				'label' => Redactor::text( $cmp['label'] ?? '', 64 ),
@@ -82,7 +84,9 @@ final class Consent_Check_Service {
 					'inference',
 					__( 'Consent mode is enabled, but no consent platform was detected.', 'click-trail-handler' )
 				);
-			} elseif ( 'auto' !== $source && $source !== $suggested ) {
+			} elseif ( 'auto' !== $source && ! in_array( $source, $found, true ) ) {
+				// Compared with every detected source, not with the suggestion: the suggestion is
+				// `auto` whenever two sources are detected (a CMP plus the WP Consent API, typically).
 				$result->add_finding(
 					'consent.cmp_source_mismatch',
 					'medium',
