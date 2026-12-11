@@ -119,6 +119,7 @@ ClickTrail does not need to be fully enabled on day one. A basic forms or WooCom
 2. Browse to another page, then submit a configured form or place a test WooCommerce order.
 3. Confirm the result you expect:
    - the form entry or WooCommerce order contains attribution values
+   - `ClickTrail > Conversions` lists the conversion with its source, medium and campaign (free; filters and CSV export)
    - browser events appear in your GTM preview or `dataLayer` if `Events` is enabled
    - Diagnostics and Logs show event intake or delivery activity if `Delivery` is enabled
 

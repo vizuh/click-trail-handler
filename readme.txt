@@ -2,7 +2,7 @@
 Contributors: hugoc
 Author: Vizuh
 Author URI: https://vizuh.com
-Tags: utm tracking, gclid, lead source, attribution, woocommerce
+Tags: utm, utm tracking, gclid, lead source, attribution
 Requires at least: 6.5
 Tested up to: 7.2
 Stable tag: 1.16.0
@@ -20,6 +20,8 @@ Someone clicks your ad. Three pages later, they send a form or place an order. B
 ClickTrail keeps what the visitor arrived with: the UTMs, the ad click ID, the referrer. It carries that context to the form entry or the WooCommerce order, and to a Calendly booking. You open the record and see where it came from.
 
 Works with Contact Form 7, Gravity Forms, WPForms, Elementor Forms, Fluent Forms, Ninja Forms, Everest Forms, Formidable Forms, Forminator, MetForm, SureForms, JetFormBuilder, Kadence Blocks Forms, WooCommerce, Easy Digital Downloads, Ultimate Member, Calendly, HubSpot and Typeform. Consent-aware: nothing is stored until the visitor agrees, when your settings require it.
+
+To see it in one place, open ClickTrail > Conversions: recent conversions ClickTrail recorded, with their first and last touch source, medium, campaign and landing page, filters and a CSV export. Free, on your own site, no account.
 
 = Start here =
 
