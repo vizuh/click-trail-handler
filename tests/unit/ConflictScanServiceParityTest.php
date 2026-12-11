@@ -11,6 +11,8 @@
 
 declare(strict_types=1);
 
+use CLICUTCL\Services\Conflict_Scan;
+use CLICUTCL\Services\Result;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -628,5 +630,121 @@ final class ConflictScanServiceParityTest extends TestCase {
 		$this->seed( $scenario );
 
 		$this->assertSame( $expected, self::scan_settings( $this->admin( 'get_unified_admin_settings' ) ) );
+	}
+
+	/**
+	 * @dataProvider golden_cases
+	 */
+	public function test_service_legacy_report_is_the_admin_report_with_a_code_per_finding( array $scenario, array $expected ): void {
+		$this->seed( $scenario );
+
+		$report = Conflict_Scan::legacy_report();
+
+		$this->assertSame( $this->admin( 'build_conflict_scan_report' ), $report );
+		$this->assertSame( $expected, self::without_codes( $report ) );
+		foreach ( $report['findings'] as $finding ) {
+			$this->assertSame( 'code', array_key_first( $finding ) );
+			$this->assertMatchesRegularExpression( Result::CODE_PATTERN, $finding['code'] );
+			$this->assertArrayNotHasKey( '_context', $finding );
+		}
+	}
+
+	/**
+	 * Codes are literals, not derived from translated titles, so a locale cannot change them: every
+	 * `'code' =>` in the service is a single-quoted string matching the code pattern.
+	 */
+	public function test_codes_do_not_depend_on_the_locale(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/Services/class-conflict-scan.php' );
+
+		preg_match_all( "/'code'\\s*=>\\s*([^,\\n]+),/", $source, $matches );
+
+		$this->assertGreaterThanOrEqual( 15, count( $matches[1] ) );
+		foreach ( $matches[1] as $value ) {
+			$this->assertMatchesRegularExpression( "/^'[a-z0-9_]+(\\.[a-z0-9_]+)+'$/", trim( $value ) );
+		}
+	}
+
+	/**
+	 * @dataProvider settings_cases
+	 */
+	public function test_settings_view_matches_the_pinned_values( array $scenario, array $expected ): void {
+		$this->seed( $scenario );
+
+		$view = Conflict_Scan::settings_view();
+
+		$this->assertSame(
+			$expected,
+			array(
+				'client_fallback'               => $view['forms']['client_fallback'],
+				'woocommerce_storefront_events' => $view['events']['woocommerce_storefront_events'],
+				'destinations'                  => $view['events']['destinations'],
+			)
+		);
+	}
+
+	/**
+	 * @dataProvider golden_cases
+	 */
+	public function test_build_returns_an_envelope_without_titles_details_or_actions( array $scenario, array $expected ): void {
+		require_once __DIR__ . '/ServicesResultContractTest.php';
+		$this->seed( $scenario );
+
+		$envelope = Conflict_Scan::build( array(), 1797508800 )->to_array();
+		$encoded  = (string) wp_json_encode( $envelope );
+
+		ServicesResultContractTest::assertValidEnvelope( $envelope );
+		$this->assertSame( 'clicktrail/conflict-scan.v1', $envelope['schema'] );
+		$this->assertCount( count( $expected['findings'] ), $envelope['findings'] );
+		$this->assertSame( count( $expected['findings'] ), $envelope['data']['total_findings'] );
+
+		$legacy = array_column( Conflict_Scan::legacy_report()['findings'], 'severity', 'code' );
+		$map    = array(
+			'high'   => 'high',
+			'medium' => 'medium',
+			'warn'   => 'medium',
+			'info'   => 'info',
+		);
+		foreach ( $envelope['findings'] as $finding ) {
+			$this->assertSame( $map[ $legacy[ $finding['code'] ] ], $finding['severity'] );
+			$this->assertSame( array( 'code', 'severity', 'basis', 'message', 'context' ), array_keys( $finding ) );
+		}
+		foreach ( $expected['findings'] as $legacy_finding ) {
+			// Fixed messages may read like a static title; the free-text detail never travels.
+			$this->assertStringNotContainsString( substr( (string) wp_json_encode( $legacy_finding['detail'] ), 1, -1 ), $encoded );
+		}
+		$this->assertStringNotContainsString( 'TITLE-MARKER', $encoded );
+		$this->assertStringNotContainsString( 'CallRail', $encoded );
+		$this->assertStringNotContainsString( 'admin.php', $encoded );
+		$this->assertStringNotContainsString( '"actions"', $encoded );
+	}
+
+	public function test_form_finding_context_names_only_builder_and_form_id(): void {
+		$cases = $this->golden_cases();
+		$this->seed( $cases['form_without_fields'][0] );
+
+		$findings = Conflict_Scan::build( array(), 1797508800 )->to_array()['findings'];
+		$forms    = array_values( array_filter( $findings, static fn( $f ) => 'forms.no_attribution_fields' === $f['code'] ) );
+
+		$this->assertCount( 1, $forms );
+		$this->assertSame(
+			array(
+				'builder' => 'gravity',
+				'form_id' => 7,
+			),
+			$forms[0]['context']
+		);
+		$this->assertSame( 'A Gravity Forms form has no ct_* attribution fields.', $forms[0]['message'] );
+	}
+
+	public function test_call_tracking_message_names_no_provider(): void {
+		$cases = $this->golden_cases();
+		$this->seed( $cases['call_tracking'][0] );
+
+		$findings = Conflict_Scan::build( array(), 1797508800 )->to_array()['findings'];
+
+		$this->assertSame( 'call_tracking.detected', $findings[0]['code'] );
+		$this->assertSame( 'inference', $findings[0]['basis'] );
+		$this->assertSame( array( 'count' => 1 ), $findings[0]['context'] );
+		$this->assertStringNotContainsString( 'CallRail', $findings[0]['message'] );
 	}
 }
