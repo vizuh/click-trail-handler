@@ -95,7 +95,7 @@ Read this before turning the flag on.
 | 6.9 and later, flag on | category `clicktrail` and the abilities above registered |
 | a build with only one of `wp_register_ability()` / `wp_register_ability_category()` | treated as absent |
 
-The hooks are attached at plugin load (through `Services\Surfaces::boot()` in `clicutcl.php`), not on `init`, because core fires `wp_abilities_api_init` the first time the registry is requested, which can be before ClickTrail's `init` callback. See [HOOKS-REFERENCE.md](HOOKS-REFERENCE.md#abilities-api) and [REST-API.md](REST-API.md#core-abilities-api-routes-not-clicktrail-routes).
+The hooks are attached at plugin load (through `Services\Surfaces::boot()` in `clicutcl.php`), not on `init`, because core fires `wp_abilities_api_init` the first time the registry is requested, which can be before ClickTrail's `init` callback. The check runs once, at that point: an Abilities API supplied later (by a plugin that loads after ClickTrail) is not used. `Registrar::available()` records the outcome, and the settings toggle (`environment.abilities_api`), `get-compatibility` (`abilities_api.available`) and Site Health all read it, so none of them reports the API as usable when ClickTrail could not register its abilities. See [HOOKS-REFERENCE.md](HOOKS-REFERENCE.md#abilities-api) and [REST-API.md](REST-API.md#core-abilities-api-routes-not-clicktrail-routes).
 
 ## Tested facts (unit doubles)
 

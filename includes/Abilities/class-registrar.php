@@ -40,6 +40,13 @@ final class Registrar {
 	private const NAME_PATTERN = '/^clicktrail\/[a-z0-9-]+\z/';
 
 	/**
+	 * Whether register() attached the registration callbacks in this request.
+	 *
+	 * @var bool
+	 */
+	private static $hooked = false;
+
+	/**
 	 * Attach the registration callbacks when the Abilities API exists. Reads no setting and builds no
 	 * catalog: it runs at plugin load, before translations are available.
 	 *
@@ -52,6 +59,19 @@ final class Registrar {
 
 		add_action( 'wp_abilities_api_categories_init', array( self::class, 'register_category' ) );
 		add_action( 'wp_abilities_api_init', array( self::class, 'register_abilities' ) );
+		self::$hooked = true;
+	}
+
+	/**
+	 * Whether ClickTrail can register its abilities in this request: register() found the whole
+	 * Abilities API at plugin load and attached its callbacks. The one availability answer for every
+	 * caller (the settings toggle, `get-compatibility`, Site Health), so none of them reports the API
+	 * as usable when it was supplied too late, by a plugin that loads after ClickTrail, or only in part.
+	 *
+	 * @return bool
+	 */
+	public static function available(): bool {
+		return self::$hooked;
 	}
 
 	/**

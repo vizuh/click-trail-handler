@@ -245,6 +245,25 @@ final class AbilitiesRegistrarTest extends TestCase {
 		$this->assertSame( array(), $GLOBALS['clicktrail_test_abilities'] );
 	}
 
+	public function test_api_defined_after_register_is_not_available(): void {
+		$this->enable_abilities();
+		Registrar::register();
+		$this->load_api_doubles();
+		$this->assertTrue( function_exists( 'wp_register_ability' ) );
+
+		$this->assertFalse( Registrar::available() );
+		$this->assertSame( array(), $GLOBALS['clicktrail_test_ability_hooks'] );
+	}
+
+	public function test_available_once_register_attached_the_hooks(): void {
+		$this->load_api_doubles();
+		$this->assertFalse( Registrar::available() );
+
+		Registrar::register();
+
+		$this->assertTrue( Registrar::available() );
+	}
+
 	// ----- User Story 1: abilities from the catalog -----
 
 	public function test_register_hooks_both_actions_and_registers_nothing_yet(): void {

@@ -335,7 +335,8 @@ namespace {
 			$GLOBALS['ct_services_registered'] = array();
 			$GLOBALS['ct_services_throwing']   = $throwing;
 			$body                              = 'public static function register(): void { $GLOBALS["ct_services_registered"][] = static::class; if ( in_array( static::class, $GLOBALS["ct_services_throwing"], true ) ) { throw new \\RuntimeException( "boot failed in /home/site/public_html/wp-content/x.php from 203.0.113.5" ); } }';
-			eval( 'namespace CLICUTCL\\Abilities; class Registrar { ' . $body . ' }' );
+			// available() as the real registrar answers when it attached nothing: get-compatibility reads it.
+			eval( 'namespace CLICUTCL\\Abilities; class Registrar { ' . $body . ' public static function available(): bool { return false; } }' );
 			eval( 'namespace CLICUTCL\\CLI; class Commands { ' . $body . ' }' );
 		}
 

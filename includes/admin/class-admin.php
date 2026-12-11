@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Admin;
 
+use CLICUTCL\Abilities\Registrar;
 use CLICUTCL\Core\Cookie_Scope;
 use CLICUTCL\Intelligence\Order_Attribution_Coverage;
 use CLICUTCL\Modules\Consent_Mode\Consent_Mode_Settings;
@@ -463,7 +464,7 @@ class Admin {
 			),
 			'settings'        => $this->get_unified_admin_settings(),
 			'environment'     => array(
-				'abilities_api' => function_exists( 'wp_register_ability' ),
+				'abilities_api' => Registrar::available(),
 			),
 		);
 	}

@@ -308,8 +308,31 @@ namespace {
 
 		public function test_settings_app_config_reports_the_abilities_api_when_present(): void {
 			require_once dirname( __DIR__ ) . '/helpers/abilities-api-doubles.php';
+			\CLICUTCL\Abilities\Registrar::register();
 
 			$this->assertTrue( $this->call_private( 'get_settings_app_config' )['environment']['abilities_api'] );
+		}
+
+		/**
+		 * The API is supplied after plugin load (a provider plugin that loads after ClickTrail): the
+		 * registrar attached nothing, so the toggle must not be offered as working.
+		 */
+		public function test_settings_app_config_reports_an_api_loaded_after_the_registrar_as_unavailable(): void {
+			\CLICUTCL\Abilities\Registrar::register();
+			require_once dirname( __DIR__ ) . '/helpers/abilities-api-doubles.php';
+
+			$this->assertTrue( function_exists( 'wp_register_ability' ) );
+			$this->assertTrue( function_exists( 'wp_register_ability_category' ) );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_ability_hooks'] ?? array() );
+			$this->assertFalse( $this->call_private( 'get_settings_app_config' )['environment']['abilities_api'] );
+		}
+
+		public function test_settings_app_config_reports_a_partial_abilities_api_as_unavailable(): void {
+			eval( 'function wp_register_ability( $name, $args ) { return null; }' );
+			\CLICUTCL\Abilities\Registrar::register();
+
+			$this->assertFalse( function_exists( 'wp_register_ability_category' ) );
+			$this->assertFalse( $this->call_private( 'get_settings_app_config' )['environment']['abilities_api'] );
 		}
 	}
 }

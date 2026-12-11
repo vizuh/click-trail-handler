@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Services;
 
+use CLICUTCL\Abilities\Registrar;
 use CLICUTCL\Admin\Setup_Detector;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -41,7 +42,7 @@ final class Compatibility_Service {
 	public static function build( array $input = array(), ?int $now = null ): Result {
 		$now       = $now ?? time();
 		$result    = new Result( self::SCHEMA, $now );
-		$abilities = function_exists( 'wp_register_ability' );
+		$abilities = Registrar::available();
 		$caching   = self::labels( Setup_Detector::detect_caching() );
 		$calls     = self::labels( Setup_Detector::detect_call_tracking() );
 		$delay     = '' !== Setup_Detector::flyingpress_delay_warning();

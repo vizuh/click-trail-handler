@@ -958,6 +958,8 @@ final class ServicesReadOnlyContractTest extends TestCase {
 	public function test_compatibility_with_abilities_api_and_detected_tools(): void {
 		Services_Test::seed_site( array( 'active_plugins' => array( 'callrail/callrail.php', 'flying-press/flying-press.php' ) ) );
 		eval( 'function wp_register_ability( $name, $args ) { return null; }' );
+		eval( 'function wp_register_ability_category( $slug, $args ) { return null; }' );
+		\CLICUTCL\Abilities\Registrar::register();
 		define( 'WP_ROCKET_VERSION', '3.17' );
 
 		$envelope = $this->run_op( 'get-compatibility' );
@@ -966,6 +968,33 @@ final class ServicesReadOnlyContractTest extends TestCase {
 		$this->assertNotContains( 'compat.abilities_api_unavailable', self::codes( $envelope ) );
 		$this->assertSame( array( 'count' => 1 ), self::with_code( $envelope, 'call_tracking.detected' )[0]['context'] );
 		$this->assertContains( 'compat.caching_detected', self::codes( $envelope ) );
+	}
+
+	/**
+	 * A provider that loads after ClickTrail defines the API too late for the registrar: no ability can
+	 * be registered, so the report must not call the API available.
+	 */
+	public function test_compatibility_with_an_abilities_api_loaded_after_the_registrar(): void {
+		Services_Test::seed_site();
+		\CLICUTCL\Abilities\Registrar::register();
+		eval( 'function wp_register_ability( $name, $args ) { return null; }' );
+		eval( 'function wp_register_ability_category( $slug, $args ) { return null; }' );
+
+		$envelope = $this->run_op( 'get-compatibility' );
+
+		$this->assertFalse( $envelope['data']['abilities_api']['available'] );
+		$this->assertContains( 'compat.abilities_api_unavailable', self::codes( $envelope ) );
+	}
+
+	public function test_compatibility_with_a_partial_abilities_api(): void {
+		Services_Test::seed_site();
+		eval( 'function wp_register_ability( $name, $args ) { return null; }' );
+		\CLICUTCL\Abilities\Registrar::register();
+
+		$envelope = $this->run_op( 'get-compatibility' );
+
+		$this->assertFalse( $envelope['data']['abilities_api']['available'] );
+		$this->assertContains( 'compat.abilities_api_unavailable', self::codes( $envelope ) );
 	}
 
 	public function test_tracking_health_without_woocommerce(): void {
