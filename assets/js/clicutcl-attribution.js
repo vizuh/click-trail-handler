@@ -1762,7 +1762,9 @@
     const BotDetector = {
         isBot: function () {
             const ua = navigator.userAgent || "";
-            // Common bots list
+            // Decides whether attribution capture runs, so it also catches headless browsers and
+            // link-preview fetchers. Not the same list as Bot_Request::DEFAULT_TOKENS (PHP), which
+            // decides whether a thank-you request is the buyer; keep them apart (specs/031-thank-you-bot-gate).
             const bots = [
                 "googlebot", "bingbot", "yandexbot", "duckduckbot", "baiduspider",
                 "twitterbot", "facebookexternalhit", "rogerbot", "linkedinbot",
