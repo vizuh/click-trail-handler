@@ -572,7 +572,7 @@ trait Admin_Diagnostics_Ajax_Trait {
 	/**
 	 * Build a UTM-tagged link and report the channel the classifier gives it (#261).
 	 *
-	 * Settings app, Capture tab. Read-only: nothing is stored, logged, counted or sent off the site.
+	 * ClickTrail > Link Builder screen. Read-only: nothing is stored, logged, counted or sent off the site.
 	 * Values are passed raw to `Utm_Link_Builder`, which rejects control characters and invalid
 	 * UTF-8 (`sanitize_text_field()` would silently strip a URL's percent-encoded octets).
 	 *

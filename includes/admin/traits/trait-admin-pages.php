@@ -212,9 +212,20 @@ trait Admin_Pages_Trait {
 		<div class="wrap clicktrail-diagnostics-wrap">
 			<div class="clicktrail-page-header">
 				<div class="clicktrail-page-title">
-					<h1><?php esc_html_e( 'ClickTrail Diagnostics', 'click-trail-handler' ); ?></h1>
+					<span class="clicktrail-page-eyebrow"><?php esc_html_e( 'ClickTrail', 'click-trail-handler' ); ?></span>
+					<h1><?php esc_html_e( 'Diagnostics', 'click-trail-handler' ); ?></h1>
+					<p class="clicktrail-page-description"><?php esc_html_e( 'Check that ClickTrail is working, look up what it stored for a test, an order or a WhatsApp chat, and back up or clear its data.', 'click-trail-handler' ); ?></p>
 				</div>
 			</div>
+
+			<nav class="clicktrail-jump-nav" aria-label="<?php esc_attr_e( 'Diagnostics sections', 'click-trail-handler' ); ?>">
+				<a href="#clicutcl-diag-health"><?php esc_html_e( 'Health', 'click-trail-handler' ); ?></a>
+				<a href="#clicutcl-diag-check"><?php esc_html_e( 'Check attribution', 'click-trail-handler' ); ?></a>
+				<a href="#clicutcl-diag-debug"><?php esc_html_e( 'Debug', 'click-trail-handler' ); ?></a>
+				<a href="#clicutcl-diag-data"><?php esc_html_e( 'Backup and data', 'click-trail-handler' ); ?></a>
+			</nav>
+
+			<h2 class="clicktrail-group-heading" id="clicutcl-diag-health"><?php esc_html_e( 'Health', 'click-trail-handler' ); ?></h2>
 
 			<div class="clicktrail-diagnostics-grid">
 				<div class="clicktrail-diagnostic-stat clicktrail-diagnostic-stat--<?php echo esc_attr( $queue_tone ); ?>">
@@ -323,146 +334,48 @@ trait Admin_Pages_Trait {
 				</div>
 			</section>
 
-			<section class="clicktrail-card" id="clicutcl-attribution-readiness">
-				<div class="clicktrail-card__header clicktrail-card__header--static">
-					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-chart-line" aria-hidden="true"></span>
-						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'Attribution Readiness', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Run a read-only analysis against a test payload. This checks attribution fields only; it does not verify form storage, delivery, or provider acceptance. Click-ID values are never returned or stored.', 'click-trail-handler' ); ?></span>
-						</span>
-					</span>
-				</div>
-				<div class="clicktrail-card__body">
-					<p>
-						<label for="clicutcl-attribution-readiness-payload"><strong><?php esc_html_e( 'Test payload (JSON)', 'click-trail-handler' ); ?></strong></label>
-						<textarea id="clicutcl-attribution-readiness-payload" class="large-text code" rows="7" maxlength="65536" spellcheck="false"><?php echo esc_textarea( (string) $readiness_sample ); ?></textarea>
-					</p>
-					<div class="clicktrail-action-row">
-						<label for="clicutcl-attribution-readiness-referrer"><?php esc_html_e( 'Referrer URL (optional)', 'click-trail-handler' ); ?></label>
-						<input type="url" id="clicutcl-attribution-readiness-referrer" class="regular-text" placeholder="https://www.google.com/" />
-						<label for="clicutcl-attribution-readiness-host"><?php esc_html_e( 'Current host (optional)', 'click-trail-handler' ); ?></label>
-						<input type="text" id="clicutcl-attribution-readiness-host" class="regular-text" placeholder="example.com" />
-					</div>
-					<p>
-						<label for="clicutcl-attribution-readiness-aliases"><strong><?php esc_html_e( 'Source aliases (optional test JSON)', 'click-trail-handler' ); ?></strong></label>
-						<textarea id="clicutcl-attribution-readiness-aliases" class="large-text code" rows="3" maxlength="4096" spellcheck="false" placeholder='{"linkedin":"linkedin_ads"}'></textarea>
-						<span class="description"><?php esc_html_e( 'Map recognized click-ID platform keys to bounded utm_source aliases. This input is used only for this check and is never stored.', 'click-trail-handler' ); ?></span>
-					</p>
-					<p class="description"><?php esc_html_e( 'Suggestions are read-only and apply only to utm_source; utm_medium and utm_campaign are never invented. An observed source, an unresolved macro, or signals from multiple platforms suppress automatic source suggestion.', 'click-trail-handler' ); ?></p>
-					<div class="clicktrail-action-row" style="margin-top:12px;">
-						<button class="button button-secondary" id="clicutcl-attribution-readiness-run" type="button"><?php esc_html_e( 'Run Readiness Check', 'click-trail-handler' ); ?></button>
-						<button class="button button-secondary" id="clicutcl-attribution-readiness-copy-url" type="button" disabled><?php esc_html_e( 'Copy Test URL', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-attribution-readiness-status" class="clicktrail-action-status" aria-live="polite"></span>
-					</div>
-					<p>
-						<label for="clicutcl-attribution-readiness-test-url"><strong><?php esc_html_e( 'Copy-only test URL', 'click-trail-handler' ); ?></strong></label>
-						<input type="text" id="clicutcl-attribution-readiness-test-url" class="large-text code" value="" readonly />
-					</p>
-					<pre id="clicutcl-attribution-readiness-output" class="clicktrail-json-preview" aria-live="polite"></pre>
-				</div>
-			</section>
-
 			<section class="clicktrail-card">
 				<div class="clicktrail-card__header clicktrail-card__header--static">
 					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-backup" aria-hidden="true"></span>
+						<span class="clicktrail-card__icon dashicons dashicons-clock" aria-hidden="true"></span>
 						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'Backup Restore', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Export or restore the five main ClickTrail option stores through privileged server-side actions.', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description clicktrail-card__description--warning"><?php esc_html_e( 'Warning: the exported backup file contains live, unmasked webhook secrets and CRM tokens in plaintext. Treat it like a credentials file — store and share it accordingly.', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__title"><?php esc_html_e( 'Queue Backlog Details', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Current state of the retry queue used for failed dispatch attempts.', 'click-trail-handler' ); ?></span>
 						</span>
 					</span>
 				</div>
 				<div class="clicktrail-card__body">
+					<table class="widefat striped clicktrail-data-table">
+						<tbody>
+							<tr>
+								<th><?php esc_html_e( 'Queue Ready', 'click-trail-handler' ); ?></th>
+								<td><?php echo ! empty( $queue_stats['ready'] ) ? esc_html__( 'Yes', 'click-trail-handler' ) : esc_html__( 'No', 'click-trail-handler' ); ?></td>
+							</tr>
+							<tr>
+								<th><?php esc_html_e( 'Pending Events', 'click-trail-handler' ); ?></th>
+								<td><?php echo esc_html( (string) $queue_pending ); ?></td>
+							</tr>
+							<tr>
+								<th><?php esc_html_e( 'Due Now', 'click-trail-handler' ); ?></th>
+								<td><?php echo esc_html( (string) $queue_due_now ); ?></td>
+							</tr>
+							<tr>
+								<th><?php esc_html_e( 'Max Attempts in Queue', 'click-trail-handler' ); ?></th>
+								<td><?php echo esc_html( (string) absint( $queue_stats['max_attempts'] ?? 0 ) ); ?></td>
+							</tr>
+							<tr>
+								<th><?php esc_html_e( 'Oldest Next Attempt', 'click-trail-handler' ); ?></th>
+								<td><?php echo ! empty( $queue_stats['oldest_next'] ) ? esc_html( $queue_stats['oldest_next'] ) : '-'; ?></td>
+							</tr>
+							<tr>
+								<th><?php esc_html_e( 'Failed (dead-letter)', 'click-trail-handler' ); ?></th>
+								<td><?php echo esc_html( (string) $queue_failed ); ?></td>
+							</tr>
+						</tbody>
+					</table>
 					<div class="clicktrail-action-row">
-						<button class="button button-secondary" id="clicutcl-settings-export"><?php esc_html_e( 'Export Backup', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-settings-export-status" class="clicktrail-action-status"></span>
-					</div>
-					<div class="clicktrail-action-row" style="margin-top:12px;">
-						<input type="file" id="clicutcl-settings-import-file" accept="application/json" />
-						<button class="button button-secondary" id="clicutcl-settings-import"><?php esc_html_e( 'Restore Backup', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-settings-import-status" class="clicktrail-action-status"></span>
-					</div>
-				</div>
-			</section>
-
-			<section class="clicktrail-card">
-				<div class="clicktrail-card__header clicktrail-card__header--static">
-					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-cart" aria-hidden="true"></span>
-						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'Woo Order Trace Lookup', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Inspect the stored purchase and milestone payload snapshots for a WooCommerce order, even outside the debug window.', 'click-trail-handler' ); ?></span>
-						</span>
-					</span>
-				</div>
-				<div class="clicktrail-card__body">
-					<div class="clicktrail-action-row">
-						<input type="number" min="1" id="clicutcl-woo-order-id" class="regular-text" placeholder="<?php echo esc_attr__( 'Order ID', 'click-trail-handler' ); ?>" />
-						<button class="button button-secondary" id="clicutcl-woo-order-lookup"><?php esc_html_e( 'Lookup Order', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-woo-order-lookup-status" class="clicktrail-action-status"></span>
-					</div>
-					<div id="clicutcl-woo-order-lookup-results" class="clicktrail-diagnostics-results">
-						<?php echo wp_kses_post( $this->render_woo_order_lookup_results( array(), '' ) ); ?>
-					</div>
-				</div>
-			</section>
-
-			<section class="clicktrail-card">
-				<div class="clicktrail-card__header clicktrail-card__header--static">
-					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-format-chat" aria-hidden="true"></span>
-						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'WhatsApp Reference Lookup', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Paste the Ref: CT-XXXXXXXX code from a WhatsApp conversation to see the attribution stored for that visitor. Codes expire with the attribution retention period.', 'click-trail-handler' ); ?></span>
-						</span>
-					</span>
-				</div>
-				<div class="clicktrail-card__body">
-					<div class="clicktrail-action-row">
-						<input type="text" id="clicutcl-wa-ref-code" class="regular-text" maxlength="16" placeholder="<?php echo esc_attr__( 'CT-ABCD2345', 'click-trail-handler' ); ?>" />
-						<button class="button button-secondary" id="clicutcl-wa-ref-lookup"><?php esc_html_e( 'Lookup Code', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-wa-ref-status" class="clicktrail-action-status"></span>
-					</div>
-					<pre id="clicutcl-wa-ref-results" class="clicktrail-diagnostics-results"></pre>
-				</div>
-			</section>
-
-			<section class="clicktrail-card">
-				<div class="clicktrail-card__header clicktrail-card__header--static">
-					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-media-text" aria-hidden="true"></span>
-						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'Debug Logging', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Capture temporary dispatch traces and normalized event intake entries for debugging.', 'click-trail-handler' ); ?></span>
-						</span>
-					</span>
-				</div>
-				<div class="clicktrail-card__body">
-					<div class="clicktrail-action-row">
-						<button class="button" id="clicutcl-debug-toggle" data-mode="<?php echo esc_attr( $debug_active ? 'off' : 'on' ); ?>">
-							<?php echo esc_html( $debug_active ? __( 'Disable Debug', 'click-trail-handler' ) : __( 'Enable 15 Minutes', 'click-trail-handler' ) ); ?>
-						</button>
-						<span id="clicutcl-debug-status" class="clicktrail-action-status"></span>
-					</div>
-				</div>
-			</section>
-
-			<section class="clicktrail-card clicktrail-card--danger">
-				<div class="clicktrail-card__header clicktrail-card__header--static">
-					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-trash" aria-hidden="true"></span>
-						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'Data Management', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Purge local tracking data, including events, queue rows, and diagnostic buffers. This cannot be undone.', 'click-trail-handler' ); ?></span>
-						</span>
-					</span>
-				</div>
-				<div class="clicktrail-card__body">
-					<div class="clicktrail-action-row">
-						<button class="button button-secondary" id="clicutcl-purge-data"><?php esc_html_e( 'Purge Tracking Data', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-purge-data-status" class="clicktrail-action-status"></span>
+						<button class="button button-secondary" id="clicutcl-requeue-failed"<?php disabled( $queue_failed, 0 ); ?>><?php esc_html_e( 'Retry Failed Deliveries', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-requeue-failed-status" class="clicktrail-action-status"></span>
 					</div>
 				</div>
 			</section>
@@ -528,48 +441,110 @@ trait Admin_Pages_Trait {
 				</div>
 			</section>
 
-			<section class="clicktrail-card">
+			<h2 class="clicktrail-group-heading" id="clicutcl-diag-check"><?php esc_html_e( 'Check attribution', 'click-trail-handler' ); ?></h2>
+			<p class="clicktrail-group-description"><?php esc_html_e( 'Check a test payload against ClickTrail\'s attribution rules, or look up what it stored for an order or a WhatsApp chat. Read-only.', 'click-trail-handler' ); ?></p>
+
+			<section class="clicktrail-card" id="clicutcl-attribution-readiness">
 				<div class="clicktrail-card__header clicktrail-card__header--static">
 					<span class="clicktrail-card__header-main">
-						<span class="clicktrail-card__icon dashicons dashicons-clock" aria-hidden="true"></span>
+						<span class="clicktrail-card__icon dashicons dashicons-chart-line" aria-hidden="true"></span>
 						<span class="clicktrail-card__heading">
-							<span class="clicktrail-card__title"><?php esc_html_e( 'Queue Backlog Details', 'click-trail-handler' ); ?></span>
-							<span class="clicktrail-card__description"><?php esc_html_e( 'Current state of the retry queue used for failed dispatch attempts.', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__title"><?php esc_html_e( 'Attribution Readiness', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Run a read-only analysis against a test payload. This checks attribution fields only; it does not verify form storage, delivery, or provider acceptance. Click-ID values are never returned or stored.', 'click-trail-handler' ); ?></span>
 						</span>
 					</span>
 				</div>
 				<div class="clicktrail-card__body">
-					<table class="widefat striped clicktrail-data-table">
-						<tbody>
-							<tr>
-								<th><?php esc_html_e( 'Queue Ready', 'click-trail-handler' ); ?></th>
-								<td><?php echo ! empty( $queue_stats['ready'] ) ? esc_html__( 'Yes', 'click-trail-handler' ) : esc_html__( 'No', 'click-trail-handler' ); ?></td>
-							</tr>
-							<tr>
-								<th><?php esc_html_e( 'Pending Events', 'click-trail-handler' ); ?></th>
-								<td><?php echo esc_html( (string) $queue_pending ); ?></td>
-							</tr>
-							<tr>
-								<th><?php esc_html_e( 'Due Now', 'click-trail-handler' ); ?></th>
-								<td><?php echo esc_html( (string) $queue_due_now ); ?></td>
-							</tr>
-							<tr>
-								<th><?php esc_html_e( 'Max Attempts in Queue', 'click-trail-handler' ); ?></th>
-								<td><?php echo esc_html( (string) absint( $queue_stats['max_attempts'] ?? 0 ) ); ?></td>
-							</tr>
-							<tr>
-								<th><?php esc_html_e( 'Oldest Next Attempt', 'click-trail-handler' ); ?></th>
-								<td><?php echo ! empty( $queue_stats['oldest_next'] ) ? esc_html( $queue_stats['oldest_next'] ) : '-'; ?></td>
-							</tr>
-							<tr>
-								<th><?php esc_html_e( 'Failed (dead-letter)', 'click-trail-handler' ); ?></th>
-								<td><?php echo esc_html( (string) $queue_failed ); ?></td>
-							</tr>
-						</tbody>
-					</table>
+					<p>
+						<label for="clicutcl-attribution-readiness-payload"><strong><?php esc_html_e( 'Test payload (JSON)', 'click-trail-handler' ); ?></strong></label>
+						<textarea id="clicutcl-attribution-readiness-payload" class="large-text code" rows="7" maxlength="65536" spellcheck="false"><?php echo esc_textarea( (string) $readiness_sample ); ?></textarea>
+					</p>
 					<div class="clicktrail-action-row">
-						<button class="button button-secondary" id="clicutcl-requeue-failed"<?php disabled( $queue_failed, 0 ); ?>><?php esc_html_e( 'Retry Failed Deliveries', 'click-trail-handler' ); ?></button>
-						<span id="clicutcl-requeue-failed-status" class="clicktrail-action-status"></span>
+						<label for="clicutcl-attribution-readiness-referrer"><?php esc_html_e( 'Referrer URL (optional)', 'click-trail-handler' ); ?></label>
+						<input type="url" id="clicutcl-attribution-readiness-referrer" class="regular-text" placeholder="https://www.google.com/" />
+						<label for="clicutcl-attribution-readiness-host"><?php esc_html_e( 'Current host (optional)', 'click-trail-handler' ); ?></label>
+						<input type="text" id="clicutcl-attribution-readiness-host" class="regular-text" placeholder="example.com" />
+					</div>
+					<p>
+						<label for="clicutcl-attribution-readiness-aliases"><strong><?php esc_html_e( 'Source aliases (optional test JSON)', 'click-trail-handler' ); ?></strong></label>
+						<textarea id="clicutcl-attribution-readiness-aliases" class="large-text code" rows="3" maxlength="4096" spellcheck="false" placeholder='{"linkedin":"linkedin_ads"}'></textarea>
+						<span class="description"><?php esc_html_e( 'Map recognized click-ID platform keys to bounded utm_source aliases. This input is used only for this check and is never stored.', 'click-trail-handler' ); ?></span>
+					</p>
+					<p class="description"><?php esc_html_e( 'Suggestions are read-only and apply only to utm_source; utm_medium and utm_campaign are never invented. An observed source, an unresolved macro, or signals from multiple platforms suppress automatic source suggestion.', 'click-trail-handler' ); ?></p>
+					<div class="clicktrail-action-row" style="margin-top:12px;">
+						<button class="button button-secondary" id="clicutcl-attribution-readiness-run" type="button"><?php esc_html_e( 'Run Readiness Check', 'click-trail-handler' ); ?></button>
+						<button class="button button-secondary" id="clicutcl-attribution-readiness-copy-url" type="button" disabled><?php esc_html_e( 'Copy Test URL', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-attribution-readiness-status" class="clicktrail-action-status" aria-live="polite"></span>
+					</div>
+					<p>
+						<label for="clicutcl-attribution-readiness-test-url"><strong><?php esc_html_e( 'Copy-only test URL', 'click-trail-handler' ); ?></strong></label>
+						<input type="text" id="clicutcl-attribution-readiness-test-url" class="large-text code" value="" readonly />
+					</p>
+					<pre id="clicutcl-attribution-readiness-output" class="clicktrail-json-preview" aria-live="polite"></pre>
+				</div>
+			</section>
+
+			<section class="clicktrail-card">
+				<div class="clicktrail-card__header clicktrail-card__header--static">
+					<span class="clicktrail-card__header-main">
+						<span class="clicktrail-card__icon dashicons dashicons-cart" aria-hidden="true"></span>
+						<span class="clicktrail-card__heading">
+							<span class="clicktrail-card__title"><?php esc_html_e( 'Woo Order Trace Lookup', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Inspect the stored purchase and milestone payload snapshots for a WooCommerce order, even outside the debug window.', 'click-trail-handler' ); ?></span>
+						</span>
+					</span>
+				</div>
+				<div class="clicktrail-card__body">
+					<div class="clicktrail-action-row">
+						<input type="number" min="1" id="clicutcl-woo-order-id" class="regular-text" placeholder="<?php echo esc_attr__( 'Order ID', 'click-trail-handler' ); ?>" />
+						<button class="button button-secondary" id="clicutcl-woo-order-lookup"><?php esc_html_e( 'Lookup Order', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-woo-order-lookup-status" class="clicktrail-action-status"></span>
+					</div>
+					<div id="clicutcl-woo-order-lookup-results" class="clicktrail-diagnostics-results">
+						<?php echo wp_kses_post( $this->render_woo_order_lookup_results( array(), '' ) ); ?>
+					</div>
+				</div>
+			</section>
+
+			<section class="clicktrail-card">
+				<div class="clicktrail-card__header clicktrail-card__header--static">
+					<span class="clicktrail-card__header-main">
+						<span class="clicktrail-card__icon dashicons dashicons-format-chat" aria-hidden="true"></span>
+						<span class="clicktrail-card__heading">
+							<span class="clicktrail-card__title"><?php esc_html_e( 'WhatsApp Reference Lookup', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Paste the Ref: CT-XXXXXXXX code from a WhatsApp conversation to see the attribution stored for that visitor. Codes expire with the attribution retention period.', 'click-trail-handler' ); ?></span>
+						</span>
+					</span>
+				</div>
+				<div class="clicktrail-card__body">
+					<div class="clicktrail-action-row">
+						<input type="text" id="clicutcl-wa-ref-code" class="regular-text" maxlength="16" placeholder="<?php echo esc_attr__( 'CT-ABCD2345', 'click-trail-handler' ); ?>" />
+						<button class="button button-secondary" id="clicutcl-wa-ref-lookup"><?php esc_html_e( 'Lookup Code', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-wa-ref-status" class="clicktrail-action-status"></span>
+					</div>
+					<pre id="clicutcl-wa-ref-results" class="clicktrail-diagnostics-results"></pre>
+				</div>
+			</section>
+
+			<h2 class="clicktrail-group-heading" id="clicutcl-diag-debug"><?php esc_html_e( 'Debug', 'click-trail-handler' ); ?></h2>
+			<p class="clicktrail-group-description"><?php esc_html_e( 'Turn on a 15-minute debug window, then read what came in and what was sent.', 'click-trail-handler' ); ?></p>
+
+			<section class="clicktrail-card">
+				<div class="clicktrail-card__header clicktrail-card__header--static">
+					<span class="clicktrail-card__header-main">
+						<span class="clicktrail-card__icon dashicons dashicons-media-text" aria-hidden="true"></span>
+						<span class="clicktrail-card__heading">
+							<span class="clicktrail-card__title"><?php esc_html_e( 'Debug Logging', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Capture temporary dispatch traces and normalized event intake entries for debugging.', 'click-trail-handler' ); ?></span>
+						</span>
+					</span>
+				</div>
+				<div class="clicktrail-card__body">
+					<div class="clicktrail-action-row">
+						<button class="button" id="clicutcl-debug-toggle" data-mode="<?php echo esc_attr( $debug_active ? 'off' : 'on' ); ?>">
+							<?php echo esc_html( $debug_active ? __( 'Disable Debug', 'click-trail-handler' ) : __( 'Enable 15 Minutes', 'click-trail-handler' ) ); ?>
+						</button>
+						<span id="clicutcl-debug-status" class="clicktrail-action-status"></span>
 					</div>
 				</div>
 			</section>
@@ -682,6 +657,51 @@ trait Admin_Pages_Trait {
 					</table>
 				</div>
 			</section>
+
+			<h2 class="clicktrail-group-heading" id="clicutcl-diag-data"><?php esc_html_e( 'Backup and data', 'click-trail-handler' ); ?></h2>
+			<p class="clicktrail-group-description"><?php esc_html_e( 'Export or restore settings, or delete the tracking data ClickTrail keeps.', 'click-trail-handler' ); ?></p>
+
+			<section class="clicktrail-card">
+				<div class="clicktrail-card__header clicktrail-card__header--static">
+					<span class="clicktrail-card__header-main">
+						<span class="clicktrail-card__icon dashicons dashicons-backup" aria-hidden="true"></span>
+						<span class="clicktrail-card__heading">
+							<span class="clicktrail-card__title"><?php esc_html_e( 'Backup Restore', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Export or restore the five main ClickTrail option stores through privileged server-side actions.', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description clicktrail-card__description--warning"><?php esc_html_e( 'Warning: the exported backup file contains live, unmasked webhook secrets and CRM tokens in plaintext. Treat it like a credentials file — store and share it accordingly.', 'click-trail-handler' ); ?></span>
+						</span>
+					</span>
+				</div>
+				<div class="clicktrail-card__body">
+					<div class="clicktrail-action-row">
+						<button class="button button-secondary" id="clicutcl-settings-export"><?php esc_html_e( 'Export Backup', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-settings-export-status" class="clicktrail-action-status"></span>
+					</div>
+					<div class="clicktrail-action-row" style="margin-top:12px;">
+						<input type="file" id="clicutcl-settings-import-file" accept="application/json" />
+						<button class="button button-secondary" id="clicutcl-settings-import"><?php esc_html_e( 'Restore Backup', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-settings-import-status" class="clicktrail-action-status"></span>
+					</div>
+				</div>
+			</section>
+
+			<section class="clicktrail-card clicktrail-card--danger">
+				<div class="clicktrail-card__header clicktrail-card__header--static">
+					<span class="clicktrail-card__header-main">
+						<span class="clicktrail-card__icon dashicons dashicons-trash" aria-hidden="true"></span>
+						<span class="clicktrail-card__heading">
+							<span class="clicktrail-card__title"><?php esc_html_e( 'Data Management', 'click-trail-handler' ); ?></span>
+							<span class="clicktrail-card__description"><?php esc_html_e( 'Purge local tracking data, including events, queue rows, and diagnostic buffers. This cannot be undone.', 'click-trail-handler' ); ?></span>
+						</span>
+					</span>
+				</div>
+				<div class="clicktrail-card__body">
+					<div class="clicktrail-action-row">
+						<button class="button button-secondary" id="clicutcl-purge-data"><?php esc_html_e( 'Purge Tracking Data', 'click-trail-handler' ); ?></button>
+						<span id="clicutcl-purge-data-status" class="clicktrail-action-status"></span>
+					</div>
+				</div>
+			</section>
 		</div>
 		<?php
 	}
@@ -699,7 +719,9 @@ trait Admin_Pages_Trait {
 		<div class="wrap clicktrail-logs-wrap">
 			<div class="clicktrail-page-header">
 				<div class="clicktrail-page-title">
-					<h1><?php esc_html_e( 'ClickTrail Logs', 'click-trail-handler' ); ?></h1>
+					<span class="clicktrail-page-eyebrow"><?php esc_html_e( 'ClickTrail', 'click-trail-handler' ); ?></span>
+					<h1><?php esc_html_e( 'Logs', 'click-trail-handler' ); ?></h1>
+					<p class="clicktrail-page-description"><?php esc_html_e( 'Form submissions ClickTrail recorded, with the raw attribution saved for each, newest first. For a readable list of leads and orders, open Conversions.', 'click-trail-handler' ); ?></p>
 				</div>
 			</div>
 			<div class="clicktrail-card">
@@ -820,7 +842,7 @@ trait Admin_Pages_Trait {
 							<span>
 								<?php
 								esc_html_e(
-									'No attribution was captured for this order because marketing consent was not granted when it fired. This is expected when "Enable consent mode" is on under Settings → Delivery → Privacy & consent. Turn it off there if you don\'t need consent-gated attribution.',
+									'No attribution was captured for this order because marketing consent was not granted when it fired. This is expected when "Enable consent mode" is on under ClickTrail > Settings > Privacy. Turn it off there if you don\'t need consent-gated attribution.',
 									'click-trail-handler'
 								);
 								?>

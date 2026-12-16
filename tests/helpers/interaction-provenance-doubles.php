@@ -34,7 +34,7 @@ if ( ! class_exists( 'Interaction_Provenance_Wpdb', false ) ) {
 		/**
 		 * Substitute the placeholders, so the recorded SQL carries the values.
 		 *
-		 * @param string $query   SQL with %s / %d / %f placeholders.
+		 * @param string $query   SQL with %s / %d / %f / %i placeholders.
 		 * @param mixed  ...$args Values, or one array of values.
 		 * @return string
 		 */
@@ -44,9 +44,12 @@ if ( ! class_exists( 'Interaction_Provenance_Wpdb', false ) ) {
 			}
 			$i = 0;
 			return (string) preg_replace_callback(
-				'/%[sdf]/',
+				'/%[sdfi]/',
 				static function ( $m ) use ( &$i, $args ) {
 					$value = $args[ $i++ ] ?? '';
+					if ( '%i' === $m[0] ) {
+						return '`' . str_replace( '`', '``', (string) $value ) . '`';
+					}
 					return '%s' === $m[0] ? "'" . addslashes( (string) $value ) . "'" : (string) $value;
 				},
 				(string) $query

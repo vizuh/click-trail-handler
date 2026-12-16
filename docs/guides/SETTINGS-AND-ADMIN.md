@@ -13,14 +13,17 @@ Defined in `includes/admin/class-admin.php`.
 
 Top-level menu:
 
-- `ClickTrail` -> `page=clicutcl-settings`
+- `ClickTrail` -> `page=clicutcl-conversions` (`Admin::menu_parent_slug()`; falls back to `page=clicutcl-settings` when the Conversions class is not loaded)
 
-Submenus:
+Submenus, in this order (all registered by `Admin::admin_menu()`):
 
-- `Settings`
-- `Conversions` (`includes/admin/class-conversions-page.php`, registered at `admin_menu` priority 20, position 1)
-- `Logs`
-- `Diagnostics`
+- `Conversions` (`page=clicutcl-conversions`, `includes/admin/class-conversions-page.php`): what was recorded
+- `Link Builder` (`page=clicutcl-link-builder`, `Admin::LINK_BUILDER_SLUG`): tag a campaign link before publishing it
+- `Settings` (`page=clicutcl-settings`): what ClickTrail does
+- `Diagnostics` (`page=clicutcl-diagnostics`): check that it works, look up a test or an order, back up or clear data
+- `Logs` (`page=clicutcl-logs`): raw form submission records
+
+Every screen opens with the same header: a small "ClickTrail" eyebrow, the screen name as the `h1`, and one sentence that says what the screen is for. Screen IDs follow the parent: `toplevel_page_clicutcl-conversions` for Conversions and `clicktrail_page_clicutcl-*` for the others. `admin.php?page=<slug>` links work whatever the parent is.
 
 Multisite only:
 
@@ -30,7 +33,9 @@ Multisite only:
 
 The main settings surface is a unified admin app mounted into `#clicutcl-admin-settings-root`.
 
-Above the tabbed cards, the app now renders a read-only setup checklist for:
+Above the tabs, a setup overview shows one status pill per area (Capture, Forms, Events, Cross-domain, Delivery, Consent), how many checks need review, and a **Show setup checklist** button. The checklist starts open when any row needs attention and folded otherwise. Below the tabs, one sentence describes the active tab (`get_settings_app_tabs()` `description`).
+
+The read-only setup checklist covers:
 
 - Capture
 - Consent Guidance
@@ -43,7 +48,7 @@ Above the tabbed cards, the app now renders a read-only setup checklist for:
 Checklist rows with a mapped target are clickable. They switch to the relevant tab and scroll to the matching section card:
 
 - `Capture` -> `Capture` tab -> `Core tracking`
-- `Consent Guidance` -> `Delivery` tab -> `Privacy & consent`
+- `Consent Guidance` -> `Privacy` tab -> `Privacy & consent` (`target_tab` `privacy`, `target_section` `delivery-privacy`; the section ID kept its old name)
 - `Forms` -> `Forms` tab -> `On-site form capture`
 - `Events` -> `Events` tab -> `Event collection`
 - `Delivery` -> `Delivery` tab -> `Server-side transport`
@@ -55,12 +60,15 @@ Tab order:
 1. `Capture`
 2. `Forms`
 3. `Events`
-4. `Delivery`
+4. `Privacy`
+5. `Delivery`
 
 Operational screens stay separate:
 
-- `Logs`
+- `Conversions`
+- `Link Builder`
 - `Diagnostics`
+- `Logs`
 
 The settings screen requires JavaScript in `wp-admin`.
 
@@ -87,7 +95,13 @@ Primary user-facing controls:
 - embedded widget hosts (exact hosts for `window.ClickTrail.decorateEmbedUrl()`)
 - GA4 measurement ID (`ga4_measurement_id`): pins which `_ga_<property>` cookie supplies the GA4 session ID when several GA4 properties share the domain; empty reads the first `_ga_*` cookie with a session ID (source-present / runtime-unverified, #135)
 
-UTM link builder card (#261, not a setting): enter a landing page URL, source, medium, campaign and optional term and content, then **Build link**. Values are trimmed, lower-cased, capped at 255 bytes and RFC 3986 encoded (spaces become `%20`; `{` and `}` stay literal so ValueTrack and Meta macros still work). Existing query parameters are kept, an existing `utm_*` parameter is replaced, and the UTM parameters go before any `#fragment`. Non-HTTP schemes, credentials in the URL and control characters are rejected; an empty source or medium is named and no link is offered. The card then shows the channel the server classifier (`Gf_Channel_Resolver::resolve()`, no referrer) gives a click on that link, warns when it is `Unknown`, and adds a softer note when the medium contains `paid`, `cpc`, `ppc` or `cpm` but the result is not an ads label. It also notes a macro and a landing page on another host. The output is a read-only field with an explicit **Copy link** button. Nothing is stored, logged, counted or sent off the site, and the fields are empty after a reload. Logic in `CLICUTCL\Admin\Utm_Link_Builder`, AJAX action `clicutcl_build_utm_link`.
+## Link Builder
+
+Screen `page=clicutcl-link-builder` (#261, not a setting). The settings app script mounts it into `#clicutcl-link-builder-root` with a minimal config (`view` `link-builder`, the AJAX URL and the settings nonce). Until the 2.0.0 admin reorganization it was a card at the bottom of the Capture tab.
+
+Layout: a **Campaign details** card (landing page, then source, medium and campaign, then term and content, each with a one-line hint) and a **Your link** card beside it that shows the channel, the tagged link and the notes. Enter in any field builds the link.
+
+Enter a landing page URL, source, medium, campaign and optional term and content, then **Build link**. Values are trimmed, lower-cased, capped at 255 bytes and RFC 3986 encoded (spaces become `%20`; `{` and `}` stay literal so ValueTrack and Meta macros still work). Existing query parameters are kept, an existing `utm_*` parameter is replaced, and the UTM parameters go before any `#fragment`. Non-HTTP schemes, credentials in the URL and control characters are rejected; an empty source or medium is named and no link is offered. The card then shows the channel the server classifier (`Gf_Channel_Resolver::resolve()`, no referrer) gives a click on that link, warns when it is `Unknown`, and adds a softer note when the medium contains `paid`, `cpc`, `ppc` or `cpm` but the result is not an ads label. It also notes a macro and a landing page on another host. The output is a read-only field with an explicit **Copy link** button. Nothing is stored, logged, counted or sent off the site, and the fields are empty after a reload. Logic in `CLICUTCL\Admin\Utm_Link_Builder`, AJAX action `clicutcl_build_utm_link`.
 
 ## Forms
 
@@ -144,18 +158,30 @@ plus `gad_source`, `gad_campaignid` and `oppref`.
 - what the richer Woo `dataLayer` contract adds for GTM-first setups
 - where to verify Woo attribution and event output
 
+## Privacy
+
+Purpose:
+
+- decide whether ClickTrail waits for consent before it stores campaign data, and which consent signal it reads
+
+Primary controls (card `sectionId` `delivery-privacy`, title "Privacy & consent"; it was on the Delivery tab before 2.0.0):
+
+- consent mode on or off
+- consent behavior (strict, relaxed, region-based)
+- regions requiring consent
+- consent source and wait time
+
 ## Delivery
 
 Purpose:
 
-- manage transport, privacy, and operational safeguards
+- manage server-side transport and operational safeguards
 
 Primary controls:
 
 - server-side transport
 - registry-driven adapter selection
 - timeout and failure telemetry
-- consent mode
 - advanced delivery and security settings
 - delivery health summary with links to Logs and Diagnostics
 - `Automation & agent access` (see below)
@@ -179,7 +205,8 @@ The active tab resolver preserves older URLs and maps them forward:
 - `general`, `attribution` -> `capture`
 - `whatsapp`, `channels` -> `forms`
 - `gtm`, `integrations`, `tracking`, `trackingv2`, `advanced` -> `events`
-- `server`, `server-side`, `consent`, `privacy`, `destinations` -> `delivery`
+- `server`, `server-side`, `destinations` -> `delivery`
+- `consent` -> `privacy` (before 2.0.0, `consent` and `privacy` both opened `delivery`)
 
 When `tab=trackingv2` is used, the app routes to `Events` and shows a migration notice.
 
@@ -189,7 +216,7 @@ Primary settings assets:
 
 - `assets/js/admin-settings-app.js`
 - `assets/css/admin.css`
-- `assets/css/admin-refresh.css`: visual layer for Settings, Logs, Diagnostics, and the setup wizard (loaded after
+- `assets/css/admin-refresh.css`: visual layer for Settings, Link Builder, Conversions, Logs, Diagnostics, and the setup wizard (loaded after
   `wizard.css` there). Compiled by Tailwind from `tools/admin-css/admin-refresh.src.css`; do not edit the output by hand.
   - Rebuild: `npm install && npm run build:admin-css`, then commit the compiled file.
   - Rules use `@apply` only and are nested under `.clicktrail-settings-wrap`, `.clicktrail-diagnostics-wrap`,
@@ -242,7 +269,7 @@ Sanitizer:
 
 Used by:
 
-- Delivery -> Privacy & consent
+- Privacy -> Privacy & consent
 
 Managed by:
 
@@ -342,7 +369,7 @@ The active settings screen uses these admin AJAX actions:
 - `wp_ajax_clicutcl_sgtm_preview_check`
 - `wp_ajax_clicutcl_list_form_connections` (Forms > Form field setup: forms and their `ct_*` state; read-only)
 - `wp_ajax_clicutcl_connect_form_fields` (`builder` = `gravity`, `wpforms`, `formidable` or `forminator`, `form_id`; adds the missing standard fields to that one form; HTTP 400 with the same result shape when nothing was added)
-- `wp_ajax_clicutcl_build_utm_link` (UTM link builder on the Capture tab; `manage_options` and the settings nonce; read-only)
+- `wp_ajax_clicutcl_build_utm_link` (Link Builder screen; `manage_options` and the settings nonce; read-only)
 
 All require `manage_options` and the `clicutcl_admin_settings` nonce.
 
@@ -430,6 +457,8 @@ Backed by:
 - `includes/admin/class-log-list-table.php`
 - `wp_clicutcl_events`
 
+Header text: "Form submissions ClickTrail recorded, with the raw attribution saved for each, newest first. For a readable list of leads and orders, open Conversions." Only the form adapters write `wp_clicutcl_events` rows (`form_submission`).
+
 Purpose:
 
 - inspect stored event records
@@ -439,6 +468,13 @@ Purpose:
 Screen:
 
 - `page=clicutcl-diagnostics`
+
+Cards are grouped under four headings, with a jump link to each at the top of the screen (`nav.clicktrail-jump-nav`, anchors `#clicutcl-diag-health`, `-check`, `-debug`, `-data`):
+
+1. **Health**: status summary, last error, WooCommerce order coverage, Endpoint Test, Conflict Scan, Queue Backlog Details, Failure Telemetry
+2. **Check attribution** (read-only): Attribution Readiness, Woo Order Trace Lookup, WhatsApp Reference Lookup
+3. **Debug**: Debug Logging, Recent Event Intake, Recent Dispatches
+4. **Backup and data**: Backup Restore, then Data Management (purge) last
 
 Primary functions:
 

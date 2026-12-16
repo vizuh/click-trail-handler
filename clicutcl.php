@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: ClickTrail: UTM Tracking & Lead Source for Forms & WooCommerce
+ * Plugin Name: ClickTrail: UTM Tracking & Lead Source for Forms and WooCommerce
  * Plugin URI:  https://github.com/vizuh/click-trail-handler
  * Description: See where your leads and orders came from. Saves the UTMs, ad click IDs and referrer a visitor arrived with on form entries and WooCommerce orders. Consent-aware, with optional dataLayer events and server-side delivery.
  * Version:     2.0.0

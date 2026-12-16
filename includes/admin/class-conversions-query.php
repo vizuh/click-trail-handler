@@ -71,6 +71,45 @@ class Conversions_Query {
 	private const PROVENANCE_COLUMNS = ', interaction_type, interaction_provenance, conversion_origin, conversion_origin_provenance';
 
 	/**
+	 * Row has a source (`touch_*` already falls back to first touch).
+	 */
+	private const HAS_SOURCE = "( touch_source IS NOT NULL AND touch_source <> '' )";
+
+	/**
+	 * Row has a medium or a campaign.
+	 */
+	private const HAS_MEDIUM_OR_CAMPAIGN = "( ( touch_medium IS NOT NULL AND touch_medium <> '' ) OR ( touch_campaign IS NOT NULL AND touch_campaign <> '' ) )";
+
+	/**
+	 * Conditions of a conversions read, in WHERE order, keyed as where_values() returns them. The
+	 * first three always apply, so no filter combination widens the set. Each placeholder count
+	 * matches the values where_values() gives the key; a condition with none is used as written.
+	 */
+	private const WHERE_CLAUSES = array(
+		'blog'                    => 'blog_id = %d',
+		'events'                  => 'event_name IN ( %s, %s, %s, %s, %s )',
+		'trusted'                 => '( intake IN ( %s, %s ) OR ( intake IS NULL AND event_name IN ( %s, %s ) ) )',
+		'from'                    => 'created_at >= %s',
+		'to'                      => 'created_at <= %s',
+		'integration'             => 'integration = %s',
+		'event'                   => 'event_name = %s',
+		'source'                  => '( ft_source = %s OR touch_source = %s )',
+		'search'                  => '( ft_campaign LIKE %s OR touch_campaign LIKE %s OR ft_source LIKE %s OR touch_source LIKE %s OR ft_medium LIKE %s OR touch_medium LIKE %s OR landing_path LIKE %s )',
+		self::STATUS_ATTRIBUTED   => '( ' . self::HAS_SOURCE . ' AND ' . self::HAS_MEDIUM_OR_CAMPAIGN . ' )',
+		self::STATUS_UNATTRIBUTED => '( NOT ' . self::HAS_SOURCE . ' AND NOT ' . self::HAS_MEDIUM_OR_CAMPAIGN . ' )',
+		self::STATUS_PARTIAL      => '( ( ' . self::HAS_SOURCE . ' AND NOT ' . self::HAS_MEDIUM_OR_CAMPAIGN . ' ) OR ( NOT ' . self::HAS_SOURCE . ' AND ' . self::HAS_MEDIUM_OR_CAMPAIGN . ' ) )',
+	);
+
+	/**
+	 * Reads run by read(): what it selects and which $wpdb method returns it.
+	 */
+	private const READ_COUNT        = 'count';
+	private const READ_PAGE         = 'page';
+	private const READ_BATCH        = 'batch';
+	private const READ_INTEGRATIONS = 'integrations';
+	private const READ_ANY          = 'any';
+
+	/**
 	 * Attribution status labels.
 	 *
 	 * @return array<string,string>
@@ -157,13 +196,8 @@ class Conversions_Query {
 		);
 	}
 
-	// Reads of the plugin-owned touch-events table: no core API covers it, and WHERE
-	// clauses are assembled only from $wpdb->prepare() fragments in where_sql().
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-
 	/**
-	 * WHERE clause for the filters, fully prepared. The conversion and trust
-	 * conditions are always present, so no filter combination widens the set.
+	 * WHERE clause for the filters, fully prepared: the conditions read() applies, as one string.
 	 *
 	 * @param object $db      $wpdb (or a double with prepare() and esc_like()).
 	 * @param int    $blog_id Current blog ID.
@@ -172,55 +206,57 @@ class Conversions_Query {
 	 * @return string
 	 */
 	public static function where_sql( $db, int $blog_id, array $filters, string $tz = 'UTC' ): string {
-		$events     = array_keys( self::CONVERSION_EVENTS );
-		$event_in   = implode( ', ', array_fill( 0, count( $events ), '%s' ) );
-		$trusted_in = implode( ', ', array_fill( 0, count( self::TRUSTED_INTAKES ), '%s' ) );
-		$legacy_in  = implode( ', ', array_fill( 0, count( self::LEGACY_TRUSTED_EVENTS ), '%s' ) );
-		$clauses    = array();
-		$clauses[]  = $db->prepare( 'blog_id = %d', $blog_id );
-		$clauses[]  = $db->prepare( "event_name IN ( {$event_in} )", ...$events );
-		$clauses[]  = $db->prepare( "( intake IN ( {$trusted_in} ) OR ( intake IS NULL AND event_name IN ( {$legacy_in} ) ) )", ...array_merge( self::TRUSTED_INTAKES, self::LEGACY_TRUSTED_EVENTS ) );
-
-		if ( '' !== $filters['from'] ) {
-			$clauses[] = $db->prepare( 'created_at >= %s', self::to_utc( $filters['from'] . ' 00:00:00', $tz ) );
-		}
-		if ( '' !== $filters['to'] ) {
-			$clauses[] = $db->prepare( 'created_at <= %s', self::to_utc( $filters['to'] . ' 23:59:59', $tz ) );
-		}
-		if ( '' !== $filters['integration'] ) {
-			$clauses[] = $db->prepare( 'integration = %s', $filters['integration'] );
-		}
-		if ( '' !== $filters['event'] ) {
-			$clauses[] = $db->prepare( 'event_name = %s', $filters['event'] );
-		}
-		if ( '' !== $filters['source'] ) {
-			$clauses[] = $db->prepare( '( ft_source = %s OR touch_source = %s )', $filters['source'], $filters['source'] );
-		}
-		if ( '' !== $filters['search'] ) {
-			$like      = '%' . $db->esc_like( $filters['search'] ) . '%';
-			$clauses[] = $db->prepare(
-				'( ft_campaign LIKE %s OR touch_campaign LIKE %s OR ft_source LIKE %s OR touch_source LIKE %s OR ft_medium LIKE %s OR touch_medium LIKE %s OR landing_path LIKE %s )',
-				$like,
-				$like,
-				$like,
-				$like,
-				$like,
-				$like,
-				$like
-			);
-		}
-
-		$has = '( touch_source IS NOT NULL AND touch_source <> \'\' )';
-		$med = '( ( touch_medium IS NOT NULL AND touch_medium <> \'\' ) OR ( touch_campaign IS NOT NULL AND touch_campaign <> \'\' ) )';
-		if ( self::STATUS_ATTRIBUTED === $filters['status'] ) {
-			$clauses[] = "( {$has} AND {$med} )";
-		} elseif ( self::STATUS_UNATTRIBUTED === $filters['status'] ) {
-			$clauses[] = "( NOT {$has} AND NOT {$med} )";
-		} elseif ( self::STATUS_PARTIAL === $filters['status'] ) {
-			$clauses[] = "( ( {$has} AND NOT {$med} ) OR ( NOT {$has} AND {$med} ) )";
+		$values  = self::where_values( $db, $blog_id, $filters, $tz );
+		$clauses = array();
+		foreach ( self::WHERE_CLAUSES as $key => $clause ) {
+			if ( isset( $values[ $key ] ) ) {
+				$clauses[] = array() === $values[ $key ] ? $clause : $db->prepare( $clause, ...$values[ $key ] );
+			}
 		}
 
 		return 'WHERE ' . implode( ' AND ', $clauses );
+	}
+
+	/**
+	 * Values of every WHERE_CLAUSES condition that applies to the filters, keyed as WHERE_CLAUSES.
+	 * A condition without placeholders that applies gets an empty list.
+	 *
+	 * @param object $db      $wpdb (or a double with esc_like()).
+	 * @param int    $blog_id Current blog ID.
+	 * @param array  $filters Output of normalize_filters().
+	 * @param string $tz      Site timezone string or offset, for the date bounds.
+	 * @return array<string,array<int,int|string>>
+	 */
+	private static function where_values( $db, int $blog_id, array $filters, string $tz ): array {
+		$values = array(
+			'blog'    => array( $blog_id ),
+			'events'  => array_keys( self::CONVERSION_EVENTS ),
+			'trusted' => array_merge( self::TRUSTED_INTAKES, self::LEGACY_TRUSTED_EVENTS ),
+		);
+
+		if ( '' !== $filters['from'] ) {
+			$values['from'] = array( self::to_utc( $filters['from'] . ' 00:00:00', $tz ) );
+		}
+		if ( '' !== $filters['to'] ) {
+			$values['to'] = array( self::to_utc( $filters['to'] . ' 23:59:59', $tz ) );
+		}
+		if ( '' !== $filters['integration'] ) {
+			$values['integration'] = array( $filters['integration'] );
+		}
+		if ( '' !== $filters['event'] ) {
+			$values['event'] = array( $filters['event'] );
+		}
+		if ( '' !== $filters['source'] ) {
+			$values['source'] = array( $filters['source'], $filters['source'] );
+		}
+		if ( '' !== $filters['search'] ) {
+			$values['search'] = array_fill( 0, 7, '%' . $db->esc_like( $filters['search'] ) . '%' );
+		}
+		if ( in_array( $filters['status'], array( self::STATUS_ATTRIBUTED, self::STATUS_UNATTRIBUTED, self::STATUS_PARTIAL ), true ) ) {
+			$values[ $filters['status'] ] = array();
+		}
+
+		return $values;
 	}
 
 	/**
@@ -260,14 +296,60 @@ class Conversions_Query {
 	}
 
 	/**
-	 * Select list for page() and each(): the base columns, plus the four schema-7 columns when they exist.
+	 * Whether page() and each() also select the four schema-7 columns (the installer confirmed them).
 	 *
-	 * @return string
+	 * @return bool
 	 */
-	private static function columns(): string {
-		$provenance = class_exists( '\\CLICUTCL\\Database\\Installer' ) && \CLICUTCL\Database\Installer::touch_events_provenance_ready();
-		return self::COLUMNS . ( $provenance ? self::PROVENANCE_COLUMNS : '' );
+	private static function provenance_ready(): bool {
+		return class_exists( '\\CLICUTCL\\Database\\Installer' ) && \CLICUTCL\Database\Installer::touch_events_provenance_ready();
 	}
+
+	// Reads of the plugin-owned touch-events table: no core API covers it. read() assembles the SQL
+	// text from class constants and cast integers only; every other value is a prepare() placeholder.
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+
+	/**
+	 * Run one read of the touch events table over the trusted conversions that match the filters.
+	 *
+	 * The table goes through %i, the conditions are the WHERE_CLAUSES that apply, the select lists
+	 * are constants, and LIMIT, OFFSET and the id bound are cast integers. Every filter value is a
+	 * placeholder of the single $wpdb->prepare() call.
+	 *
+	 * @param string $read    One of the READ_* constants.
+	 * @param array  $filters Normalized filters.
+	 * @param string $tz      Site timezone, for the date bounds.
+	 * @param int    $limit   Rows to read (READ_PAGE, READ_BATCH).
+	 * @param int    $offset  READ_PAGE: rows to skip. READ_BATCH: read only ids below this one (0: no bound).
+	 * @return mixed What the $wpdb method returns.
+	 */
+	private static function read( string $read, array $filters, string $tz, int $limit = 0, int $offset = 0 ) {
+		global $wpdb;
+
+		$where_values = self::where_values( $wpdb, self::blog_id(), $filters, $tz );
+		$conditions   = array();
+		$values       = array( $wpdb->prefix . 'clicutcl_touch_events' );
+		foreach ( self::WHERE_CLAUSES as $key => $clause ) {
+			if ( isset( $where_values[ $key ] ) ) {
+				$conditions[] = $clause;
+				$values       = array_merge( $values, $where_values[ $key ] );
+			}
+		}
+		$where = implode( ' AND ', $conditions );
+
+		switch ( $read ) {
+			case self::READ_COUNT:
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE ' . $where, ...$values ) );
+			case self::READ_PAGE:
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::COLUMNS . ( self::provenance_ready() ? self::PROVENANCE_COLUMNS : '' ) . ' FROM %i WHERE ' . $where . ' ORDER BY created_at DESC, id DESC LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset, ...$values ), ARRAY_A );
+			case self::READ_BATCH:
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::COLUMNS . ( self::provenance_ready() ? self::PROVENANCE_COLUMNS : '' ) . ' FROM %i WHERE ' . $where . ( $offset > 0 ? ' AND id < ' . (int) $offset : '' ) . ' ORDER BY id DESC LIMIT ' . (int) $limit, ...$values ), ARRAY_A );
+			case self::READ_INTEGRATIONS:
+				return $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT integration FROM %i WHERE ' . $where . ' AND integration IS NOT NULL ORDER BY integration ASC LIMIT 50', ...$values ) );
+			default:
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE ' . $where . ' LIMIT 1', ...$values ) );
+		}
+	}
+	// phpcs:enable
 
 	/**
 	 * One page of conversions, newest first. Deterministic order (created_at, id).
@@ -278,18 +360,12 @@ class Conversions_Query {
 	 * @return array{rows:array<int,array<string,mixed>>,total:int}
 	 */
 	public static function page( array $filters, int $page, int $per_page ): array {
-		global $wpdb;
-
 		$per_page = max( 1, min( self::MAX_PER_PAGE, $per_page ) );
 		$offset   = ( max( 1, $page ) - 1 ) * $per_page;
-		$table    = $wpdb->prefix . 'clicutcl_touch_events';
-		$where    = self::where_sql( $wpdb, self::blog_id(), $filters, self::site_timezone() );
+		$tz       = self::site_timezone();
 
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} {$where}" );
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT ' . self::columns() . " FROM {$table} {$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", $per_page, $offset ),
-			ARRAY_A
-		);
+		$total = (int) self::read( self::READ_COUNT, $filters, $tz );
+		$rows  = self::read( self::READ_PAGE, $filters, $tz, $per_page, $offset );
 
 		return array(
 			'rows'  => is_array( $rows ) ? $rows : array(),
@@ -308,18 +384,14 @@ class Conversions_Query {
 	 * @return int Rows visited.
 	 */
 	public static function each( array $filters, callable $callback, int $limit = self::MAX_EXPORT_ROWS, int $batch = 500 ): int {
-		global $wpdb;
-
 		$limit   = max( 0, min( self::MAX_EXPORT_ROWS, $limit ) );
-		$table   = $wpdb->prefix . 'clicutcl_touch_events';
-		$where   = self::where_sql( $wpdb, self::blog_id(), $filters, self::site_timezone() );
+		$tz      = self::site_timezone();
 		$last_id = 0;
 		$visited = 0;
 
 		while ( $visited < $limit ) {
-			$take  = min( $batch, $limit - $visited );
-			$bound = $last_id > 0 ? $wpdb->prepare( ' AND id < %d', $last_id ) : '';
-			$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::columns() . " FROM {$table} {$where}{$bound} ORDER BY id DESC LIMIT %d", $take ), ARRAY_A );
+			$take = min( $batch, $limit - $visited );
+			$rows = self::read( self::READ_BATCH, $filters, $tz, $take, $last_id );
 			if ( ! is_array( $rows ) || array() === $rows ) {
 				break;
 			}
@@ -344,11 +416,7 @@ class Conversions_Query {
 	 * @return string[]
 	 */
 	public static function integrations(): array {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'clicutcl_touch_events';
-		$where = self::where_sql( $wpdb, self::blog_id(), self::normalize_filters( array() ) );
-		$keys  = $wpdb->get_col( "SELECT DISTINCT integration FROM {$table} {$where} AND integration IS NOT NULL ORDER BY integration ASC LIMIT 50" );
+		$keys = self::read( self::READ_INTEGRATIONS, self::normalize_filters( array() ), 'UTC' );
 		return is_array( $keys ) ? array_values( array_filter( array_map( 'sanitize_key', $keys ) ) ) : array();
 	}
 
@@ -358,14 +426,10 @@ class Conversions_Query {
 	 * @return bool
 	 */
 	public static function has_conversion(): bool {
-		global $wpdb;
-
 		if ( ! self::storage_ready() ) {
 			return false;
 		}
-		$table = $wpdb->prefix . 'clicutcl_touch_events';
-		$where = self::where_sql( $wpdb, self::blog_id(), self::normalize_filters( array() ) );
-		return null !== $wpdb->get_var( "SELECT id FROM {$table} {$where} LIMIT 1" );
+		return null !== self::read( self::READ_ANY, self::normalize_filters( array() ), 'UTC' );
 	}
 
 	/**
@@ -375,18 +439,13 @@ class Conversions_Query {
 	 * @return bool
 	 */
 	public static function has_attributed_conversion(): bool {
-		global $wpdb;
-
 		if ( ! self::storage_ready() ) {
 			return false;
 		}
 		$filters           = self::normalize_filters( array() );
 		$filters['status'] = self::STATUS_ATTRIBUTED;
-		$table             = $wpdb->prefix . 'clicutcl_touch_events';
-		$where             = self::where_sql( $wpdb, self::blog_id(), $filters );
-		return null !== $wpdb->get_var( "SELECT id FROM {$table} {$where} LIMIT 1" );
+		return null !== self::read( self::READ_ANY, $filters, 'UTC' );
 	}
-	// phpcs:enable
 
 	/**
 	 * Human label for an integration key.

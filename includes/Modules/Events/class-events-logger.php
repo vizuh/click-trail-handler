@@ -269,6 +269,7 @@ class Events_Logger {
 			// This page prints one visitor's event: a cached copy would replay it to everyone.
 			nocache_headers();
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Page-cache plugins read this exact name; a prefixed constant would be ignored.
 				define( 'DONOTCACHEPAGE', true );
 			}
 		}

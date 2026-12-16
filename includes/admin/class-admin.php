@@ -34,6 +34,11 @@ class Admin {
 	use Admin_Pages_Trait;
 
 	/**
+	 * Admin page slug of the UTM link builder.
+	 */
+	const LINK_BUILDER_SLUG = 'clicutcl-link-builder';
+
+	/**
 	 * Context.
 	 *
 	 * @var \CLICUTCL\Core\Context
@@ -167,19 +172,43 @@ class Admin {
 	 * Add admin menu.
 	 */
 	public function admin_menu() {
+		$has_conversions = class_exists( '\\CLICUTCL\\Admin\\Conversions_Page' );
+		$parent          = self::menu_parent_slug();
+
+		// ClickTrail opens on Conversions: what ClickTrail recorded comes first, then the
+		// link tool, then configuration and troubleshooting.
 		add_menu_page(
 			__( 'ClickTrail', 'click-trail-handler' ),
 			__( 'ClickTrail', 'click-trail-handler' ),
 			'manage_options',
-			'clicutcl-settings',
-			array( $this, 'render_settings_app_page' ),
+			$parent,
+			$has_conversions ? array( Conversions_Page::class, 'render' ) : array( $this, 'render_settings_app_page' ),
 			'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PHBhdGggZD0iTTIuNSAxNkw3IDEwLjVMMTAuNSAxMi41TDE3IDQuNSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjEuNiIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMi41IiBjeT0iMTYiIHI9IjEuOCIgZmlsbD0iIzAwMCIvPjxjaXJjbGUgY3g9IjciIGN5PSIxMC41IiByPSIxLjgiIGZpbGw9IiMwMDAiLz48Y2lyY2xlIGN4PSIxMC41IiBjeT0iMTIuNSIgcj0iMS44IiBmaWxsPSIjMDAwIi8+PGNpcmNsZSBjeD0iMTciIGN5PSI0LjUiIHI9IjEuOCIgZmlsbD0iIzAwMCIvPjwvc3ZnPg==', // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- base64 SVG data URI for admin menu icon
 			56 // Analytics plugin zone (after Plugins, near Yoast/MonsterInsights).
 		);
 
-		// Override the first submenu item to be "Settings" instead of repeating "ClickTrail".
+		if ( $has_conversions ) {
+			add_submenu_page(
+				$parent,
+				__( 'Conversions', 'click-trail-handler' ),
+				__( 'Conversions', 'click-trail-handler' ),
+				Conversions_Page::CAPABILITY,
+				Conversions_Page::PAGE_SLUG,
+				array( Conversions_Page::class, 'render' )
+			);
+		}
+
 		add_submenu_page(
-			'clicutcl-settings',
+			$parent,
+			__( 'Link Builder', 'click-trail-handler' ),
+			__( 'Link Builder', 'click-trail-handler' ),
+			'manage_options',
+			self::LINK_BUILDER_SLUG,
+			array( $this, 'render_link_builder_page' )
+		);
+
+		add_submenu_page(
+			$parent,
 			__( 'Settings', 'click-trail-handler' ),
 			__( 'Settings', 'click-trail-handler' ),
 			'manage_options',
@@ -188,22 +217,32 @@ class Admin {
 		);
 
 		add_submenu_page(
-			'clicutcl-settings',
-			__( 'Logs', 'click-trail-handler' ),
-			__( 'Logs', 'click-trail-handler' ),
-			'manage_options',
-			'clicutcl-logs',
-			array( $this, 'logs_page' )
-		);
-
-		add_submenu_page(
-			'clicutcl-settings',
+			$parent,
 			__( 'Diagnostics', 'click-trail-handler' ),
 			__( 'Diagnostics', 'click-trail-handler' ),
 			'manage_options',
 			'clicutcl-diagnostics',
 			array( $this, 'diagnostics_page' )
 		);
+
+		add_submenu_page(
+			$parent,
+			__( 'Logs', 'click-trail-handler' ),
+			__( 'Logs', 'click-trail-handler' ),
+			'manage_options',
+			'clicutcl-logs',
+			array( $this, 'logs_page' )
+		);
+	}
+
+	/**
+	 * Slug of the top-level ClickTrail menu: Conversions, or Settings when the
+	 * Conversions screen is not loaded.
+	 *
+	 * @return string
+	 */
+	public static function menu_parent_slug() {
+		return class_exists( '\\CLICUTCL\\Admin\\Conversions_Page' ) ? Conversions_Page::PAGE_SLUG : 'clicutcl-settings';
 	}
 
 	/**
@@ -254,7 +293,7 @@ class Admin {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 
 		// Dashboard visual layer (built from tools/admin-css); the setup wizard keeps admin.css only.
-		if ( in_array( $page, array( 'clicutcl-settings', 'clicutcl-logs', 'clicutcl-diagnostics' ), true ) ) {
+		if ( in_array( $page, array( 'clicutcl-settings', 'clicutcl-logs', 'clicutcl-diagnostics', 'clicutcl-conversions', self::LINK_BUILDER_SLUG ), true ) ) {
 			wp_enqueue_style(
 				'clicutcl-admin-refresh',
 				CLICUTCL_URL . 'assets/css/admin-refresh.css',
@@ -347,6 +386,34 @@ class Admin {
 				$this->get_settings_app_config()
 			);
 		}
+
+		// The link builder reuses the settings app script (same translations) with a minimal config:
+		// it only needs the AJAX URL and the settings nonce for clicutcl_build_utm_link.
+		if ( self::LINK_BUILDER_SLUG === $page && current_user_can( 'manage_options' ) ) {
+			wp_register_script(
+				'clicutcl-admin-settings-app',
+				CLICUTCL_URL . 'assets/js/admin-settings-app.js',
+				array( 'wp-element', 'wp-components', 'wp-i18n' ),
+				CLICUTCL_VERSION,
+				\clicutcl_script_args( true, 'defer' )
+			);
+			wp_enqueue_script( 'clicutcl-admin-settings-app' );
+			wp_set_script_translations(
+				'clicutcl-admin-settings-app',
+				'click-trail-handler',
+				CLICUTCL_DIR . 'languages'
+			);
+			wp_localize_script(
+				'clicutcl-admin-settings-app',
+				'clicutclAdminSettingsConfig',
+				array(
+					'view'      => 'link-builder',
+					'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
+					'nonce'     => wp_create_nonce( 'clicutcl_admin_settings' ),
+					'pageTitle' => __( 'ClickTrail', 'click-trail-handler' ),
+				)
+			);
+		}
 	}
 
 	/**
@@ -368,6 +435,24 @@ class Admin {
 	}
 
 	/**
+	 * Render the UTM link builder shell. The settings app script mounts the builder.
+	 *
+	 * @return void
+	 */
+	public function render_link_builder_page() {
+		?>
+		<div class="wrap clicktrail-settings-wrap clicktrail-link-builder-wrap">
+			<div id="clicutcl-link-builder-root"></div>
+			<noscript>
+				<div class="notice notice-warning">
+					<p><?php esc_html_e( 'The ClickTrail link builder requires JavaScript in wp-admin.', 'click-trail-handler' ); ?></p>
+				</div>
+			</noscript>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Return tab definitions for the unified settings app.
 	 *
 	 * @return array<string, array<string, string>>
@@ -377,25 +462,31 @@ class Admin {
 			'capture'  => array(
 				'label'       => __( 'Capture', 'click-trail-handler' ),
 				'title'       => __( 'Capture', 'click-trail-handler' ),
-				'description' => __( 'Capture and preserve source data from campaigns, referrals, and ad clicks.', 'click-trail-handler' ),
+				'description' => __( 'What ClickTrail keeps from each visit (campaign tags, ad click IDs, referrer), for how long, and across which of your domains.', 'click-trail-handler' ),
 				'icon'        => 'dashicons-chart-area',
 			),
 			'forms'    => array(
 				'label'       => __( 'Forms', 'click-trail-handler' ),
 				'title'       => __( 'Forms', 'click-trail-handler' ),
-				'description' => __( 'Keep attribution attached to forms, lead sources, and messaging touchpoints.', 'click-trail-handler' ),
+				'description' => __( 'How campaign data reaches your form entries, plus WhatsApp links and signed webhooks from Calendly, HubSpot and Typeform.', 'click-trail-handler' ),
 				'icon'        => 'dashicons-feedback',
 			),
 			'events'   => array(
 				'label'       => __( 'Events', 'click-trail-handler' ),
 				'title'       => __( 'Events', 'click-trail-handler' ),
-				'description' => __( 'Configure browser event collection, destinations, and the unified event pipeline.', 'click-trail-handler' ),
+				'description' => __( 'Browser events for Google Tag Manager, WooCommerce events, when a purchase or lead counts, and CRM lifecycle updates.', 'click-trail-handler' ),
 				'icon'        => 'dashicons-share',
+			),
+			'privacy'  => array(
+				'label'       => __( 'Privacy', 'click-trail-handler' ),
+				'title'       => __( 'Privacy', 'click-trail-handler' ),
+				'description' => __( 'Whether ClickTrail waits for consent before it stores campaign data, and which consent banner it listens to.', 'click-trail-handler' ),
+				'icon'        => 'dashicons-shield',
 			),
 			'delivery' => array(
 				'label'       => __( 'Delivery', 'click-trail-handler' ),
 				'title'       => __( 'Delivery', 'click-trail-handler' ),
-				'description' => __( 'Control privacy, server-side transport, and operational safeguards.', 'click-trail-handler' ),
+				'description' => __( 'Server-side sending to your own collector, delivery health, read-only access for scripts and agents, and advanced limits.', 'click-trail-handler' ),
 				'icon'        => 'dashicons-cloud',
 			),
 		);
@@ -421,8 +512,7 @@ class Admin {
 			'advanced'     => 'events',
 			'server'       => 'delivery',
 			'server-side'  => 'delivery',
-			'consent'      => 'delivery',
-			'privacy'      => 'delivery',
+			'consent'      => 'privacy',
 			'destinations' => 'delivery',
 		);
 		$tabs    = $this->get_settings_app_tabs();
@@ -455,7 +545,7 @@ class Admin {
 			'activeTab'       => $resolved['active_tab'],
 			'legacyTab'       => $resolved['raw_tab'],
 			'migrationNotice' => $resolved['migration_ui']
-				? __( 'These settings are now organized by capability. Browser events and destinations live under Events, while transport and privacy controls live under Delivery.', 'click-trail-handler' )
+				? __( 'These settings are now organized by capability. Browser events and destinations live under Events, consent under Privacy, and server-side transport under Delivery.', 'click-trail-handler' )
 				: '',
 			'tabs'            => $this->get_settings_app_tabs(),
 			'registry'        => array(
@@ -836,7 +926,7 @@ class Admin {
 				'detail'         => $consent_enabled
 					? __( 'Consent mode is configured. Verify the selected CMP source before rollout.', 'click-trail-handler' )
 					: __( 'Consent mode is off. Confirm this matches your regional rollout requirements.', 'click-trail-handler' ),
-				'target_tab'     => 'delivery',
+				'target_tab'     => 'privacy',
 				'target_section' => 'delivery-privacy',
 			),
 			array(
@@ -907,8 +997,8 @@ class Admin {
 					? __( 'Link decoration is active. Attribution carries across subdomains automatically. Add destination domains in the allowed list only if your checkout is on a fully separate domain. Note: external payment providers (Stripe, PayPal, Mollie) cannot be decorated. WooCommerce orders keep their attribution because it is saved on the order before the payment redirect, and returns from payment domains do not overwrite the last touch. Add the same payment domains to unwanted referrals in GA4.', 'click-trail-handler' )
 					: ( '' !== $wc_checkout_host
 						/* translators: %s: WooCommerce checkout hostname detected on a different subdomain. */
-						? sprintf( __( 'Your WooCommerce checkout is on %s. Enable cross-domain link decoration under Capture → Link Decoration to carry attribution through the subdomain hop.', 'click-trail-handler' ), esc_html( $wc_checkout_host ) )
-						: __( 'Cross-domain link decoration is off. Enable it under Capture → Link Decoration if your funnel spans multiple domains or subdomains.', 'click-trail-handler' ) ),
+						? sprintf( __( 'Your WooCommerce checkout is on %s. Turn on Decorate outgoing links under Settings > Capture > Cross-domain attribution to carry attribution through the subdomain hop.', 'click-trail-handler' ), esc_html( $wc_checkout_host ) )
+						: __( 'Cross-domain link decoration is off. Turn on Decorate outgoing links under Settings > Capture > Cross-domain attribution if your funnel spans multiple domains or subdomains.', 'click-trail-handler' ) ),
 				'target_tab'     => 'capture',
 				'target_section' => 'capture-cross-domain',
 			),

@@ -700,4 +700,190 @@
 			@apply -mx-4 px-4;
 		}
 	}
+
+	/* ---------- Layout refresh (2.0.0): setup overview, tab intro, field rhythm and widths ---------- */
+	& .clicktrail-setup-overview {
+		@apply mb-6 rounded-2xl border border-bgray-200 bg-white px-5 py-4 border-solid;
+	}
+
+	& .clicktrail-setup-overview__bar {
+		@apply flex flex-wrap items-center justify-between gap-4;
+	}
+
+	& .clicktrail-setup-overview .clicktrail-summary-bar {
+		@apply mb-0;
+	}
+
+	& .clicktrail-setup-overview__actions {
+		@apply flex flex-wrap items-center gap-3;
+	}
+
+	& .clicktrail-setup-overview__review {
+		@apply text-sm font-semibold text-warning-300;
+	}
+
+	& .clicktrail-setup-overview.is-open .clicktrail-card {
+		@apply mb-0 mt-4 border-0 shadow-none;
+	}
+
+	& .clicktrail-setup-overview.is-open .clicktrail-card__header {
+		@apply hidden;
+	}
+
+	& .clicktrail-setup-overview.is-open .clicktrail-diagnostics-grid--compact {
+		@apply p-0;
+	}
+
+	& .clicktrail-tab-intro {
+		@apply mb-5 mt-0 max-w-[72ch] text-base leading-relaxed text-bgray-700;
+	}
+
+	/* Space between stacked fields: the help text of one field no longer touches the next label. */
+	& .clicktrail-card__body--react .clicktrail-setting-block > .components-base-control:not(.components-toggle-control) {
+		@apply py-3;
+	}
+
+	& .clicktrail-card__body--react .components-base-control__help {
+		@apply mt-2 max-w-[72ch];
+	}
+
+	/* Short values get short fields; long lists and URLs keep room. */
+	& .clicktrail-settings-panel :is(.components-text-control__input, .components-input-control__container) {
+		@apply max-w-xl;
+	}
+
+	& .clicktrail-settings-panel .components-text-control__input[type='number'] {
+		@apply max-w-[12rem];
+	}
+
+	& .clicktrail-settings-panel .components-textarea-control__input {
+		@apply max-w-3xl;
+	}
+
+	/* ---------- Link Builder page ---------- */
+	&.clicktrail-link-builder-wrap {
+		@apply max-w-[1160px];
+	}
+
+	& .clicktrail-link-builder {
+		@apply grid items-start gap-5;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	}
+
+	& .clicktrail-link-builder__side {
+		@apply sticky top-12;
+	}
+
+	& .clicktrail-link-builder .clicktrail-card {
+		@apply mb-0;
+	}
+
+	& .clicktrail-link-builder__form {
+		@apply flex flex-col gap-2;
+	}
+
+	& .clicktrail-field-row {
+		@apply grid gap-x-4;
+	}
+
+	& .clicktrail-field-row--3 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	& .clicktrail-field-row--2 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	& .clicktrail-link-builder .clicktrail-setting-block > .components-base-control {
+		@apply py-2;
+	}
+
+	& .clicktrail-link-builder :is(.components-text-control__input, .components-textarea-control__input) {
+		@apply w-full max-w-none;
+	}
+
+	& .clicktrail-link-builder__field.has-error .components-text-control__input {
+		@apply border-error-300;
+	}
+
+	& .clicktrail-link-builder__actions {
+		@apply flex flex-wrap items-center gap-3 pt-2;
+	}
+
+	& .clicktrail-link-builder__copy-status {
+		@apply text-sm font-semibold text-success-700;
+	}
+
+	& .clicktrail-link-builder__errors {
+		@apply flex flex-col gap-2;
+	}
+
+	& .clicktrail-link-builder__channel {
+		@apply mb-4 mt-5;
+	}
+
+	& .clicktrail-link-builder__output .components-textarea-control__input {
+		@apply break-all font-mono text-sm;
+	}
+
+	& .clicktrail-link-builder__side .clicktrail-inline-notice {
+		@apply mt-4;
+	}
+
+	& .clicktrail-link-builder__side .clicktrail-card__body > p {
+		@apply px-0;
+	}
+
+	& .clicktrail-link-builder__empty {
+		@apply my-6 text-base leading-relaxed text-bgray-700;
+	}
+
+	& .clicktrail-link-builder__note {
+		@apply mb-0 mt-5 border-0 border-t border-solid border-bgray-200 pt-4;
+	}
+
+	@media (max-width: 1100px) {
+		& .clicktrail-link-builder {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		& .clicktrail-link-builder__side {
+			@apply static;
+		}
+	}
+
+	@media (max-width: 782px) {
+		& :is(.clicktrail-field-row--3, .clicktrail-field-row--2) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* ---------- Diagnostics groups ---------- */
+	& .clicktrail-jump-nav {
+		@apply mb-6 flex flex-wrap gap-2;
+	}
+
+	& .clicktrail-jump-nav a {
+		@apply rounded-full border border-solid border-bgray-200 bg-white px-4 py-2 text-sm font-semibold text-bgray-900 no-underline;
+	}
+
+	& .clicktrail-jump-nav a:hover {
+		@apply border-success-100 bg-success-50;
+	}
+
+	& .clicktrail-jump-nav a:focus-visible {
+		@apply outline-none ring-2 ring-success-600 ring-offset-2;
+	}
+
+	& .clicktrail-group-heading {
+		@apply mb-1 mt-10 scroll-mt-12 text-xl font-bold tracking-tight text-bgray-900;
+	}
+
+	& .clicktrail-jump-nav + .clicktrail-group-heading {
+		@apply mt-0;
+	}
+
+	& .clicktrail-group-description {
+		@apply mb-4 mt-0 max-w-[72ch] text-sm text-bgray-700;
+	}
 }

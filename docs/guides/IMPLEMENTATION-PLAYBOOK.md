@@ -294,7 +294,7 @@ Hops between `www.example.com`, `example.com` and `lp.example.com` are not a cro
 
 ## Cross-Domain Limitations
 
-Link decoration and signed token continuity work between domains you control and have listed under **Capture → Link Decoration → Allowed domains**. They cannot cover external payment providers.
+Link decoration and signed token continuity work between domains you control and have listed under **Settings > Capture > Cross-domain attribution > Allowed cross-domain destinations**. They cannot cover external payment providers.
 
 ### What cannot be decorated
 

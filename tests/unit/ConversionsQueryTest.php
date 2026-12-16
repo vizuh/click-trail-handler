@@ -36,9 +36,12 @@ final class ConversionsQueryWpdbDouble {
 		}
 		$i = 0;
 		return preg_replace_callback(
-			'/%[sdf]/',
+			'/%[sdfi]/',
 			static function ( $m ) use ( &$i, $args ) {
 				$value = $args[ $i++ ] ?? '';
+				if ( '%i' === $m[0] ) {
+					return '`' . str_replace( '`', '``', (string) $value ) . '`';
+				}
 				if ( '%d' === $m[0] ) {
 					return (string) (int) $value;
 				}
@@ -65,6 +68,41 @@ final class ConversionsQueryWpdbDouble {
 
 	public function get_var( $query ) {
 		$this->queries[] = $query;
+		return null;
+	}
+}
+
+/**
+ * $wpdb double that records, for every prepare() call, how many placeholders the query has and how
+ * many values came with it. Reads return no rows.
+ */
+final class ConversionsQueryPlaceholderCountWpdb {
+	/** @var string */
+	public $prefix = 'wp_';
+	/** @var array<int,array{0:string,1:int,2:int}> Query, placeholders, values. */
+	public $prepared = array();
+
+	public function prepare( $query, ...$args ) {
+		if ( 1 === count( $args ) && is_array( $args[0] ) ) {
+			$args = $args[0];
+		}
+		$this->prepared[] = array( $query, preg_match_all( '/%[sdfi]/', $query ), count( $args ) );
+		return $query;
+	}
+
+	public function esc_like( $text ) {
+		return addcslashes( (string) $text, '_%\\' );
+	}
+
+	public function get_results( $query, $output = null ) {
+		return array();
+	}
+
+	public function get_col( $query ) {
+		return array();
+	}
+
+	public function get_var( $query ) {
 		return null;
 	}
 }
@@ -166,6 +204,54 @@ final class ConversionsQueryTest extends TestCase {
 		$sql = Conversions_Query::where_sql( new ConversionsQueryWpdbDouble(), 1, $this->filters( array( 'from' => '2026-07-01', 'to' => '2026-07-01' ) ), 'Europe/Lisbon' );
 		$this->assertStringContainsString( "created_at >= '2026-06-30 23:00:00'", $sql );
 		$this->assertStringContainsString( "created_at <= '2026-07-01 22:59:59'", $sql );
+	}
+
+	/**
+	 * Every filter and every status, so each WHERE condition is used at least once.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public static function statuses(): array {
+		return array(
+			'no status'    => array( '' ),
+			'attributed'   => array( 'attributed' ),
+			'partial'      => array( 'partial' ),
+			'unattributed' => array( 'unattributed' ),
+		);
+	}
+
+	/**
+	 * @dataProvider statuses
+	 */
+	public function test_each_where_condition_gets_one_value_per_placeholder( string $status ): void {
+		$db  = new ConversionsQueryPlaceholderCountWpdb();
+		$all = $this->filters(
+			array(
+				'from'        => '2026-07-01',
+				'to'          => '2026-07-31',
+				'integration' => 'wpforms',
+				'event'       => 'lead',
+				'source'      => 'google',
+				'search'      => 'spring',
+				'status'      => $status,
+			)
+		);
+
+		Conversions_Query::where_sql( $db, 1, $all );
+		$this->assertCount( 9, $db->prepared, 'One prepare() per condition with placeholders' );
+		foreach ( $db->prepared as $call ) {
+			$this->assertSame( $call[1], $call[2], $call[0] );
+		}
+
+		$db->prepared    = array();
+		$GLOBALS['wpdb'] = $db;
+		Conversions_Query::page( $all, 2, 20 );
+		Conversions_Query::each( $all, static fn() => true, 10, 5 );
+		Conversions_Query::integrations();
+		$this->assertCount( 4, $db->prepared, 'One prepare() per read' );
+		foreach ( $db->prepared as $call ) {
+			$this->assertSame( $call[1], $call[2], $call[0] );
+		}
 	}
 
 	public function test_bad_timezone_falls_back_to_utc(): void {

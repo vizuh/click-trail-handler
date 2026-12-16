@@ -31,7 +31,7 @@ Approved lines (2026-12-11):
 | Surface | Text | Limit |
 |---|---|---|
 | Tagline (GitHub) | Keep the campaign attached to the conversion. | none |
-| WordPress.org title and plugin header `Plugin Name` | ClickTrail: UTM Tracking & Lead Source for Forms & WooCommerce | must match each other (section 6) |
+| WordPress.org title and plugin header `Plugin Name` | ClickTrail: UTM Tracking & Lead Source for Forms and WooCommerce | must match each other; "WooCommerce" only after "for", "with", "using" or "and" (section 6) |
 | WordPress.org short description | See where your leads and orders came from: UTMs and ad click IDs (gclid, fbclid) saved with form entries and WooCommerce orders. Consent-aware. | 150 characters; this one is 143 |
 | Plugin header `Description` (wp-admin Plugins screen) | See where your leads and orders came from. Saves the UTMs, ad click IDs and referrer a visitor arrived with on form entries and WooCommerce orders. Consent-aware, with optional dataLayer events and server-side delivery. | none |
 
@@ -39,7 +39,8 @@ Why these choices:
 
 - The title keeps the exact words that rank today (`utm tracking` #25, `lead source` #15 in the
   2026-12-11 API baseline in `ROADMAP.md`); only the en dash became a colon. A new title would
-  reset that and confound the tag experiment. The header `Plugin Name` used to differ
+  reset that and confound the tag experiment. "& WooCommerce" became "and WooCommerce"
+  because Plugin Check's `trademarked_term` check flags "Forms & WooCommerce". The header `Plugin Name` used to differ
   ("UTM, Click ID & Ad Tracking (with Consent)"), which Plugin Check reports as
   `mismatched_plugin_name`.
 - The old short description promised "every form entry". That is not true: a form needs `ct_*`
@@ -158,6 +159,13 @@ Plugin Check, `includes/Checker/Checks/Plugin_Repo/Plugin_Readme_Check.php`, bot
   `Plugin Name` was different.
 - Plugin Check warns `mismatched_plugin_name` when the readme title and the header `Plugin Name`
   differ. Change both together.
+- Plugin Check warns `trademarked_term` when the name contains a restricted term such as
+  "WooCommerce" outside the allowed patterns. It turns the name into a slug with
+  `sanitize_title_with_dashes()` and then needs `-for-woocommerce`, `-with-woocommerce`,
+  `-using-woocommerce` or `-and-woocommerce`, with the term nowhere else
+  (`includes/Checker/Checks/Plugin_Repo/Trademarks_Check.php`). "&" is dropped from the slug, so
+  "Forms & WooCommerce" fails and "Forms and WooCommerce" passes. Section 6 did not list this
+  check when the 2026-12-11 title was chosen; a Plugin Check run caught it.
 - Short description: 150 characters; longer text is cut (`trimmed_short_description`).
 - Sections: 2,500 words each; Changelog and FAQ 5,000 words each; longer text is cut.
 - Tags: the first 5 are used; `plugin` and `wordpress` are ignored.
@@ -249,7 +257,10 @@ Open questions for the maintainer:
 ## 9. In-product copy audit
 
 An audit of the strings in `includes/`, `assets/js/` and `clicutcl.php` (1,046 translatable
-strings) on 2026-12-11. None of these rewrites is applied yet. Applying them changes translatable
+strings) on 2026-12-11. The 2.0.0 admin reorganization applied row 23, rewrote all tab intros (row 22;
+the new text is in `Admin::get_settings_app_tabs()`) and replaced the text of row 33 ("Most sites only need the
+server-side transport card. Consent settings are on the Privacy tab.", because consent moved to its own Privacy
+tab); the other rows are not applied yet. Applying them changes translatable
 strings: the pt_BR and de_DE files in `languages/` (`.po`, `.mo`, `.json`) then show English for
 those strings until they are retranslated, and the `.pot` must be regenerated. Do this in its own
 pull request.

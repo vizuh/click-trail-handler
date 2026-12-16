@@ -35,26 +35,8 @@ class Conversions_Page {
 		}
 		$registered = true;
 
-		// After the core menu (priority 10) so the parent exists.
-		add_action( 'admin_menu', array( __CLASS__, 'register_page' ), 20 );
+		// The menu entry is registered by Admin::admin_menu(), which opens ClickTrail on this screen.
 		add_action( 'admin_post_' . self::EXPORT_ACTION, array( __CLASS__, 'handle_export' ) );
-	}
-
-	/**
-	 * Add the submenu directly under Settings.
-	 *
-	 * @return void
-	 */
-	public static function register_page(): void {
-		add_submenu_page(
-			'clicutcl-settings',
-			__( 'Conversions', 'click-trail-handler' ),
-			__( 'Conversions', 'click-trail-handler' ),
-			self::CAPABILITY,
-			self::PAGE_SLUG,
-			array( __CLASS__, 'render' ),
-			1
-		);
 	}
 
 	/**
@@ -127,8 +109,13 @@ class Conversions_Page {
 		$filters = self::request_filters();
 		?>
 		<div class="wrap clicktrail-logs-wrap clicutcl-conversions">
-			<h1><?php esc_html_e( 'Conversions', 'click-trail-handler' ); ?></h1>
-			<p class="description"><?php esc_html_e( 'See the acquisition sources associated with conversions captured by ClickTrail.', 'click-trail-handler' ); ?></p>
+			<div class="clicktrail-page-header">
+				<div class="clicktrail-page-title">
+					<span class="clicktrail-page-eyebrow"><?php esc_html_e( 'ClickTrail', 'click-trail-handler' ); ?></span>
+					<h1><?php esc_html_e( 'Conversions', 'click-trail-handler' ); ?></h1>
+					<p class="clicktrail-page-description"><?php esc_html_e( 'Leads, orders, sign-ups and bookings ClickTrail recorded on this site, with the campaign each one came from.', 'click-trail-handler' ); ?></p>
+				</div>
+			</div>
 			<?php
 			if ( false !== get_transient( self::WIZARD_FLAG . get_current_user_id() ) ) {
 				delete_transient( self::WIZARD_FLAG . get_current_user_id() );
