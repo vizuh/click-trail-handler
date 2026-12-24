@@ -147,7 +147,9 @@ function use(tags, disabledForms) {
   const input = inputIn(tags);
   document.dispatchEvent({ type: 'focusin', target: input });
   document.dispatchEvent({ type: 'submit', target: input.closest('form') });
-  return window.dataLayer.filter((entry) => ['form_start', 'form_submit_attempt'].includes(entry.event));
+  const events = window.dataLayer.filter((entry) => ['form_start', 'form_submit_attempt'].includes(entry.event));
+  events.submitSeen = window.sessionStorage.getItem('ct_form_submit_seen');
+  return events;
 }
 
 const names = (events) => events.map((entry) => entry.event);
@@ -174,7 +176,10 @@ PLATFORMS.forEach(([slug, key, tags], index) => {
     assert.deepStrictEqual(providers(events), [key]);
   };
   tests[label + ': off, nothing is pushed'] = () => {
-    assert.deepStrictEqual(names(use(tags, [SLUG_TO_KEY[slug] || key])), []);
+    const events = use(tags, [SLUG_TO_KEY[slug] || key]);
+    assert.deepStrictEqual(names(events), []);
+    // Without the marker, `thank_you_lead = fallback` would count the submit as a lead after all.
+    assert.strictEqual(events.submitSeen, '1', 'the tab remembers that a form was submitted');
   };
   tests[label + ': still pushed when only the other platforms are off'] = () => {
     assert.deepStrictEqual(names(use(tags, allKeys.filter((other) => other !== key))), BOTH);

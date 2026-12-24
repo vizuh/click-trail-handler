@@ -921,13 +921,14 @@
                 const form = e.target && e.target.closest ? e.target.closest('form') : null;
                 if (!form) return;
 
-                const ctx = this.getFormContext(form);
-                if (this.disabledFormProviders.has(ctx.provider)) return;
                 // Session evidence for `thank_you_lead = fallback`, written only with consent; no form content.
+                // Also for a switched-off platform: its thank-you page must not count as the lead instead.
                 const submitConsent = window.ClickTrailConsent;
                 if (typeof submitConsent !== 'undefined' && submitConsent.isGranted()) {
                     try { sessionStorage.setItem('ct_form_submit_seen', '1'); } catch (e) {}
                 }
+                const ctx = this.getFormContext(form);
+                if (this.disabledFormProviders.has(ctx.provider)) return;
                 const startKey = ctx.form_id || '_default';
                 const timeToSubmit = (this._formStartTimes && this._formStartTimes[startKey])
                     ? Date.now() - this._formStartTimes[startKey]

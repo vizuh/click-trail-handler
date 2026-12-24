@@ -37,7 +37,7 @@ Type:
 Purpose:
 
 - add extra thank-you page matchers for browser lead detection
-- a matched page always pushes the `ct_thank_you_view` funnel step (`thank_you.context = lead_thank_you`, dataLayer only, once per path per tab); whether it also pushes the legacy `lead` follows the `thank_you_lead` setting (`always`, the default for existing installs; `fallback`, only when no form lead or form submit was seen in the tab; `never`, the default for fresh installs). On the WooCommerce order-received page the script pushes no step of its own (PHP prints the `order_confirmation` step there)
+- a matched page always pushes the `ct_thank_you_view` funnel step (`thank_you.context = lead_thank_you`, dataLayer only, once per path per tab); whether it also pushes the legacy `lead` follows the `thank_you_lead` setting (`always`, the default for existing installs; `fallback`, only when no form lead or form submit was seen in the tab, counting submits of a form plugin whose capture is off; `never`, the default for fresh installs). On the WooCommerce order-received page the script pushes no step of its own (PHP prints the `order_confirmation` step there)
 
 Arguments:
 
