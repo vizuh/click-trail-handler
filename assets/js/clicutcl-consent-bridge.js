@@ -32,10 +32,29 @@
     var resolved = false;
     var consentState = { marketing: false, analytics: false };
     var resolvedBy = 'unknown';
+    var isDefaultState = false;
     var authoritativeAt = 0;
     var authoritativeSource = '';
     var CONSENT_STORAGE_VERSION = 1;
     var CONSENT_STORAGE_KEY = String(CONFIG.storageKey || 'ct_consent_v1');
+
+    // States nobody chose. They stand in until a visitor or CMP decision arrives and never outrank one.
+    var DEFAULT_SOURCES = ['mode-default-granted', 'timeout-fallback-granted', 'timeout-fallback-denied'];
+
+    // Grants with these stored sources can be defaults too: 1.8.13 to 1.10.0 stored no source (later rewritten as
+    // `server-cookie`).
+    var UNVERIFIED_SOURCES = ['', 'server-cookie'];
+
+    // Another tab's decision arrives as `storage:<source>`, and older versions stored that prefix.
+    function baseSource(source) {
+        return String(source || '').replace(/^(?:storage:)+/, '');
+    }
+
+    function isDecision(state, source) {
+        var base = baseSource(source);
+        if (DEFAULT_SOURCES.indexOf(base) !== -1) return false;
+        return !(state.marketing && UNVERIFIED_SOURCES.indexOf(base) !== -1);
+    }
 
     // The plugin cookie is a compatibility fallback. Once a CMP, the native
     // banner, or another tab has made a decision, this envelope is the
@@ -58,7 +77,7 @@
             if (!state || typeof state !== 'object') return null;
             return {
                 state: normalizeConsent(state),
-                source: String(parsed.source || 'canonical'),
+                source: String(parsed.source || ''),
                 updatedAt: updatedAt
             };
         } catch (e) {
@@ -66,37 +85,51 @@
         }
     }
 
-    function readCanonical() {
+    function readStored() {
         try {
-            var stored = window.localStorage && window.localStorage.getItem(getCanonicalStorageKey());
-            var parsed = parseCanonical(stored);
-            if (parsed) return parsed;
+            return parseCanonical(window.localStorage && window.localStorage.getItem(getCanonicalStorageKey()));
         } catch (e) {
             // localStorage may be blocked; the server cookie remains a fallback.
+            return null;
         }
+    }
 
-        var serverRaw = readCookie(CONFIG.serverCookieName || 'ct_consent_state');
-        var serverState = parseConsentToken(serverRaw);
-        if (serverState !== null) {
-            var serverSource = 'server-cookie';
-            var serverUpdatedAt = 1;
-            try {
-                var serverParsed = JSON.parse(serverRaw);
-                if (serverParsed && typeof serverParsed === 'object') {
-                    var parsedAt = Number(serverParsed.updatedAt || 0);
-                    if (Number.isFinite(parsedAt) && parsedAt > 0) serverUpdatedAt = parsedAt;
-                    if (serverParsed.source) serverSource = String(serverParsed.source);
-                }
-            } catch (e) {
-                // Legacy server cookies have no timestamp and use the safe sentinel.
+    function readServerCookie() {
+        var raw = readCookie(CONFIG.serverCookieName || 'ct_consent_state');
+        var state = parseConsentToken(raw);
+        if (state === null) return null;
+
+        var source = 'server-cookie';
+        var updatedAt = 1;
+        try {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                var parsedAt = Number(parsed.updatedAt || 0);
+                if (Number.isFinite(parsedAt) && parsedAt > 0) updatedAt = parsedAt;
+                if (parsed.source) source = String(parsed.source);
             }
-            return {
-                state: serverState,
-                source: serverSource,
-                updatedAt: serverUpdatedAt
-            };
+        } catch (e) {
+            // Legacy server cookies have no timestamp and use the safe sentinel.
         }
-        return null;
+        return { state: state, source: source, updatedAt: updatedAt };
+    }
+
+    // The newest stored decision, or null. The cookie can be newer than this origin's localStorage when
+    // another subdomain shares its scope.
+    function readDecision() {
+        return [readStored(), readServerCookie()].reduce(function (best, entry) {
+            if (!entry || !isDecision(entry.state, entry.source)) return best;
+            return !best || entry.updatedAt > best.updatedAt ? entry : best;
+        }, null);
+    }
+
+    // A stored state nobody chose, or null. A default grant is worth nothing once consent is required.
+    function readStoredDefault() {
+        return [readStored(), readServerCookie()].reduce(function (best, entry) {
+            if (!entry || isDecision(entry.state, entry.source)) return best;
+            if (entry.state.marketing && !CONFIG.fallbackGranted) return best;
+            return !best || (best.state.marketing && !entry.state.marketing) ? entry : best;
+        }, null);
     }
 
     function persistCanonical(state, source, updatedAt) {
@@ -253,13 +286,13 @@
         debugLog('Consent resolved:', consentState, 'via', resolvedBy);
     }
 
-    function writeServerCookie() {
+    function writeServerCookie(updatedAt) {
         var name = String(CONFIG.serverCookieName || 'ct_consent_state');
         var value = encodeURIComponent(JSON.stringify({
             marketing: !!consentState.marketing,
             analytics: !!consentState.analytics,
-            updatedAt: authoritativeAt > 0 ? authoritativeAt : Date.now(),
-            source: authoritativeSource || resolvedBy
+            updatedAt: updatedAt > 0 ? updatedAt : Date.now(),
+            source: baseSource(authoritativeSource || resolvedBy)
         }));
         var expires = new Date(Date.now() + (365 * 24 * 60 * 60 * 1000)).toUTCString();
         var secure = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
@@ -271,18 +304,79 @@
         scopes.forEach(function (attr) { if (attr !== domainAttr) expireVariant(name, attr); });
     }
 
+    function configuredSource() {
+        return String(CONFIG.cmpSource || 'auto').toLowerCase();
+    }
+
+    // Sources that report a CMP's state, which they also repeat on every page load.
+    var CMP_SOURCES = [
+        'cookiebot', 'onetrust', 'complianz', 'complianz-sync', 'cookieyes', 'wp-consent-api',
+        'gcm-datalayer', 'gcm-datalayer-push', 'gcm-event'
+    ];
+
+    // The configured source decides. In `auto` neither the banner nor a detected CMP is configured, so a grant
+    // from one never undoes a refusal given to the other. A refusal always counts.
+    function undoesRefusal(state, source) {
+        if (!state.marketing) return false;
+        var base = baseSource(authoritativeSource);
+        if (source === 'plugin-banner') {
+            return authoritativeAt > 0 &&
+                !consentState.marketing &&
+                base !== 'plugin-banner' &&
+                UNVERIFIED_SOURCES.indexOf(base) === -1 &&
+                configuredSource() !== 'plugin';
+        }
+        return configuredSource() === 'auto' &&
+            CMP_SOURCES.indexOf(source) !== -1 &&
+            resolved &&
+            !consentState.marketing &&
+            (resolvedBy === 'plugin-cookie' || base === 'plugin-banner');
+    }
+
+    function restoreDecision(entry) {
+        authoritativeAt = entry.updatedAt;
+        authoritativeSource = entry.source;
+        resolve(entry.state, entry.source, true, false, entry.updatedAt);
+    }
+
+    // Applies a state nobody chose, only where nothing better exists. A stored one is restored as it was.
+    function resolveDefault(state, source, updatedAt) {
+        var normalized = normalizeConsent(state);
+        if (authoritativeAt > 0 || (resolved && !(isDefaultState && consentState.marketing && !normalized.marketing))) return;
+
+        // Another tab may have decided since this page loaded.
+        var decision = readDecision();
+        if (decision) {
+            restoreDecision(decision);
+            return;
+        }
+        var cookieState = readPluginCookie();
+        if (cookieState !== null) {
+            resolve(cookieState, 'plugin-cookie');
+            return;
+        }
+
+        resolved = true;
+        isDefaultState = true;
+        consentState = normalized;
+        resolvedBy = source;
+        if (CONFIG.enabled !== false) writeServerCookie(updatedAt);
+        dispatchResolved();
+    }
+
     function resolve(nextConsent, source, force, persistDecision, decisionAt) {
         var nextSource = String(source || 'unknown');
         var normalized = normalizeConsent(nextConsent);
         var nextAt = Number(decisionAt || Date.now());
 
         // Plugin cookies are only a legacy fallback. They must never overwrite
-        // a decision already made by a CMP or another tab. The native banner
-        // may revise its own native-banner decision, but not a CMP withdrawal.
+        // a decision already made by a CMP or another tab.
         if (nextSource === 'plugin-cookie' && authoritativeAt > 0) {
             return;
         }
-        if (nextSource === 'plugin-banner' && authoritativeAt > 0 && authoritativeSource !== 'plugin-banner') {
+        if (undoesRefusal(normalized, nextSource)) {
+            // PHP reads the banner cookie first, so a grant that was not accepted may not stay in it.
+            if (nextSource === 'plugin-banner') clearPluginCookie();
             return;
         }
         if (nextSource.indexOf('storage:') === 0 && nextAt < authoritativeAt) {
@@ -290,19 +384,22 @@
         }
         if (
             resolved &&
+            !isDefaultState &&
             consentState.marketing === normalized.marketing &&
             consentState.analytics === normalized.analytics &&
             resolvedBy === nextSource
         ) {
             return;
         }
-        if (resolved && !force) {
+        // Without `force` a source only fills in for a default or the plugin cookie.
+        if (resolved && !force && authoritativeAt > 0) {
             return;
         }
 
         var isPluginFallback = nextSource === 'plugin-cookie';
         var shouldPersist = CONFIG.enabled !== false && persistDecision !== false && !isPluginFallback && nextSource.indexOf('storage:') !== 0;
         resolved = true;
+        isDefaultState = false;
         consentState = normalized;
         resolvedBy = nextSource;
         if (shouldPersist) {
@@ -314,7 +411,7 @@
             authoritativeSource = nextSource;
         }
         if (CONFIG.enabled !== false && !isPluginFallback) {
-            writeServerCookie();
+            writeServerCookie(authoritativeAt);
             if (!consentState.marketing) {
                 clearPluginCookie();
             }
@@ -377,7 +474,9 @@
             if (!event || event.key !== getCanonicalStorageKey() || !event.newValue) return;
             var canonical = parseCanonical(event.newValue);
             if (!canonical) return;
-            resolve(canonical.state, 'storage:' + canonical.source, true, false, canonical.updatedAt);
+            // Only decisions cross tabs. Every tab works out its own default.
+            if (!isDecision(canonical.state, canonical.source)) return;
+            resolve(canonical.state, 'storage:' + baseSource(canonical.source), true, false, canonical.updatedAt);
         });
     }
 
@@ -624,6 +723,8 @@
         // Optional bridge from external code (for custom integrations).
         document.addEventListener('ct:gtmConsentUpdate', function (e) {
             var detail = e && e.detail ? e.detail : {};
+            // The ClickTrail banner reports its answer through update(), with its own rank.
+            if (detail.ct_source === 'clicktrail-banner') return;
             if (typeof detail[targetKey] !== 'undefined' || typeof detail.ad_storage !== 'undefined') {
                 resolve({
                     analytics: detail[targetKey] === 'granted',
@@ -655,7 +756,7 @@
 
         window.setTimeout(function () {
             if (!resolved) {
-                resolve(fallbackGranted, fallbackGranted ? 'timeout-fallback-granted' : 'timeout-fallback-denied');
+                resolveDefault(fallbackGranted, fallbackGranted ? 'timeout-fallback-granted' : 'timeout-fallback-denied');
             }
         }, timeout);
     }
@@ -666,23 +767,25 @@
             return;
         }
 
-        var source = String(CONFIG.cmpSource || 'auto').toLowerCase();
-        var canonical = readCanonical();
-        if (canonical) {
-            authoritativeAt = canonical.updatedAt;
-            authoritativeSource = canonical.source;
-            resolve(canonical.state, canonical.source, true, false, canonical.updatedAt);
-        }
-
+        var source = configuredSource();
+        var decision = readDecision();
         var cookieState = readPluginCookie();
-        if (cookieState !== null && !canonical) {
+        var storedDefault = readStoredDefault();
+        // Older versions could drop the banner's refusal and leave it only in its cookie.
+        var droppedRefusal = decision && decision.state.marketing && cookieState !== null && !cookieState.marketing &&
+            (source === 'auto' || source === 'plugin');
+        if (decision && !droppedRefusal) {
+            restoreDecision(decision);
+        } else if (cookieState !== null) {
             resolve(cookieState, 'plugin-cookie');
             return;
+        } else if (storedDefault) {
+            resolveDefault(storedDefault.state, storedDefault.source, storedDefault.updatedAt);
         }
 
         if (source === 'plugin') {
             if (CONFIG.fallbackGranted) {
-                resolve(true, 'mode-default-granted');
+                resolveDefault(true, 'mode-default-granted');
                 return;
             }
             startTimeoutFallback();
@@ -690,7 +793,7 @@
         }
         if (source === 'custom') {
             if (CONFIG.fallbackGranted) {
-                resolve(true, 'mode-default-granted');
+                resolveDefault(true, 'mode-default-granted');
                 return;
             }
             startTimeoutFallback();

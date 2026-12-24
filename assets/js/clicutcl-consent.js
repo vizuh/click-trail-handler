@@ -164,7 +164,9 @@
             };
 
             gtag('consent', 'update', consentMode);
-            document.dispatchEvent(new CustomEvent('ct:gtmConsentUpdate', { detail: consentMode }));
+            // The bridge ranks the banner's answer itself (syncBridgeFromConsent), so it skips this copy.
+            const detail = Object.assign({ ct_source: 'clicktrail-banner' }, consentMode);
+            document.dispatchEvent(new CustomEvent('ct:gtmConsentUpdate', { detail: detail }));
         }
 
         coversHost(domain) {
