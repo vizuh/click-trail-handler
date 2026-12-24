@@ -34,8 +34,13 @@
         getConsent() {
             const cookie = this.getCookie(CONSENT_COOKIE);
             if (cookie) {
+                // Tokens first: JSON.parse accepts `1` and `true`, which carry no `marketing` key.
+                const lowered = String(cookie).trim().toLowerCase();
+                if (lowered === 'granted' || lowered === '1' || lowered === 'true' || lowered === 'yes') {
+                    return { analytics: true, marketing: true };
+                }
                 try {
-                    return JSON.parse(cookie);
+                    return JSON.parse(cookie) || { analytics: false, marketing: false };
                 } catch (e) {
                     return { analytics: false, marketing: false };
                 }

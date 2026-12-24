@@ -178,7 +178,7 @@ Outside the plugin zip (excluded by `.distignore`):
 - `tools/qa/smoke.js`: structural smoke harness for registry-backed capabilities
 - `tools/qa/check-typing-policy.php`: repository typing policy check
 - `tools/qa/consent-bridge.test.js`, `tools/qa/cmp-transition.test.js`, `tools/qa/hubspot-form-capture.test.js`: consent bridge, CMP transition, and HubSpot embedded form capture checks (`npm run test:consent`)
-- `tools/qa/consent-token.test.js`: every plain and JSON consent cookie value through the bridge and the two script fallbacks (`npm run test:consent`); the PHP readers run the same `tests/fixtures/consent-token/cases.json` in `tests/unit/ConsentTokenParityTest.php`
+- `tools/qa/consent-token.test.js`: every plain and JSON consent cookie value through the bridge, the banner script and the two script fallbacks (`npm run test:consent`); the PHP readers run the same `tests/fixtures/consent-token/cases.json` in `tests/unit/ConsentTokenParityTest.php`
 - `tools/qa/payment-referrer.test.js`: payment-return referrer checks for the attribution script (`npm run test:attribution`)
 - `tools/qa/cookie-reissue.test.js`: restore from the localStorage mirror and the re-issue request/marker (`npm run test:attribution`); PHP side in `tests/unit/AttributionCookieReissueTest.php`; wire proof in `tools/qa/e2e/cookie-reissue.sh`
 - `tools/qa/cookie-scope.test.js`: cookie `domain` attribute and one-time scope migration across the four scripts (`npm run test:attribution`); PHP side in `tests/unit/CookieScopeSettingsTest.php`

@@ -1,7 +1,7 @@
-// Consent cookie values across the three browser readers.
+// Consent cookie values across the four browser readers.
 //
 // Runs the real scripts in a vm for every case in tests/fixtures/consent-token/cases.json: the consent
-// bridge, and the cookie fallbacks clicutcl-attribution.js and clicutcl-events.js use while the bridge
+// bridge, the banner script, which passes its own reading on to the bridge, and the cookie fallbacks clicutcl-attribution.js and clicutcl-events.js use while the bridge
 // has no decision. The same file drives tests/unit/ConsentTokenParityTest.php for the two PHP readers.
 const assert = require('assert');
 const fs = require('fs');
@@ -11,6 +11,7 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const source = (name) => fs.readFileSync(path.join(ROOT, 'assets/js', name), 'utf8');
 const BRIDGE = source('clicutcl-consent-bridge.js');
+const BANNER = source('clicutcl-consent.js');
 const ATTRIBUTION = source('clicutcl-attribution.js');
 const EVENTS = source('clicutcl-events.js');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/consent-token/cases.json'), 'utf8'));
@@ -109,6 +110,17 @@ const READERS = {
     return { decision: state.marketing ? 'granted' : 'denied', analytics: state.analytics };
   },
 
+  // The banner script reads a value it does not know as a refusal, so it never answers `none`.
+  banner(value) {
+    const p = page(value);
+    p.run(BRIDGE, 'clicutcl-consent-bridge.js');
+    p.run(BANNER, 'clicutcl-consent.js');
+    const push = p.window.dataLayer.map((entry) => Array.from(entry)).find((entry) => entry[0] === 'consent' && entry[1] === 'update');
+    const state = p.window.ClickTrailConsent.getState();
+    assert.strictEqual(push[2].ad_storage === 'granted', !!state.marketing, 'Consent Mode update and bridge agree');
+    return { decision: state.marketing ? 'granted' : 'denied', analytics: state.analytics };
+  },
+
   // Without the bridge, a decision wins over requireConsent; no decision leaves requireConsent in charge.
   attribution(value) {
     const captures = (requireConsent) => {
@@ -156,8 +168,9 @@ FIXTURE.cases.forEach((c) => {
   const analytics = 'analytics' in c ? c.analytics : c.expected === 'granted';
   Object.keys(READERS).forEach((name) => check(name + ': ' + c.id, () => {
     const got = READERS[name](c.value);
-    assert.strictEqual(got.decision, c.expected);
-    if ('analytics' in got) assert.strictEqual(got.analytics, analytics, 'analytics');
+    const undecided = name === 'banner' && c.expected === 'none';
+    assert.strictEqual(got.decision, undecided ? 'denied' : c.expected);
+    if ('analytics' in got && !undecided) assert.strictEqual(got.analytics, analytics, 'analytics');
   }));
 });
 FIXTURE.never_granted.forEach((c) => {

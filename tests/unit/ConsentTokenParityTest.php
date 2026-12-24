@@ -2,7 +2,7 @@
 /**
  * Consent cookie values, PHP side of the shared fixture.
  *
- * tools/qa/consent-token.test.js runs the same cases through the three browser readers.
+ * tools/qa/consent-token.test.js runs the same cases through the four browser readers.
  *
  * @package ClickTrail
  */
