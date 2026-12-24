@@ -107,6 +107,10 @@ if ( function_exists( 'is_multisite' ) && is_multisite() ) {
 }
 
 if ( ! $clicutcl_preserve_data ) {
+	// The order and user meta helpers take their attribution keys from this field mapping. No autoloader runs here,
+	// and without the class `Woo_Order_Privacy` silently falls back to a shorter key list, so load it before any purge.
+	require_once __DIR__ . '/includes/Core/class-attribution-provider.php';
+
 	// Only uninstall also removes the purchase-sent marker (subject erase, retention and the Diagnostics purge keep it).
 	// Load the lifecycle helper because WordPress may include uninstall.php
 	// without loading the plugin bootstrap first.
@@ -134,7 +138,6 @@ if ( ! $clicutcl_preserve_data ) {
 	// Registration attribution meta (Ultimate Member) lives in user meta, which a network shares.
 	// Load the helper because WordPress may include uninstall.php without loading the plugin bootstrap first.
 	if ( function_exists( 'get_users' ) ) {
-		require_once __DIR__ . '/includes/Core/class-attribution-provider.php';
 		require_once __DIR__ . '/includes/integrations/class-ultimate-member.php';
 		require_once __DIR__ . '/includes/privacy/class-user-registration-privacy.php';
 		$clicutcl_user_purge = ( new \CLICUTCL\Privacy\User_Registration_Privacy() )->purge_all_user_metadata();

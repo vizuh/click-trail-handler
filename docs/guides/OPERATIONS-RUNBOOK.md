@@ -557,6 +557,10 @@ Default uninstall behavior:
 On multisite, uninstall repeats all four steps on every site of the network and then deletes the
 network option `clicutcl_server_side_network`.
 
+Uninstall also removes ClickTrail metadata from WooCommerce orders, Easy Digital Downloads orders and users,
+once, from the site that ran it. `clicutcl_uninstall_order_meta_incomplete` and
+`clicutcl_uninstall_user_meta_incomplete` fire when some of it could not be deleted.
+
 Preservation override:
 
 - `clicutcl_preserve_data_on_uninstall`

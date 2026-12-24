@@ -62,7 +62,14 @@ class Woo_Order_Privacy {
 		'_clicutcl_trail_id',
 	);
 
-	/** Fallback attribution keys for uninstall runs without the plugin autoloader. */
+	/**
+	 * Attribution keys that stay managed whatever the field mapping holds, always merged with it.
+	 *
+	 * The first ten (`_clicutcl_source` to `_clicutcl_channel`, touch fields without an `ft_`/`lt_`
+	 * prefix) are not in `Attribution_Provider::get_field_mapping()`, so this list is their only
+	 * source. It is not a full copy of the mapping: a caller without an autoloader must load the
+	 * provider first, as uninstall.php does.
+	 */
 	private const FALLBACK_ATTRIBUTION_META_KEYS = array(
 		'_clicutcl_source',
 		'_clicutcl_medium',

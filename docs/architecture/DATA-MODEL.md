@@ -578,7 +578,9 @@ read, or sent marker. An order's historical grant cannot authorize this browser 
 - clears scheduled hooks
 - clears ClickTrail transients (`_transient_clicutcl_*`, `_transient_timeout_clicutcl_*`)
 - removes claim-lock option rows (`clicutcl_*_lock_*`, `clicutcl_form_claim_*`)
-- removes allowlisted ClickTrail Woo order metadata through the WooCommerce CRUD API
+- removes allowlisted ClickTrail order metadata from WooCommerce orders (WooCommerce CRUD API) and Easy Digital
+  Downloads orders; it loads `Attribution_Provider` first, so every field of the attribution mapping is covered
+  although the plugin itself is not loaded (`tests/unit/UninstallOrderMetaTest.php`)
 - drops the queue, events, touch events, and WhatsApp reference tables by default
 
 On multisite it runs the options, scheduled hooks, transients, claim rows, and table steps on every
