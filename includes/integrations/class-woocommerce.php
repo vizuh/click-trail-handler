@@ -73,6 +73,13 @@ class WooCommerce {
 	private const PURCHASE_CREATED_VIA = array( 'checkout', 'store-api' );
 
 	/**
+	 * Order the current Store API request is placing or paying, or 0.
+	 *
+	 * @var int
+	 */
+	private $store_api_order_id = 0;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public function init() {
@@ -202,6 +209,7 @@ class WooCommerce {
 		$this->save_order_attribution( $order );
 
 		if ( $order->get_id() ) {
+			$this->store_api_order_id = (int) $order->get_id();
 			$order->save();
 		}
 	}
@@ -1461,6 +1469,29 @@ class WooCommerce {
 	}
 
 	/**
+	 * Whether the current request's IP address and user agent are the buyer's.
+	 *
+	 * WooCommerce stores both on classic and block checkout orders before ClickTrail's hooks run, so this
+	 * matters only for an order without them (created in wp-admin, by the REST API or by an import). Block
+	 * "pay for order" takes the buyer's payment in a REST request and stores neither (WooCommerce 11.3.2,
+	 * `StoreApi/Routes/V1/CheckoutOrder.php`). A `?wc-api=` request without a consent cookie is treated as
+	 * the payment provider's server.
+	 *
+	 * @param \WC_Order $order Order instance.
+	 * @return bool
+	 */
+	private function is_buyers_own_request( $order ): bool {
+		if ( $this->store_api_order_id && (int) $order->get_id() === $this->store_api_order_id ) {
+			return true;
+		}
+		if ( function_exists( 'did_action' ) && did_action( 'woocommerce_api_request' ) && ! Consent::has_state() ) {
+			return false;
+		}
+
+		return $this->is_customer_request_context();
+	}
+
+	/**
 	 * Decide who holds consent authority for a server-side order event.
 	 *
 	 * A front-end request with a live consent state keeps the live-cookie rule
@@ -1503,6 +1534,9 @@ class WooCommerce {
 	/**
 	 * Resolve purchase identity for server-side delivery.
 	 *
+	 * The IP address and user agent come from the order; the current request supplies a missing one only
+	 * when it is the buyer's own.
+	 *
 	 * @param \WC_Order $order Order instance.
 	 * @return array
 	 */
@@ -1517,7 +1551,8 @@ class WooCommerce {
 		if ( method_exists( $order, 'get_customer_ip_address' ) ) {
 			$ip = (string) $order->get_customer_ip_address();
 		}
-		if ( '' === $ip && isset( $_SERVER['REMOTE_ADDR'] ) ) {
+		$buyer_request = $this->is_buyers_own_request( $order );
+		if ( '' === $ip && $buyer_request && isset( $_SERVER['REMOTE_ADDR'] ) ) {
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by Identity_Resolver.
 			$ip = wp_unslash( $_SERVER['REMOTE_ADDR'] );
 		}
@@ -1532,7 +1567,7 @@ class WooCommerce {
 		if ( '' === $user_agent ) {
 			$user_agent = (string) $order->get_meta( '_customer_user_agent', true );
 		}
-		if ( '' === $user_agent && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+		if ( '' === $user_agent && $buyer_request && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized by Identity_Resolver.
 			$user_agent = wp_unslash( $_SERVER['HTTP_USER_AGENT'] );
 		}

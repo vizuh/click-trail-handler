@@ -505,6 +505,12 @@ Consent source for server-side order events (`order_paid`, `order_refunded`,
   snapshot (e.g. some express-checkout flows) that request's own consent policy
   applies, including its geography in geo mode; under required consent it
   sends nothing
+- the IP address and user agent in the identity are the ones WooCommerce stored
+  on the order. An order without them (created in wp-admin, by the REST API or
+  by an import) takes them from the current request only when that request is
+  the buyer's own: a front-end page, or the Store API request paying that order.
+  wp-admin, cron, WP-CLI, other REST requests and a `?wc-api=` callback without
+  a consent cookie send neither
 - a consent-skipped order event writes no trace snapshot; it increments the
   `consent_denied` failure-telemetry counter
 - this rule decides the first send only. A queued retry follows the queue's own
