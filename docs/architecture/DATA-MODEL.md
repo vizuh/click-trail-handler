@@ -194,7 +194,7 @@ One row per `(event_name, event_id)` (unique key `event_name_event_id`). Row lif
 - `pending` (column default): `Queue::process()` picks due rows in pages of 10 until none are due or the time budget (`clicutcl_queue_time_budget`, default 45 s) runs out (`status = 'pending' AND next_attempt_at <= now`, oldest `next_attempt_at` first). A retryable failure increments `attempts` and sets `next_attempt_at` to now + `60 * 2^attempts` seconds (at least 60, at most 3600). A delivered row, a row the destination dedup already marked as sent, and a row whose payload is not valid JSON are deleted
 - `consent_unresolved` (a `last_error` marker on a `pending` row, not a `status` value): under required consent, when `clicutcl_queue_consent_snapshot` returns neither a valid, unexpired marketing grant nor an explicit denial (no resolver, a missing, expired or invalid snapshot, or a grant without marketing), the row stays `pending`, `next_attempt_at` moves 300 s ahead, `last_error` becomes `consent_unresolved`, and `attempts` is not incremented
 - `failed` (dead-letter): set after the fifth failed attempt (`Queue::MAX_ATTEMPTS`), immediately on a non-retryable result, and on an explicit `consent_denied` snapshot. The row keeps its payload, `attempts` and `last_error`. On a schema older than `clicutcl_db_version` 2 (no `status` column) such a row is deleted instead
-- replay: `Queue::requeue_failed()` (Diagnostics button "Retry Failed Deliveries", AJAX `clicutcl_requeue_failed_deliveries`) resets up to 50 `failed` rows per call, oldest `id` first, to `pending` with `attempts = 0` and `next_attempt_at = now`. Enqueueing the same event again also revives its `failed` row
+- replay: `Queue::requeue_failed()` (Diagnostics button "Retry Failed Deliveries", AJAX `clicutcl_requeue_failed_deliveries`) resets up to 50 `failed` rows per call, oldest `id` first, to `pending` with `attempts = 0` and `next_attempt_at = now`. In the same statement, a row whose `adapter` is the one configured now takes the endpoint configured now; a row of another adapter, or any row while no endpoint is configured, keeps its stored `endpoint`. Enqueueing the same event again also revives its `failed` row
 - retention: see [Cron Hooks](#cron-hooks); retention counts from `created_at`, which a replay does not reset
 
 Columns:
@@ -202,8 +202,8 @@ Columns:
 - `id`
 - `event_name`
 - `event_id`
-- `adapter`
-- `endpoint`
+- `adapter` -- the adapter's own name, which is the settings key except for `generic`, stored as `generic_collector`
+- `endpoint` -- URL configured when the event was queued. Automatic retries always use it; only a manual replay changes it (see replay above)
 - `payload`
 - `attempts`
 - `next_attempt_at`

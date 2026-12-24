@@ -177,7 +177,9 @@ To replay:
 2. Click "Retry Failed Deliveries" in Diagnostics. It calls `Queue::requeue_failed()`, which resets up to 50
    `failed` rows (oldest first) to `pending` with `attempts = 0`, due now. The button is disabled when there are no
    failed rows. Click again for more than 50 rows. From code: `\CLICUTCL\Server_Side\Queue::requeue_failed( $limit )`
-   accepts 1 to 500.
+   accepts 1 to 500. Rows queued for the adapter configured now are switched to the endpoint configured now, so a
+   corrected Collector URL takes effect. Rows queued for another adapter keep their stored endpoint, and so does every
+   row while no endpoint is configured.
 3. The next queue run (every 5 minutes) sends them. Rows for an event the destination dedup already marked as sent
    are deleted without a send.
 
@@ -291,7 +293,8 @@ Checks:
 Typical fixes:
 
 - ensure WP-Cron runs on low-traffic environments
-- correct endpoint or adapter mismatch
+- correct endpoint or adapter mismatch; rows still `pending` keep the endpoint they were queued with, so a corrected
+  URL reaches them only after they fail and are replayed
 - a lock left by a crashed worker is taken over by the next run after 120 s; see [Stuck queue lock](#stuck-queue-lock)
 - replay dead-letter rows once the cause is fixed; see [Dead-letter rows and replay](#dead-letter-rows-and-replay)
 

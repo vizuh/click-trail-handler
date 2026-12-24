@@ -1,7 +1,8 @@
 <?php
 /**
  * Queue::process() end to end against an in-memory $wpdb (audit F3): lock, time budget,
- * exhaustion into the dead-letter state, the consent-stall signal, and the retention purge.
+ * exhaustion into the dead-letter state, the consent-stall signal, the manual replay and its
+ * endpoint, and the retention purge.
  *
  * Every test runs in its own process: the doubles declare namespaced stand-ins that other
  * test files declare differently.
@@ -37,6 +38,7 @@ final class QueueProcessTest extends TestCase {
 			'server-side/class-adapter-interface.php',
 			'server-side/class-adapter-result.php',
 			'server-side/class-generic-collector-adapter.php',
+			'server-side/class-sgtm-adapter.php',
 			'support/class-feature-registry.php',
 			'tracking/class-claim-lock.php',
 			'server-side/class-dispatcher.php',
@@ -186,6 +188,123 @@ final class QueueProcessTest extends TestCase {
 			$this->assertSame( 'consent_unresolved', $row['last_error'] );
 		}
 		$this->assertSame( 1, $this->failure_codes()['queue_consent_unresolved'] ?? 0 );
+	}
+
+	private const OLD_URL = 'https://collector.test/a';
+	private const NEW_URL = 'https://collector.test/corrected?tag=100%25&x=1';
+
+	/** Queue one event through the real live-send path, so the row holds what production stores. */
+	private function queue_live( string $id, string $adapter = 'generic' ): int {
+		$GLOBALS['ct_delivery_settings']['adapter'] = $adapter;
+		$result                                     = Dispatcher::dispatch( ct_delivery_event( $id ) );
+		$this->assertTrue( $result->meta['queued'] ?? false );
+		return (int) array_key_last( $GLOBALS['wpdb']->rows );
+	}
+
+	/** Put a row in the dead-letter state, as five failed attempts leave it. */
+	private function dead_letter( \Delivery_Wpdb $wpdb, int $id ): void {
+		$wpdb->rows[ $id ]['status']     = 'failed';
+		$wpdb->rows[ $id ]['attempts']   = Queue::MAX_ATTEMPTS;
+		$wpdb->rows[ $id ]['last_error'] = 'http_error';
+	}
+
+	private function reset_http( int $status ): void {
+		$GLOBALS['ct_http'] = array(
+			'attempts' => 0,
+			'status'   => $status,
+			'urls'     => array(),
+		);
+	}
+
+	/** @dataProvider adapter_keys */
+	public function test_manual_retry_sends_to_the_corrected_endpoint( string $adapter, string $stored_name ): void {
+		$wpdb = $this->boot();
+		$id   = $this->queue_live( 'fix-1', $adapter );
+		$this->assertSame( $stored_name, $wpdb->rows[ $id ]['adapter'] );
+		$this->assertSame( self::OLD_URL, $wpdb->rows[ $id ]['endpoint'] );
+		$this->dead_letter( $wpdb, $id );
+		$this->reset_http( 200 );
+		$GLOBALS['ct_delivery_settings']['endpoint_url'] = self::NEW_URL;
+
+		$this->assertSame( 1, Queue::requeue_failed() );
+		$this->assertSame( 'pending', $wpdb->rows[ $id ]['status'] );
+		$this->assertSame( 0, $wpdb->rows[ $id ]['attempts'] );
+		$this->assertSame( 'http_error', $wpdb->rows[ $id ]['last_error'] );
+		Queue::process();
+
+		$this->assertSame( array( self::NEW_URL ), $GLOBALS['ct_http']['urls'] );
+		$this->assertSame( array(), $wpdb->rows );
+	}
+
+	/** Setting key and the adapter name stored on the row; `generic` is the one where they differ. */
+	public static function adapter_keys(): array {
+		return array(
+			'generic' => array( 'generic', 'generic_collector' ),
+			'sgtm'    => array( 'sgtm', 'sgtm' ),
+		);
+	}
+
+	public function test_automatic_retry_keeps_the_stored_endpoint(): void {
+		$wpdb = $this->boot();
+		$id   = $this->queue_live( 'auto-1' );
+		$dead = $this->queue_live( 'auto-2' );
+		$this->dead_letter( $wpdb, $dead );
+		$wpdb->rows[ $id ]['next_attempt_at'] = gmdate( 'Y-m-d H:i:s', time() - 5 );
+		$this->reset_http( 503 );
+		$GLOBALS['ct_delivery_settings']['endpoint_url'] = self::NEW_URL;
+
+		Queue::process();
+		$this->assertSame( array( self::OLD_URL ), $GLOBALS['ct_http']['urls'] );
+		$this->assertSame( self::OLD_URL, $wpdb->rows[ $id ]['endpoint'] );
+
+		// A manual replay of another row leaves the pending one alone.
+		$this->assertSame( 1, Queue::requeue_failed() );
+		$this->assertSame( self::OLD_URL, $wpdb->rows[ $id ]['endpoint'] );
+		$this->assertSame( self::NEW_URL, $wpdb->rows[ $dead ]['endpoint'] );
+	}
+
+	public function test_manual_retry_without_a_configured_endpoint_keeps_the_stored_one(): void {
+		$wpdb = $this->boot();
+		$id   = $this->queue_live( 'none-1' );
+		$this->dead_letter( $wpdb, $id );
+		$this->reset_http( 200 );
+		$GLOBALS['ct_delivery_settings']['endpoint_url'] = '';
+
+		$this->assertSame( 1, Queue::requeue_failed() );
+		$this->assertSame( self::OLD_URL, $wpdb->rows[ $id ]['endpoint'] );
+		Queue::process();
+
+		$this->assertSame( array( self::OLD_URL ), $GLOBALS['ct_http']['urls'] );
+	}
+
+	public function test_manual_retry_keeps_the_stored_endpoint_of_another_adapter(): void {
+		$wpdb  = $this->boot();
+		$other = $this->queue_live( 'other-1', 'sgtm' );
+		$same  = $this->queue_live( 'same-1', 'generic' );
+		$this->dead_letter( $wpdb, $other );
+		$this->dead_letter( $wpdb, $same );
+		$this->reset_http( 200 );
+		$GLOBALS['ct_delivery_settings']['endpoint_url'] = self::NEW_URL;
+
+		$this->assertSame( 2, Queue::requeue_failed(), 'Both rows are requeued, whatever their adapter.' );
+		$this->assertSame( 'sgtm', $wpdb->rows[ $other ]['adapter'] );
+		$this->assertSame( self::OLD_URL, $wpdb->rows[ $other ]['endpoint'] );
+		$this->assertSame( self::NEW_URL, $wpdb->rows[ $same ]['endpoint'] );
+	}
+
+	public function test_manual_retry_updates_only_the_oldest_rows_within_the_limit(): void {
+		$wpdb = $this->boot();
+		$ids  = array( $this->queue_live( 'limit-1' ), $this->queue_live( 'limit-2' ), $this->queue_live( 'limit-3' ) );
+		foreach ( $ids as $id ) {
+			$this->dead_letter( $wpdb, $id );
+		}
+		$beyond = $wpdb->rows[ $ids[2] ];
+		$GLOBALS['ct_delivery_settings']['endpoint_url'] = self::NEW_URL;
+
+		$this->assertSame( 2, Queue::requeue_failed( 2 ) );
+		$this->assertSame( self::NEW_URL, $wpdb->rows[ $ids[0] ]['endpoint'] );
+		$this->assertSame( self::NEW_URL, $wpdb->rows[ $ids[1] ]['endpoint'] );
+		$this->assertSame( $beyond, $wpdb->rows[ $ids[2] ], 'A row beyond the limit is untouched.' );
 	}
 
 	public function test_cleanup_counts_pending_rows_it_expires(): void {
