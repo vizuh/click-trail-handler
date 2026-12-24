@@ -312,6 +312,9 @@ On WordPress 6.9 and later, yes, once an administrator turns on ClickTrail > Set
 * Fix: the Diagnostics Conflict Scan no longer stops with a PHP error on sites with Gravity Forms, Formidable Forms or Forminator, and no longer flags correctly set-up Gravity Forms and WPForms fields.
 * Fix: link previews from VK and the W3C validator are recognised as bots.
 * Notice: after the first attributed conversion, administrators see a one-time request to review ClickTrail on WordPress.org. Dismiss hides it for good, and it stops showing after 14 days.
+* Fix: deleting the plugin removes all ClickTrail fields from WooCommerce and Easy Digital Downloads orders; five used to stay behind.
+* Fix: turning off form capture for a form plugin also stops its browser events, and "Retry Failed Deliveries" uses the Collector URL you have configured now.
+* Fix: consent cookies that hold a simple value such as `1`, `yes` or `0` are read the same way in the browser and on the server.
 * Fix: form adapters load reliably, the Conflict Scan and setup wizard share one cache plugin list, and many smaller fixes; see the full changelog.
 
 = 1.16.0 =
