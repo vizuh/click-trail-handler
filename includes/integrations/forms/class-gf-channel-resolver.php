@@ -301,6 +301,16 @@ class Gf_Channel_Resolver {
 	}
 
 	/**
+	 * Whether a utm_medium value marks a visit as paid.
+	 *
+	 * @param string $medium Raw utm_medium.
+	 * @return bool
+	 */
+	public static function is_paid_medium( string $medium ): bool {
+		return in_array( strtolower( trim( $medium ) ), self::PAID_MEDIUMS, true );
+	}
+
+	/**
 	 * Ad-network label for a paid visit's utm_source.
 	 *
 	 * Mirror of `paidLabelFromSource()` in `assets/js/clicutcl-attribution.js`: a

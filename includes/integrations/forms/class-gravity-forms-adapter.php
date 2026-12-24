@@ -288,7 +288,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	protected function submission_channel( array $payload ) {
 		$channel = isset( $payload['lt_channel'] ) && is_scalar( $payload['lt_channel'] ) && '' !== (string) $payload['lt_channel']
 			? (string) $payload['lt_channel']
-			: $this->resolve_channel_fallback( $payload );
+			: $this->last_touch_channel_fallback( $payload );
 
 		return (string) apply_filters( 'clicutcl_gf_channel_label', $channel, $payload, array(), $this->refreshing_form );
 	}
@@ -345,7 +345,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		}
 
 		if ( empty( $payload['lt_channel'] ) ) {
-			$payload['lt_channel'] = $this->resolve_channel_fallback( $payload );
+			$payload['lt_channel'] = $this->last_touch_channel_fallback( $payload );
 		}
 
 		$payload['lt_channel'] = (string) apply_filters(
@@ -374,6 +374,74 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		foreach ( $meta as $key => $value ) {
 			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
 		}
+	}
+
+	/**
+	 * Last-touch channel for a cookie without `lt_channel`.
+	 *
+	 * The `lt_*` keys decide, as on every other adapter. Unprefixed click IDs are read only when the
+	 * last touch leaves the network open: cookies from before the prefixed click IDs, and visits that
+	 * arrive with a cross-domain token, have no `lt_<click id>`. A payload with no `lt_*` value at all
+	 * records a single touch, which is then also the last one.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return string Channel label.
+	 */
+	private function last_touch_channel_fallback( array $payload ): string {
+		$has_last_touch = false;
+		foreach ( $payload as $key => $value ) {
+			if ( 0 === strpos( (string) $key, 'lt_' ) && ! empty( $value ) ) {
+				$has_last_touch = true;
+				break;
+			}
+		}
+		if ( ! $has_last_touch ) {
+			return $this->resolve_channel_fallback( $payload );
+		}
+
+		$channel = parent::submission_channel( $payload );
+		if ( ! in_array( $channel, array( 'Unknown', 'Paid Search', 'Paid Social' ), true ) ) {
+			return $channel;
+		}
+
+		return $this->resolve_channel_fallback( $this->signals_not_from_first_touch( $payload ) );
+	}
+
+	/**
+	 * Unprefixed signals of a payload that are not known to belong to the first touch, together with
+	 * the source and medium of the last touch.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return array Resolver payload without `ft_*` / `lt_*` keys.
+	 */
+	private function signals_not_from_first_touch( array $payload ): array {
+		$source       = (string) ( $payload['lt_source'] ?? '' );
+		$medium       = (string) ( $payload['lt_medium'] ?? '' );
+		$first_medium = (string) ( $payload['ft_medium'] ?? '' );
+
+		$signals = array();
+		foreach ( $payload as $key => $value ) {
+			if ( 1 === preg_match( '/^[fl]t_/', (string) $key ) ) {
+				continue;
+			}
+			// `Attribution_Provider` copies a first-touch click ID to the unprefixed key.
+			if ( isset( $payload[ 'ft_' . $key ] ) && $payload[ 'ft_' . $key ] === $value ) {
+				continue;
+			}
+			$signals[ $key ] = $value;
+		}
+
+		// Paid first touch, unpaid last touch: an ad click ID came with the first. Mailchimp IDs mark email.
+		if ( '' !== $medium && ! Gf_Channel_Resolver::is_paid_medium( $medium ) && Gf_Channel_Resolver::is_paid_medium( $first_medium ) ) {
+			$signals = array_intersect_key( $signals, array_flip( array( 'mc_cid', 'mc_eid' ) ) );
+		}
+
+		if ( '' !== $source || '' !== $medium ) {
+			$signals['utm_source'] = $source;
+			$signals['utm_medium'] = $medium;
+		}
+
+		return $signals;
 	}
 
 	/**

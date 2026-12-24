@@ -335,9 +335,18 @@ cookie sent with the submit (`derived_values()`), only when the form carries one
   (`/` for a bare host, `(not set)` when empty or unparsable). Examples: `Google Ads / spring-sale / /landing`,
   `Google Organic / (not set) / /blog/post/`, `Unknown / (not set) / /`. A campaign containing ` / ` is kept as is
   (the summary is for people, not for parsing). Capped at 255 bytes without splitting a character.
-- Gravity Forms: `ct_channel` is computed like the `ct_lt_channel` entry meta: `lt_channel`, else the adapter's
-  resolver fallback, then the `clicutcl_gf_channel_label` filter (called with an empty `$entry`, because
-  `gform_pre_submission` runs before the entry exists).
+- Gravity Forms: `ct_channel` is computed like the `ct_lt_channel` entry meta: `lt_channel`, else the last-touch
+  fallback below, then the `clicutcl_gf_channel_label` filter (called with an empty `$entry`, because
+  `gform_pre_submission` runs before the entry exists). `ct_ft_channel` keeps its own fallback on the
+  unprefixed and `ft_*` keys.
+  - The `lt_*` keys decide, as on every adapter. No `ft_*` value sets the label while the cookie has any
+    `lt_*` value.
+  - When they give only `Unknown`, `Paid Search` or `Paid Social`, unprefixed click IDs are read too (a visit that
+    arrived with a cross-domain token has no `lt_channel` and no `lt_<click id>`). A click ID equal to its `ft_*`
+    copy is skipped, and so is every ad click ID when the first touch was paid and the last touch names an unpaid
+    medium.
+  - A cookie with no `lt_*` value at all records one touch, so its unprefixed and `ft_*` keys are used.
+  - Entries saved before this rule keep the label they were stored with.
 - Posted values for the two fields are always ignored. No cookie, no consent (`refresh_allowed()` false) or a
   consent-blocked submit: both blank, even with `ct_fill_source=js`.
 - Rendered HTML for both is always empty, even when `clicutcl_render_server_attribution_values` opts in.
