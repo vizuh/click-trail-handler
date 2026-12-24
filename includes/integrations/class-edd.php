@@ -105,9 +105,10 @@ class Edd {
 		foreach ( Attribution_Provider::get_payload() as $key => $value ) {
 			$meta_key = '_clicutcl_' . sanitize_key( (string) $key );
 
-			// The provider sanitizes values but does not allowlist keys. Only keys the
-			// export, erase and retention lifecycle manage are ever written.
-			if ( ! is_scalar( $value ) || ! Woo_Order_Privacy::is_managed_meta_key( $meta_key ) ) {
+			// The cookie payload is client-controlled and the provider does not allowlist keys:
+			// write only attribution keys the privacy lifecycle manages, never plugin state such as
+			// the consent snapshot just stored or the sent marker.
+			if ( ! is_scalar( $value ) || ! Woo_Order_Privacy::is_attribution_meta_key( $meta_key ) ) {
 				continue;
 			}
 
@@ -603,15 +604,12 @@ class Edd {
 		foreach ( (array) edd_get_order_meta( $order_id ) as $key => $values ) {
 			$key   = (string) $key;
 			$value = is_array( $values ) ? reset( $values ) : $values;
-			if ( 0 !== strpos( $key, '_clicutcl_' ) || ! is_scalar( $value ) || ! Woo_Order_Privacy::is_managed_meta_key( $key ) ) {
+			// Plugin state (consent, sent markers, `_clicutcl_woo_*`) and unknown keys never leave as attribution.
+			if ( ! is_scalar( $value ) || ! Woo_Order_Privacy::is_attribution_meta_key( $key ) ) {
 				continue;
 			}
 
 			$field = substr( $key, 10 );
-			if ( in_array( $field, array( 'tracking_sent', 'consent' ), true ) ) {
-				continue;
-			}
-
 			if ( 0 === strpos( $field, 'ft_' ) ) {
 				$attribution['first_touch'][ substr( $field, 3 ) ] = (string) $value;
 			} elseif ( 0 === strpos( $field, 'lt_' ) ) {

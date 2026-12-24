@@ -264,6 +264,89 @@ namespace {
 			}
 		}
 
+		/**
+		 * EDD twin of WooCommerceConsentBoundaryTest::test_cookie_payload_cannot_write_control_or_unknown_order_meta_keys().
+		 */
+		public function test_cookie_payload_cannot_write_control_or_unknown_order_meta_keys(): void {
+			$_COOKIE['attribution'] = wp_json_encode(
+				array(
+					'ft_source'                     => 'google',
+					'gclid'                         => 'cookie-click-id',
+					'tracking_sent'                 => 'yes',
+					'consent'                       => '{"marketing":true,"forged":true}',
+					'woo_trace_snapshot'            => 'forged-trace',
+					'woo_milestone_sent_order_paid' => '2020-01-01 00:00:00',
+					'foo'                           => 'bar',
+					'ft_foo'                        => 'bar',
+					'lt_bar'                        => 'baz',
+				)
+			);
+
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+
+			$meta = $this->meta();
+			$this->assertSame( 'google', $meta['_clicutcl_ft_source'] );
+			$this->assertSame( 'cookie-click-id', $meta['_clicutcl_gclid'] );
+			$snapshot = json_decode( (string) $meta[ Edd::CONSENT_META_KEY ], true );
+			$this->assertIsArray( $snapshot );
+			$this->assertArrayNotHasKey( 'forged', $snapshot, 'The checkout consent snapshot must not be overwritten by a cookie key.' );
+			$this->assertSame( 1, $snapshot['schema_version'] ?? null );
+			foreach ( array( '_clicutcl_tracking_sent', '_clicutcl_woo_trace_snapshot', '_clicutcl_woo_milestone_sent_order_paid', '_clicutcl_foo', '_clicutcl_ft_foo', '_clicutcl_lt_bar' ) as $key ) {
+				$this->assertArrayNotHasKey( $key, $meta, $key . ' must not be written from the cookie payload.' );
+			}
+
+			$this->decode_push( $this->receipt() );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'A forged sent marker must not suppress the purchase.' );
+		}
+
+		public function test_every_mapped_attribution_field_in_the_cookie_is_stored(): void {
+			$cookie = array();
+			foreach ( \CLICUTCL\Core\Attribution_Provider::get_field_mapping() as $field ) {
+				$cookie[ $field ] = in_array( $field, array( 'session_count', 'session_number' ), true ) ? 3 : 'v-' . $field;
+			}
+			$_COOKIE['attribution'] = wp_json_encode( $cookie );
+			$_COOKIE['ct_session']  = wp_json_encode( array( 'session_id' => 'session-1' ) );
+
+			$expected = \CLICUTCL\Core\Attribution_Provider::get_payload();
+			$this->assertSame( 'visitor-1', $expected['visitor_id'] );
+			$this->assertSame( 'session-1', $expected['session_id'] );
+			$this->assertSame( array(), array_diff( array_keys( $cookie ), array_keys( $expected ) ), 'The provider payload carries the whole mapping.' );
+
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+
+			$stored = $this->meta();
+			unset( $stored[ Edd::CONSENT_META_KEY ] );
+			$wanted = array();
+			foreach ( $expected as $field => $value ) {
+				$wanted[ '_clicutcl_' . $field ] = (string) $value;
+			}
+			ksort( $stored );
+			ksort( $wanted );
+			$this->assertSame( $wanted, $stored );
+		}
+
+		public function test_receipt_sends_only_known_attribution_from_an_order_tampered_before_the_allowlist(): void {
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ] += array(
+				'_clicutcl_ft_foo'                         => 'forged-ft',
+				'_clicutcl_lt_bar'                         => 'forged-lt',
+				'_clicutcl_woo_trace_snapshot'             => 'forged-trace',
+				'_clicutcl_woo_milestone_sent_order_paid' => 'forged-milestone',
+			);
+
+			$output = $this->receipt();
+
+			$this->assertStringNotContainsString( 'forged-', $output, 'dataLayer push.' );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$attribution = $GLOBALS['clicktrail_test_dispatches'][0]['attribution'];
+			$this->assertStringNotContainsString( 'forged-', (string) wp_json_encode( $attribution ), 'Server payload.' );
+			$this->assertArrayNotHasKey( 'consent', $attribution );
+			$this->assertSame( 'google', $attribution['first_touch']['source'] );
+			$this->assertSame( 'GCLID-1', $attribution['last_touch']['gclid'] );
+			$this->assertSame( 'GCLID-1', $attribution['gclid'] );
+			$this->assertSame( 'visitor-1', $attribution['visitor_id'] );
+		}
+
 		public function test_stored_values_survive_the_slash_round_trip_of_core_metadata(): void {
 			$_COOKIE['attribution'] = wp_json_encode( array( 'lt_landing_page' => '/p?q=a\\b' ) );
 
