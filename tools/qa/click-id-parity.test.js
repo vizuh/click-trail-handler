@@ -192,17 +192,19 @@ const COPIES = {
   },
 
   // Merged with get_field_mapping(), which is what covers the paid markers (specs/016 plan,
-  // Summary). Without Attribution_Provider loaded they are not covered: unexplained.
+  // Summary). This list alone does not cover them, so uninstall.php, which has no autoloader, loads
+  // Attribution_Provider before the order purges (pinned by tests/unit/UninstallOrderMetaTest.php).
   'Woo order privacy, FALLBACK_ATTRIBUTION_META_KEYS': {
     list: () => withoutPrefix(phpList(read('includes/privacy/class-woo-order-privacy.php'), 'FALLBACK_ATTRIBUTION_META_KEYS'), '_clicutcl_'),
     omits: PAID_MARKERS,
     extras: ['sc_click_id'],
   },
 
-  // The extras are the Snapchat parameter names that reach a URL. Omissions: unexplained.
+  // Every captured key is stripped, so nothing is omitted. The extras are the other Snapchat
+  // parameter names that reach a URL. Behaviour: tests/unit/CanonicalTrackingParamsTest.php.
   'canonical URL clean-up, clicutcl_strip_tracking_params_from_url()': {
     list: () => quoted(only(body('includes/clicutcl-canonical.php', 'function clicutcl_strip_tracking_params_from_url(', '\n}\n'), /\$tracking_keys = array\(([^)]*)\);/g, 'canonical tracking keys')),
-    omits: NEVER_SELECTED.concat(PAID_MARKERS),
+    omits: [],
     extras: ['ScCid', 'sc_click_id'],
   },
 

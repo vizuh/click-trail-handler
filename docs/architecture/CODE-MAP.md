@@ -41,7 +41,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/class-autoloader.php`
 - `includes/Core/class-attribution-cookie-reissue.php`: `Attribution_Cookie_Reissue`, the strict value check and `Set-Cookie` builder behind `POST /clicutcl/v2/cookie-refresh` (#141)
 - `includes/Core/class-cookie-scope.php`: `Cookie_Scope::resolve()`, the single resolver for the `cookieDomain` localized to the four front-end scripts
-- `includes/clicutcl-canonical.php`
+- `includes/clicutcl-canonical.php`: removes tracking parameters from the core and Yoast canonical URL
 
 ### Admin
 

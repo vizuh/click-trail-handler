@@ -1053,6 +1053,10 @@ GA4 is separate. GA4 reads the referrer itself, so the return page starts a GA4 
 
 See also: [Cross-Domain Limitations](../guides/IMPLEMENTATION-PLAYBOOK.md#cross-domain-limitations) in the Implementation Playbook.
 
+## Canonical URL Clean-Up
+
+`includes/clicutcl-canonical.php` runs on the core `get_canonical_url` filter and Yoast's `wpseo_canonical` filter (priority 20) and removes these query parameters from the URL it receives: the captured `utm_*` parameters, every captured click ID and paid marker, the Snapchat names `ScCid` and `sc_click_id`, and `campaign_id`, `adgroup_id`, `ad_id` and `target_id`. Names are matched exactly, including letter case. Other parameters keep their order and values. The click-ID part of the list is compared with the captured set by `tools/qa/click-id-parity.test.js`.
+
 ## WhatsApp
 
 Supported hosts (and the `whatsapp://` protocol):
