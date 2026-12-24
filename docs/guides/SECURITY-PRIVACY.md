@@ -266,6 +266,8 @@ the WhatsApp reference rows: a value equal to the requested email (whole value, 
 salted hash. Paging is unchanged: the exporter pages over the candidate query and reports `done` from the fetched page, and
 the eraser scans candidates by `id` cursor, skipping look-alike rows, until it has a page of exact matches or reaches the end of the table.
 
+Queued events are erased but not listed in a personal data export: the exporter does not read `clicutcl_queue`.
+
 Queue matching covers the whole payload, whatever the field. A payload that contains the SHA-256 of the email is
 deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are read 50 at a time and checked in PHP.
 
