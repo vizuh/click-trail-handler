@@ -420,7 +420,7 @@ function testNoGrantUndoesAnotherSourcesRefusal() {
 }
 
 function testStoredDefaultGrantIsNoDecision() {
-  ['mode-default-granted', 'timeout-fallback-granted', 'storage:timeout-fallback-granted', 'storage:storage:mode-default-granted', 'server-cookie'].forEach((source) => {
+  ['mode-default-granted', 'timeout-fallback-granted', 'storage:timeout-fallback-granted', 'storage:storage:mode-default-granted', 'server-cookie', 'gcm-datalayer'].forEach((source) => {
     const storage = new Storage();
     storage.setItem('ct_consent_v1', envelope(true, source));
     const stored = timedContext(storage, Object.create(null), { cmpSource: 'cookiebot' });
@@ -468,12 +468,46 @@ function testDefaultsNeverCrossTabsOverADecision() {
   assert.strictEqual(answered.window.ClickTrailConsent.isGranted(), false, 'a newer default from another tab must not undo a refusal');
 }
 
+function testGoogleConsentCommands() {
+  const command = (...args) => { const list = { length: args.length }; args.forEach((arg, i) => { list[i] = arg; }); return list; };
+  const values = (state) => ({ ad_storage: state, analytics_storage: state });
+  const gtm = (entries, config = {}, storage = new Storage(), jar = Object.create(null)) => timedContext(storage, jar, Object.assign({ cmpSource: 'gtm' }, config), (w) => { w.dataLayer = entries; });
+
+  const granted = gtm([command('consent', 'default', values('granted'))]);
+  assert.strictEqual(granted.window.ClickTrailConsent.isResolved(), false, 'a granted default is no decision');
+  granted.expire();
+  assert.strictEqual(granted.window.ClickTrailConsent.isGranted(), false, 'without an update the strict timeout applies');
+
+  const regional = gtm([
+    command('consent', 'default', Object.assign({ region: ['US'] }, values('granted'))),
+    command('consent', 'default', values('denied'))
+  ]);
+  assert.strictEqual(regional.window.ClickTrailConsent.isGranted(), false, 'a default for one region must not grant everywhere');
+  assert.strictEqual(regional.window.ClickTrailConsent.getState().source, 'gcm-default-denied');
+  regional.window.ClickTrailConsent.update(ACCEPT, 'plugin-banner');
+  assert.strictEqual(regional.window.ClickTrailConsent.isGranted(), true, 'a denied default must not block a later decision');
+
+  const relaxed = gtm([command('consent', 'default', values('denied'))], { fallbackGranted: true });
+  relaxed.expire();
+  assert.strictEqual(relaxed.window.ClickTrailConsent.isGranted(), false, 'a denied default stays denied where consent is not required');
+
+  const updated = gtm([command('consent', 'default', values('denied')), command('consent', 'update', values('granted'))]);
+  assert.strictEqual(updated.window.ClickTrailConsent.isGranted(), true, 'an update after a denied default counts');
+  const withdrawn = gtm([command('consent', 'update', values('granted')), command('consent', 'update', { ad_storage: 'denied' })]);
+  assert.strictEqual(withdrawn.window.ClickTrailConsent.isGranted(), false, 'the last update wins');
+
+  const storage = new Storage();
+  storage.setItem('ct_consent_v1', envelope(true, 'timeout-fallback-granted'));
+  assert.strictEqual(gtm([command('consent', 'update', values('denied'))], { fallbackGranted: true }, storage).window.ClickTrailConsent.isGranted(), false, 'a stored default grant must not block an update');
+}
+
 let failures = 0;
 [
   testBannerAnswersReplaceDefaults,
   testNoGrantUndoesAnotherSourcesRefusal,
   testStoredDefaultGrantIsNoDecision,
-  testDefaultsNeverCrossTabsOverADecision
+  testDefaultsNeverCrossTabsOverADecision,
+  testGoogleConsentCommands
 ].forEach((test) => {
   try {
     test();

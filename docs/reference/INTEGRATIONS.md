@@ -750,6 +750,11 @@ CookieYes and WP Consent API (#245):
   `WpConsentApiCookiesTest` (registration against the storage inventory). Not run against a real CookieYes or WP
   Consent API install.
 
+Google Consent Mode (`gtm` and `auto`): only `gtag('consent', 'update', ...)` commands, `consent_update` pushes and the
+`ct:gtmConsentUpdate` event are decisions, and the last update wins. `gtag('consent', 'default', ...)` is the state
+before anyone chose: a granted default never grants marketing; a denied one, for any `region`, is applied as a default
+refusal (`gcm-default-denied`) until a decision arrives, also where consent is not required.
+
 Implementation note:
 
 - teams should choose one consent source of truth and wire ClickTrail to that source, rather than trying to let multiple CMP paths compete at runtime

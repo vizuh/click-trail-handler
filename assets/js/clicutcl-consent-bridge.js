@@ -39,11 +39,11 @@
     var CONSENT_STORAGE_KEY = String(CONFIG.storageKey || 'ct_consent_v1');
 
     // States nobody chose. They stand in until a visitor or CMP decision arrives and never outrank one.
-    var DEFAULT_SOURCES = ['mode-default-granted', 'timeout-fallback-granted', 'timeout-fallback-denied'];
+    var DEFAULT_SOURCES = ['mode-default-granted', 'timeout-fallback-granted', 'timeout-fallback-denied', 'gcm-default-denied'];
 
     // Grants with these stored sources can be defaults too: 1.8.13 to 1.10.0 stored no source (later rewritten as
-    // `server-cookie`).
-    var UNVERIFIED_SOURCES = ['', 'server-cookie'];
+    // `server-cookie`), and releases before 2.0.0 stored a gtag default command as `gcm-datalayer`.
+    var UNVERIFIED_SOURCES = ['', 'server-cookie', 'gcm-datalayer'];
 
     // Another tab's decision arrives as `storage:<source>`, and older versions stored that prefix.
     function baseSource(source) {
@@ -311,7 +311,7 @@
     // Sources that report a CMP's state, which they also repeat on every page load.
     var CMP_SOURCES = [
         'cookiebot', 'onetrust', 'complianz', 'complianz-sync', 'cookieyes', 'wp-consent-api',
-        'gcm-datalayer', 'gcm-datalayer-push', 'gcm-event'
+        'gcm-datalayer-update', 'gcm-datalayer-push', 'gcm-event'
     ];
 
     // The configured source decides. In `auto` neither the banner nor a detected CMP is configured, so a grant
@@ -676,28 +676,14 @@
         return typeof window.wp_has_consent === 'function' || typeof window.consent_api !== 'undefined';
     }
 
-    function extractGcmState(entry, key) {
-        if (!entry) return null;
-
-        // gtag push style: ['consent', 'update', {...}]
-        if (Array.isArray(entry) && entry[0] === 'consent' && entry[2] && typeof entry[2][key] !== 'undefined') {
-            return entry[2][key] === 'granted';
+    // Consent values of a dataLayer entry: gtag('consent', <command>, {...}) or an event-shaped push.
+    function readGcmEntry(entry) {
+        if (!entry || typeof entry !== 'object') return null;
+        if (entry[0] === 'consent' || entry.event === 'consent') {
+            if (!entry[2] || typeof entry[2] !== 'object') return null;
+            return { isDefault: entry[1] === 'default', values: entry[2] };
         }
-
-        // object style fallback
-        if (typeof entry === 'object' && entry !== null) {
-            if (entry[0] === 'consent' && entry[2] && typeof entry[2][key] !== 'undefined') {
-                return entry[2][key] === 'granted';
-            }
-            if (entry.event === 'consent' && entry[2] && typeof entry[2][key] !== 'undefined') {
-                return entry[2][key] === 'granted';
-            }
-            if (entry.event === 'consent_update' && typeof entry[key] !== 'undefined') {
-                return entry[key] === 'granted';
-            }
-        }
-
-        return null;
+        return entry.event === 'consent_update' ? { isDefault: false, values: entry } : null;
     }
 
     function tryGoogleConsentMode() {
@@ -705,19 +691,39 @@
         var dl = window.dataLayer;
         var targetKey = String(CONFIG.gtmConsentKey || 'analytics_storage');
 
-        function readState(entry) {
-            var analytics = extractGcmState(entry, targetKey);
-            var marketing = extractGcmState(entry, 'ad_storage');
-            if (analytics === null && marketing === null) return null;
-            return { analytics: analytics === true, marketing: marketing === true };
+        // `update` commands are the CMP's decision; a later one replaces the keys it names. A `default` command is
+        // the state before anyone chose: a granted one never grants marketing, and a denied one stands in as a
+        // default refusal, whatever its `region`, because the browser does not know the visitor's region.
+        function readState(entries) {
+            var updated = {};
+            var defaults = {};
+            for (var i = 0; i < entries.length; i++) {
+                var command = readGcmEntry(entries[i]);
+                if (!command) continue;
+                [targetKey, 'ad_storage'].forEach(function (key) {
+                    if (typeof command.values[key] === 'undefined') return;
+                    var granted = command.values[key] === 'granted';
+                    if (!command.isDefault) updated[key] = granted;
+                    else defaults[key] = granted && defaults[key] !== false;
+                });
+            }
+            if (Object.keys(updated).length) {
+                return { decision: { analytics: updated[targetKey] === true, marketing: updated.ad_storage === true } };
+            }
+            return {
+                decision: null,
+                deniedByDefault: defaults[targetKey] === false || defaults.ad_storage === false,
+                analyticsByDefault: defaults[targetKey] === true
+            };
         }
 
-        for (var i = 0; i < dl.length; i++) {
-            var state = readState(dl[i]);
-            if (state !== null) {
-                resolve(state, 'gcm-datalayer');
-                return true;
-            }
+        var initial = readState(dl);
+        if (initial.decision) {
+            // Pages repeat this command on load, so a grant may not undo another source's stored refusal.
+            var force = configuredSource() === 'gtm' || !initial.decision.marketing || baseSource(authoritativeSource).indexOf('gcm-') === 0;
+            resolve(initial.decision, 'gcm-datalayer-update', force);
+        } else if (initial.deniedByDefault) {
+            resolveDefault({ marketing: false, analytics: !!CONFIG.fallbackGranted && initial.analyticsByDefault }, 'gcm-default-denied');
         }
 
         // Optional bridge from external code (for custom integrations).
@@ -738,13 +744,11 @@
             var self = this;
             if (!self) return;
 
-            var state = readState(self);
-            if (state !== null) {
-                resolve(state, 'gcm-datalayer-push', true);
+            var state = readState([self]);
+            if (state.decision) {
+                resolve(state.decision, 'gcm-datalayer-push', true);
             }
         });
-
-        return false;
     }
 
     function startTimeoutFallback() {
