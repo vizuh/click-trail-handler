@@ -1,0 +1,349 @@
+<?php
+/**
+ * Privacy erase of the delivery queue removes the subject's rows and nobody else's.
+ *
+ * The queue payload is a JSON event that normally holds the SHA-256 of the email, and can hold the raw
+ * address inside other values (a landing page URL, free text, a prefixed trail ID). A substring match for
+ * `b@x.com` also hits `bob@x.com`, so rows are verified in PHP before they are deleted.
+ *
+ * `$wpdb` is an in-memory fake that evaluates the LIKE patterns the handler sends, case-insensitively.
+ *
+ * @package ClickTrail
+ */
+
+declare(strict_types=1);
+
+namespace {
+	if ( ! defined( 'CLICUTCL_DIR' ) ) {
+		define( 'CLICUTCL_DIR', dirname( __DIR__, 2 ) . '/' );
+	}
+	if ( ! defined( 'ARRAY_A' ) ) {
+		define( 'ARRAY_A', 'ARRAY_A' );
+	}
+
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/database/class-whatsapp-ref-store.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-edd-order-privacy.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-privacy-handler.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-event.php';
+
+	if ( ! function_exists( 'esc_sql' ) ) {
+		function esc_sql( $value ) {
+			return $value;
+		}
+	}
+	if ( ! function_exists( 'email_exists' ) ) {
+		function email_exists( $email ) {
+			return $GLOBALS['clicktrail_test_email_users'][ strtolower( (string) $email ) ] ?? false;
+		}
+	}
+
+	use CLICUTCL\Privacy\Privacy_Handler;
+	use CLICUTCL\Server_Side\Event;
+	use PHPUnit\Framework\TestCase;
+
+	/**
+	 * In-memory `$wpdb` where only the queue table exists.
+	 */
+	final class Fake_Queue_Wpdb {
+		public string $prefix     = 'wp_';
+		public string $last_error = '';
+		/** @var array<int,string> Payload by row ID, ascending. */
+		public array $rows         = array();
+		public int $selects        = 0;
+		public int $largest_page   = 0;
+		public bool $fail_selects  = false;
+		public bool $fail_deletes  = false;
+
+		public function esc_like( string $text ): string {
+			return addcslashes( $text, '_%\\' );
+		}
+
+		public function prepare( string $query, ...$args ): array {
+			if ( 1 === count( $args ) && is_array( $args[0] ) ) {
+				$args = $args[0];
+			}
+			if ( false !== strpos( $query, ' FROM %i ' ) ) {
+				$query = str_replace( ' FROM %i ', ' FROM ' . array_shift( $args ) . ' ', $query );
+			}
+			return array(
+				'sql'  => $query,
+				'args' => $args,
+			);
+		}
+
+		public function get_var( $q ) {
+			return 'wp_clicutcl_queue' === ( $q['args'][0] ?? '' ) ? 'wp_clicutcl_queue' : null;
+		}
+
+		private function like( string $value, string $pattern ): bool {
+			$regex = '';
+			$chars = str_split( $pattern );
+			for ( $i = 0, $n = count( $chars ); $i < $n; $i++ ) {
+				if ( '\\' === $chars[ $i ] && $i + 1 < $n ) {
+					$regex .= preg_quote( $chars[ ++$i ], '/' );
+				} elseif ( '%' === $chars[ $i ] ) {
+					$regex .= '.*';
+				} else {
+					$regex .= '_' === $chars[ $i ] ? '.' : preg_quote( $chars[ $i ], '/' );
+				}
+			}
+			return 1 === preg_match( '/^' . $regex . '$/is', $value );
+		}
+
+		/**
+		 * @param string[] $patterns
+		 * @return array<int,string>
+		 */
+		private function matching( array $patterns ): array {
+			return array_filter(
+				$this->rows,
+				function ( string $payload ) use ( $patterns ): bool {
+					foreach ( $patterns as $pattern ) {
+						if ( $this->like( $payload, $pattern ) ) {
+							return true;
+						}
+					}
+					return false;
+				}
+			);
+		}
+
+		public function get_results( array $q, $output = null ): array {
+			if ( false === strpos( $q['sql'], 'FROM wp_clicutcl_queue' ) ) {
+				return array();
+			}
+			++$this->selects;
+			$this->last_error = $this->fail_selects ? 'Lost connection' : '';
+			if ( $this->fail_selects ) {
+				return array();
+			}
+			$last  = (int) $q['args'][0];
+			$limit = (int) end( $q['args'] );
+			$out   = array();
+			foreach ( $this->matching( array_slice( $q['args'], 1, -1 ) ) as $id => $payload ) {
+				if ( $id > $last && count( $out ) < $limit ) {
+					$out[] = array(
+						'id'      => (string) $id,
+						'payload' => $payload,
+					);
+				}
+			}
+			$this->largest_page = max( $this->largest_page, count( $out ) );
+			return $out;
+		}
+
+		public function query( array $q ) {
+			if ( 0 !== strpos( $q['sql'], 'DELETE FROM wp_clicutcl_queue' ) ) {
+				return 0;
+			}
+			if ( $this->fail_deletes ) {
+				return false;
+			}
+			$hits       = $this->matching( $q['args'] );
+			$this->rows = array_diff_key( $this->rows, $hits );
+			return count( $hits );
+		}
+
+		public function delete( string $table, array $where, $format = null ) {
+			if ( $this->fail_deletes ) {
+				return false;
+			}
+			$found = 'wp_clicutcl_queue' === $table && isset( $this->rows[ $where['id'] ] );
+			unset( $this->rows[ $where['id'] ] );
+			return $found ? 1 : 0;
+		}
+	}
+
+	/**
+	 * Class PrivacyQueueEraseTest
+	 *
+	 * @runTestsInSeparateProcesses
+	 * @preserveGlobalState disabled
+	 */
+	final class PrivacyQueueEraseTest extends TestCase {
+		private Fake_Queue_Wpdb $db;
+
+		protected function setUp(): void {
+			// Declared here, not at file level, so it only exists in this test's own process.
+			if ( ! function_exists( 'update_option' ) ) {
+				function update_option( $option, $value, $autoload = null ) {
+					$GLOBALS['clicktrail_test_options'][ $option ] = $value;
+					return true;
+				}
+			}
+
+			$this->db                               = new Fake_Queue_Wpdb();
+			$GLOBALS['wpdb']                        = $this->db;
+			$GLOBALS['clicktrail_test_email_users'] = array();
+			$GLOBALS['clicktrail_test_transients']  = array();
+			$GLOBALS['clicktrail_test_options']     = array();
+		}
+
+		private function queue_raw( string $payload ): int {
+			$id                    = count( $this->db->rows ) + 1;
+			$this->db->rows[ $id ] = $payload;
+			return $id;
+		}
+
+		private function queue( array $payload ): int {
+			return $this->queue_raw( (string) json_encode( $payload ) ); // wp_json_encode() passes no flags either.
+		}
+
+		private function erase( string $email ): array {
+			return ( new Privacy_Handler() )->erase_user_data( $email );
+		}
+
+		private function assert_erased( bool $expected, string $payload, string $email ): void {
+			$this->db->rows = array( 1 => $payload );
+			$result         = $this->erase( $email );
+			$this->assertSame( $expected ? array() : array( 1 => $payload ), $this->db->rows, "erase of {$email} against {$payload}" );
+			$this->assertSame( $expected, $result['items_removed'] );
+			$this->assertFalse( $result['items_retained'] );
+			$this->assertTrue( $result['done'] );
+		}
+
+		public function test_an_address_that_ends_with_the_requested_one_is_kept(): void {
+			$this->queue( array( 'lead_context' => array( 'contact' => 'b@x.com' ) ) );
+			$theirs = $this->queue( array( 'lead_context' => array( 'contact' => 'bob@x.com' ) ) );
+
+			$result = $this->erase( 'b@x.com' );
+			$this->assertTrue( $result['items_removed'] );
+			$this->assertSame( array( $theirs ), array_keys( $this->db->rows ) );
+		}
+
+		public function test_addresses_of_other_people_are_kept(): void {
+			foreach ( array( 'bob@x.com', 'BOB@X.COM', 'b@x.com.au', 'b@x.community', 'b@x.com-shop.net', 'b@x.com--shop.net', 'a.b@x.com', 'a-b@x.com', 'a_b@x.com', 'a+b@x.com', "o'b@x.com", '7b@x.com', 'éb@x.com', 'b@xx.com', 'b@xacom' ) as $other ) {
+				$this->assert_erased( false, (string) json_encode( array( 'meta' => array( 'note' => $other ) ) ), 'b@x.com' );
+				$this->assert_erased( false, (string) json_encode( array( 'url' => 'https://s.test/?u=' . rawurlencode( $other ) ) ), 'b@x.com' );
+			}
+			// `_` and `%` in an address are literal characters, not LIKE wildcards.
+			$this->assert_erased( false, '{"v":"jxdoe@x.com"}', 'j_doe@x.com' );
+			$this->assert_erased( false, '{"v":"jane.doe@x.com"}', 'j%doe@x.com' );
+		}
+
+		public function test_the_raw_address_is_found_wherever_the_payload_holds_it(): void {
+			$values = array(
+				'b@x.com',
+				'B@X.Com',
+				' b@x.com ',
+				'Bob <b@x.com>',
+				'mailto:b@x.com',
+				'Write to b@x.com.',
+				'a@x.com,b@x.com;c@x.com',
+				"'b@x.com'",
+				"line\nb@x.com\tend",
+				'“b@x.com”',
+				'bob@x.com and b@x.com',
+				'https://s.test/?contact=b@x.com&x=1',
+				'https://s.test/?q=mail+b@x.com',
+				'https://s.test/u/b@x.com/edit',
+				'https://s.test/?contact=b%40x.com',
+				'https://s.test/?next=%2Fu%3Fc%3Db%40x.com%26d',
+				'https://s.test/?name=%E9&contact=b%40x.com', // Latin-1 octet: not UTF-8 once decoded.
+				'{"email":"b@x.com"}',                        // JSON kept as a string.
+				'{"note":"line\nb@x.com"}',
+			);
+			foreach ( $values as $value ) {
+				$this->assert_erased( true, (string) json_encode( array( 'attribution' => array( 'deep' => array( array( 'v' => $value ) ) ) ) ), 'b@x.com' );
+				$this->assert_erased( true, (string) json_encode( array( 'v' => $value ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), 'B@x.com' );
+			}
+			$this->assert_erased( true, '{"meta":{"b@x.com":1}}', 'b@x.com' );
+		}
+
+		public function test_addresses_with_characters_json_or_a_url_encodes_are_found(): void {
+			foreach ( array( 'dept/b@x.com', 'b+shop@x.com', "o'neil@x.com", 'j_doe@x.com', 'j%doe@x.com', 'a&b=c@x.com', 'b@my-shop.co.uk' ) as $email ) {
+				$this->assert_erased( true, (string) json_encode( array( 'v' => $email ) ), $email );
+				$this->assert_erased( true, (string) json_encode( array( 'v' => strtoupper( $email ) ), JSON_HEX_APOS | JSON_HEX_AMP ), $email );
+				$this->assert_erased( true, (string) json_encode( array( 'v' => 'https://s.test/?u=' . rawurlencode( $email ) ) ), $email );
+				$this->assert_erased( true, (string) json_encode( array( 'v' => json_encode( array( 'email' => $email ) ) ) ), $email );
+			}
+		}
+
+		public function test_the_hashed_email_is_found_in_every_place_an_event_keeps_it(): void {
+			$mine   = $this->queue( ( new Event( $this->event( array( 'hashed_email' => hash( 'sha256', 'b@x.com' ) ) ) ) )->to_array() );
+			$theirs = $this->queue( ( new Event( $this->event( array( 'hashed_email' => hash( 'sha256', 'bob@x.com' ) ) ) ) )->to_array() );
+			$upper  = $this->queue( array( 'user_data' => array( 'em' => strtoupper( hash( 'sha256', 'b@x.com' ) ) ) ) );
+
+			$this->assertTrue( $this->erase( 'B@X.com' )['items_removed'] );
+			$this->assertSame( array( $theirs ), array_keys( $this->db->rows ), "rows {$mine} and {$upper} are the subject's" );
+			$this->assertSame( 0, $this->db->largest_page, 'a hash match needs no payload in PHP' );
+		}
+
+		public function test_an_address_behind_a_marketing_trail_prefix_is_found(): void {
+			// Event::prefixed_value() stores a supplied lead ID as `lead_<value>`; that is the only copy.
+			$payload = ( new Event( $this->event( array() ) + array( 'marketing_trail' => array( 'lead_id' => 'b@x.com' ) ) ) )->to_array();
+			$this->assertSame( 'lead_b@x.com', $payload['marketing_trail']['lead_id'] );
+			$this->assert_erased( true, (string) json_encode( $payload ), 'b@x.com' );
+		}
+
+		public function test_payloads_that_are_not_valid_json_are_matched_as_text(): void {
+			$this->assert_erased( true, 'b@x.com', 'b@x.com' );
+			$this->assert_erased( true, '{"identity":{"email":"b@x.com"', 'b@x.com' );
+			$this->assert_erased( true, '{"url":"https:\/\/s.test\/b@x.com","cut":"\u00', 'b@x.com' );
+			$this->assert_erased( true, '{"email":"dept\/b@x.com","cut":"\\', 'dept/b@x.com' );
+			$this->assert_erased( true, "\xff\xfe b@x.com \xc3", 'b@x.com' );
+			$this->assert_erased( false, '{"identity":{"email":"bob@x.com"', 'b@x.com' );
+			$this->assert_erased( false, '', 'b@x.com' );
+		}
+
+		public function test_a_long_run_of_lookalikes_is_walked_once_in_bounded_pages(): void {
+			for ( $i = 0; $i < 120; $i++ ) {
+				$this->queue( array( 'v' => 'bob@x.com' ) );
+			}
+			for ( $i = 0; $i < 130; $i++ ) {
+				$this->queue( array( 'v' => 'b@x.com' ) );
+			}
+
+			$result = $this->erase( 'b@x.com' );
+			$this->assertTrue( $result['done'] );
+			$this->assertSame( range( 1, 120 ), array_keys( $this->db->rows ) );
+			$this->assertSame( 50, $this->db->largest_page );
+			$this->assertSame( 6, $this->db->selects );
+		}
+
+		public function test_a_database_failure_is_reported_as_retained(): void {
+			$this->queue( array( 'v' => 'b@x.com' ) );
+			foreach ( array( 'fail_selects', 'fail_deletes' ) as $failure ) {
+				$this->db->$failure = true;
+				$result             = $this->erase( 'b@x.com' );
+				$this->db->$failure = false;
+				$this->assertTrue( $result['items_retained'], $failure );
+				$this->assertFalse( $result['items_removed'], $failure );
+				$this->assertContains( 'Some ClickTrail queued delivery records could not be deleted.', $result['messages'], $failure );
+			}
+		}
+
+		// ----- Debug storage: the same substring match, in PHP -----
+
+		public function test_debug_records_of_a_lookalike_address_are_neither_exported_nor_erased(): void {
+			$mine   = array( 'event_id' => 'b@x.com' );
+			$theirs = array( 'event_id' => 'bob@x.com' );
+			$GLOBALS['clicktrail_test_options']['clicutcl_dispatch_log'] = array( $theirs );
+			$this->assertSame( array(), ( new Privacy_Handler() )->export_user_data( 'b@x.com' )['data'] );
+
+			$GLOBALS['clicktrail_test_options']['clicutcl_dispatch_log'] = array( $mine, $theirs );
+			$this->erase( 'b@x.com' );
+			$this->assertSame( array( $theirs ), $GLOBALS['clicktrail_test_options']['clicutcl_dispatch_log'] );
+		}
+
+		public function test_debug_records_of_user_55_do_not_belong_to_user_5(): void {
+			$GLOBALS['clicktrail_test_email_users']['five@x.com'] = 5;
+			$rows = array( array( 'user_id' => 5 ), array( 'user_id' => 55 ), array( 'user_id' => '5' ) );
+			$GLOBALS['clicktrail_test_options']['clicutcl_attempts'] = $rows;
+			$this->erase( 'five@x.com' );
+			$this->assertSame( array( $rows[1] ), $GLOBALS['clicktrail_test_options']['clicutcl_attempts'] ?? 'all records erased' );
+		}
+
+		private function event( array $identity ): array {
+			return array(
+				'event_name' => 'lead',
+				'event_id'   => 'evt_1',
+				'timestamp'  => 1700000000,
+				'source'     => 'server',
+				'identity'   => $identity,
+			);
+		}
+	}
+}

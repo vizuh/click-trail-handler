@@ -848,9 +848,10 @@ class Privacy_Handler {
 	/**
 	 * Erase queued server-side delivery records for a subject.
 	 *
-	 * The `clicutcl_queue` payload carries the SHA-256 hashed email (CAPI identity) and
-	 * may carry the raw email plus a transient IP; match both hashed and raw email and
-	 * delete the rows so no identifiable delivery payload lingers at rest.
+	 * The payload normally identifies the person by the SHA-256 hashed email. Such a row is deleted in SQL:
+	 * a digest cannot be part of somebody else's value. A raw address can only sit inside other text (a landing
+	 * page URL, a field an extension added), where a substring match for `b@x.com` also hits `bob@x.com`. So the
+	 * raw match is only a prefilter, read by `id` cursor one page at a time and verified in PHP before deletion.
 	 *
 	 * @param string $email Email address.
 	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>}
@@ -866,33 +867,130 @@ class Privacy_Handler {
 				'messages'       => array(),
 			);
 		}
-		$table_escaped = esc_sql( $table );
-
-		$hashed_email = hash( 'sha256', strtolower( trim( $email ) ) );
-		$like_email   = '%' . $this->escape_like( $email ) . '%';
-		$like_hash    = '%' . $this->escape_like( $hashed_email ) . '%';
-
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned.
-		$delete_query = "DELETE FROM {$table_escaped} WHERE payload LIKE %s OR payload LIKE %s";
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
-		$deleted = $wpdb->query(
-			$wpdb->prepare( $delete_query, $like_email, $like_hash ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $delete_query built above.
-		);
+		$deleted     = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE LOWER( payload ) LIKE %s', $table, '%' . $this->hashed_email( $email ) . '%' ) );
+		$removed_any = is_int( $deleted ) && $deleted > 0;
+		$failed      = false === $deleted;
+		$last_id     = 0;
 
-		if ( false === $deleted ) {
-			return array(
-				'items_removed'  => false,
-				'items_retained' => true,
-				'messages'       => array( __( 'Some ClickTrail queued delivery records could not be deleted.', 'click-trail-handler' ) ),
-			);
-		}
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
+			$candidates = $wpdb->get_results( $wpdb->prepare( 'SELECT id, payload FROM %i WHERE id > %d AND LOWER( payload ) LIKE %s ORDER BY id ASC LIMIT %d', $table, $last_id, $this->loose_email_like( $email ), self::PAGE_SIZE ), ARRAY_A );
+			$candidates = is_array( $candidates ) ? $candidates : array();
+			$fetched    = count( $candidates );
+			$failed     = $failed || ! empty( $wpdb->last_error );
+
+			foreach ( $candidates as $candidate ) {
+				$last_id = absint( $candidate['id'] );
+				if ( ! $this->text_names_email( (string) $candidate['payload'], $email ) ) {
+					continue;
+				}
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
+				$deleted     = $wpdb->delete( $table, array( 'id' => $last_id ), array( '%d' ) );
+				$failed      = $failed || false === $deleted;
+				$removed_any = $removed_any || ( is_int( $deleted ) && $deleted > 0 );
+			}
+		} while ( self::PAGE_SIZE === $fetched );
 
 		return array(
-			'items_removed'  => $deleted > 0,
-			'items_retained' => false,
-			'messages'       => array(),
+			'items_removed'  => $removed_any,
+			'items_retained' => $failed,
+			'messages'       => $failed ? array( __( 'Some ClickTrail queued delivery records could not be deleted.', 'click-trail-handler' ) ) : array(),
 		);
+	}
+
+	/**
+	 * LIKE pattern, for a lower-cased column, that hits every text text_names_email() can accept.
+	 *
+	 * Letters, digits, `.`, `_` and `-` are stored as they are. Any other character of an address (`@`, `/`,
+	 * `+`, `'`, non-ASCII) can be stored as a JSON or URL escape, so it becomes a wildcard.
+	 *
+	 * @param string $email Email address.
+	 * @return string
+	 */
+	private function loose_email_like( string $email ): string {
+		$literals = preg_split( '/[^a-z0-9._-]+/', strtolower( trim( $email ) ) );
+
+		return '%' . implode( '%', array_map( array( $this, 'escape_like' ), is_array( $literals ) ? $literals : array() ) ) . '%';
+	}
+
+	/**
+	 * Whether a text (JSON, valid or not, or anything else) holds this email address, and not merely a longer
+	 * address that contains it.
+	 *
+	 * The text is read as stored, with JSON escapes resolved (three levels, for JSON kept as a string inside
+	 * JSON) and with URL encoding resolved. Case is ignored.
+	 *
+	 * @param string $text  Text.
+	 * @param string $email Email address.
+	 * @return bool
+	 */
+	private function text_names_email( string $text, string $email ): bool {
+		for ( $level = 0; $level <= 3; $level++ ) {
+			// In a query string `+` is a space; elsewhere it is part of an address.
+			$url_text = preg_replace_callback(
+				'/\?[^\s"<>]*+/',
+				static function ( array $query ): string {
+					return str_replace( '+', ' ', $query[0] );
+				},
+				$text
+			);
+
+			if ( $this->plain_text_names_email( $text, $email ) || $this->plain_text_names_email( rawurldecode( $url_text ?? $text ), $email ) ) {
+				return true;
+			}
+
+			if ( false === strpos( $text, '\\' ) ) {
+				return false;
+			}
+
+			$text = preg_replace_callback(
+				'/\\\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\\\u[dD][c-fC-F][0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)/s',
+				static function ( array $escape ): string {
+					$character = json_decode( '"' . $escape[0] . '"' );
+					return is_string( $character ) ? $character : ' ';
+				},
+				$text
+			) ?? '';
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a text without escapes holds this email address as a whole address.
+	 *
+	 * The address must not continue on either side: `b@x.com` is not in `bob@x.com`, `a.b@x.com`, `a+b@x.com`
+	 * or `b@x.com.au`. Characters that are legal in an address but in practice separate it from its
+	 * surroundings (`/`, `=`, `&`, `?` and similar) count as separators, because missing the subject's row
+	 * is worse than deleting one row too many. For the same reason the address may follow an ID prefix
+	 * that Event::normalize() adds to a value (`lead_b@x.com`).
+	 *
+	 * @param string $text  Text.
+	 * @param string $email Email address.
+	 * @return bool
+	 */
+	private function plain_text_names_email( string $text, string $email ): bool {
+		$email = trim( $email );
+		if ( '' === $email ) {
+			return false;
+		}
+
+		$pattern = static function ( string $word ) use ( $email ): string {
+			return '/(?:(?<![' . $word . '_+-])(?<![' . $word . '_+-]\.)(?<![' . $word . ']\')|(?<=\bevt_|\btrl_|\banon_|\blead_))'
+				. preg_quote( $email, '/' )
+				. '(?!(?:\.|-+)?[' . $word . '])/i';
+		};
+
+		$found = preg_match( $pattern( '\p{L}\p{N}\p{M}' ) . 'u', $text );
+		if ( false === $found ) {
+			// Not valid UTF-8, for example a decoded Latin-1 URL: compare bytes.
+			$found = preg_match( $pattern( 'a-z0-9' ), $text );
+		}
+
+		return 1 === $found;
 	}
 
 	/**
@@ -1127,7 +1225,11 @@ class Privacy_Handler {
 
 		$haystack = strtolower( $haystack );
 		foreach ( $markers as $marker ) {
-			if ( '' !== $marker && false !== strpos( $haystack, $marker ) ) {
+			// `b@x.com` is not `bob@x.com`, and `"user_id":5` is not `"user_id":55`.
+			$found = false !== strpos( $marker, '@' )
+				? $this->text_names_email( $haystack, $marker )
+				: 1 === preg_match( '/' . preg_quote( $marker, '/' ) . '(?![0-9])/', $haystack );
+			if ( $found ) {
 				return true;
 			}
 		}

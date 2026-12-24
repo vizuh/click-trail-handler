@@ -266,6 +266,20 @@ the WhatsApp reference rows: a value equal to the requested email (whole value, 
 salted hash. Paging is unchanged: the exporter pages over the candidate query and reports `done` from the fetched page, and
 the eraser scans candidates by `id` cursor, skipping look-alike rows, until it has a page of exact matches or reaches the end of the table.
 
+Queue matching covers the whole payload, whatever the field. A payload that contains the SHA-256 of the email is
+deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are read 50 at a time and checked in PHP.
+
+- The address may stand inside other text, such as a URL or `Bob <b@x.com>`, in any letter case, JSON-escaped (also
+  JSON kept as a string) or URL-encoded. A payload that is not valid JSON is checked as text.
+- A longer address does not match: `bob@x.com`, `a.b@x.com`, `a+b@x.com` and `b@x.com.au` are not `b@x.com`.
+- Unclear cases are erased. `/`, `=`, `&`, `?` and similar characters before the address count as separators, `+`
+  inside a URL query counts as a space, and the prefixes ClickTrail adds to trail IDs (`lead_`, `evt_`, `trl_`,
+  `anon_`) are skipped.
+- A failed read or delete is reported to WordPress as retained data.
+
+The debug records (dispatch log, last error, intake buffer) follow the same rule for the address in both export and
+erase, and the record of user `55` does not match user `5`.
+
 Ultimate Member registration attribution (`_clicutcl_*` user meta, see [DATA-MODEL.md](../architecture/DATA-MODEL.md))
 is written only with marketing consent, from the attribution cookie sent with the registration request; no `$_POST`
 value and no password is read. It has its own exporter and eraser (`clicutcl-user-registration`, matched by the WordPress

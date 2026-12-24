@@ -215,9 +215,10 @@ Retention: rows not in the dead-letter state are deleted after `clicutcl_queue_r
 (default 7) by their own bounded DELETE; its affected-row count is reported as
 `queue_expired_pending` failure telemetry and the `clicutcl_queue_pending_expired` action.
 
-GDPR: the personal-data eraser deletes rows whose payload holds the subject's email, raw or SHA-256 hashed. The
-personal-data export does not include queue rows, and no reason for that is recorded (open question, listed in
-`tests/unit/PersonalDataTableCoverageTest.php`).
+GDPR: the personal-data eraser deletes rows whose payload holds the subject's email, raw or SHA-256 hashed. A raw
+address must be the whole address: erasing `b@x.com` keeps a row that only holds `bob@x.com` (matching rules in
+[SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md)). The personal-data export does not include queue rows, and no
+reason for that is recorded (open question, listed in `tests/unit/PersonalDataTableCoverageTest.php`).
 
 ## `wp_clicutcl_touch_events`
 
