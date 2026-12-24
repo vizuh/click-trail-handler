@@ -30,11 +30,11 @@ class Consent {
 			$cookie_name = $settings->get_cookie_name();
 		}
 
-		if ( empty( $_COOKIE[ $cookie_name ] ) && ! empty( $_COOKIE['ct_consent_state'] ) ) {
+		if ( ! self::has_cookie( $cookie_name ) && self::has_cookie( 'ct_consent_state' ) ) {
 			$cookie_name = 'ct_consent_state';
 		}
 
-		if ( empty( $_COOKIE[ $cookie_name ] ) ) {
+		if ( ! self::has_cookie( $cookie_name ) ) {
 			return array();
 		}
 
@@ -69,6 +69,16 @@ class Consent {
 			'marketing' => ! empty( $data['marketing'] ),
 			'analytics' => ! empty( $data['analytics'] ),
 		);
+	}
+
+	/**
+	 * Whether a consent cookie holds a value. `empty()` would read the denied token `0` as absent.
+	 *
+	 * @param string $name Cookie name.
+	 * @return bool
+	 */
+	private static function has_cookie( string $name ): bool {
+		return isset( $_COOKIE[ $name ] ) && '' !== $_COOKIE[ $name ];
 	}
 
 	/**

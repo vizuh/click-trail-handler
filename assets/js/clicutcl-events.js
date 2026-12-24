@@ -621,6 +621,15 @@
             const raw = this.getCookie(cookieName);
             if (!raw) return {};
 
+            // Tokens first: JSON.parse accepts `1` and `true`, which carry no `marketing` key.
+            const lowered = String(raw).trim().toLowerCase();
+            if (lowered === 'granted' || lowered === '1' || lowered === 'true' || lowered === 'yes') {
+                return { marketing: true, analytics: true };
+            }
+            if (lowered === 'denied' || lowered === '0' || lowered === 'false' || lowered === 'no') {
+                return { marketing: false, analytics: false };
+            }
+
             try {
                 const parsed = JSON.parse(raw);
                 return {
@@ -628,13 +637,6 @@
                     analytics: !!(parsed && parsed.analytics)
                 };
             } catch (e) {
-                const lowered = String(raw || '').trim().toLowerCase();
-                if (lowered === 'granted' || lowered === '1' || lowered === 'true') {
-                    return { marketing: true, analytics: true };
-                }
-                if (lowered === 'denied' || lowered === '0' || lowered === 'false') {
-                    return { marketing: false, analytics: false };
-                }
                 return {};
             }
         }

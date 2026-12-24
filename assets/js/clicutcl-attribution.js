@@ -335,6 +335,15 @@
             const c = Store.getCookie(getConsentCookieName());
             if (!c) return null;
 
+            // Tokens first: JSON.parse accepts `1` and `true`, which carry no `marketing` key.
+            const lowered = String(c).trim().toLowerCase();
+            if (lowered === 'granted' || lowered === '1' || lowered === 'true' || lowered === 'yes') {
+                return { resolved: true, marketing: true, analytics: true };
+            }
+            if (lowered === 'denied' || lowered === '0' || lowered === 'false' || lowered === 'no') {
+                return { resolved: true, marketing: false, analytics: false };
+            }
+
             const parsed = JSON.parse(c);
             return {
                 resolved: true,
@@ -342,17 +351,8 @@
                 analytics: !!(parsed && parsed.analytics)
             };
         } catch (e) {
-            const raw = Store.getCookie(getConsentCookieName());
-            const lowered = String(raw || '').trim().toLowerCase();
-            if (lowered === 'granted' || lowered === '1' || lowered === 'true' || lowered === 'yes') {
-                return { resolved: true, marketing: true, analytics: true };
-            }
-            if (lowered === 'denied' || lowered === '0' || lowered === 'false' || lowered === 'no') {
-                return { resolved: true, marketing: false, analytics: false };
-            }
             return null;
         }
-    
     }
 
     // One rule for capture and page-time work (fields, links, WhatsApp): a resolved decision
