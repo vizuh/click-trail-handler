@@ -228,6 +228,10 @@ namespace {
 		}
 
 		public function test_the_daily_cleanup_runs_the_claim_purge_even_without_the_events_table(): void {
+			// The cleanup goes on to order and user meta, so the classes and get_users() it calls must exist.
+			require_once dirname( __DIR__ ) . '/helpers/user-meta-stubs.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-ultimate-member.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
 			require_once dirname( __DIR__, 2 ) . '/includes/database/class-whatsapp-ref-store.php';

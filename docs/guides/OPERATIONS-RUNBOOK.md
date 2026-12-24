@@ -518,6 +518,10 @@ Daily cleanup removes:
 - old event log rows from `clicutcl_events`
 - old queue rows from `clicutcl_queue`
 - expired WhatsApp reference rows from `clicutcl_whatsapp_refs`
+- old touch event rows from `clicutcl_touch_events`
+- expired ClickTrail metadata from WooCommerce orders, Easy Digital Downloads orders and registered users
+
+A missing table skips only its own step. The other steps still run.
 
 Retention defaults:
 

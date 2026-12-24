@@ -409,7 +409,7 @@ Columns:
 
 Row creation and bounds: A row is created only after a visitor interacts with a WhatsApp link: first pointer-over, focus or pointer-down on the link, a click on it, or (touch screens, where a tap is too short to register in time) the first touch anywhere on a page that holds a WhatsApp link. A page view alone creates nothing; a visitor who never touches or hovers the page, or a page without a WhatsApp link, creates no row. The table is bounded (all three limits filterable, see [HOOKS-REFERENCE.md](../reference/HOOKS-REFERENCE.md)): at most 100 creations per client IP and 20 per (`visitor_id`, client IP) pair per 24 hours, and 50 000 rows in total. The two per-client limits are counters in transients `clicutcl_wa_ip_<hash>` and `clicutcl_wa_vis_<hash>` (`{count, expiry}`, the object cache when there is one) keyed on a keyed hash of the IP, so no IP address is stored in the table or in a key; they are fixed 24-hour windows updated without a lock (concurrent requests can overshoot slightly) and an empty `visitor_id` is counted on the IP alone. Over a per-client limit the route stores nothing. At the row ceiling the store first purges expired rows and, if still full, re-counts and deletes only the oldest rows needed, at most 500 per request (`ORDER BY id ASC LIMIT`), before inserting; only a failed eviction answers 503. The table-wide count is cached in the transient `clicutcl_whatsapp_refs_count` (5 minutes; inserts bump it, purges and evictions drop it).
 
-Retention and lifecycle: `Cleanup::run_cleanup()` deletes `expires_at < now` and `created_at < now - retention` rows in batches of 1000 (up to 20 per run); lookups ignore expired rows even before the purge; the Diagnostics purge truncates the table; uninstall drops it; `Privacy_Handler` exports and deletes the rows of the `visitor_id` values found in the subject's logged events (one matching rule for both). The daily purge runs before the events-table check, so a missing events table does not stop it. `Installer::DB_VERSION` is 5 and is recorded only when this table exists, like the touch-events table.
+Retention and lifecycle: `Cleanup::run_cleanup()` deletes `expires_at < now` and `created_at < now - retention` rows in batches of 1000 (up to 20 per run); lookups ignore expired rows even before the purge; the Diagnostics purge truncates the table; uninstall drops it; `Privacy_Handler` exports and deletes the rows of the `visitor_id` values found in the subject's logged events (one matching rule for both). `Installer::DB_VERSION` is 5 and is recorded only when this table exists, like the touch-events table.
 
 ## WooCommerce Order Meta Surfaces
 
@@ -540,10 +540,12 @@ Scheduled hooks:
 
 Cleanup behavior:
 
+- each step checks only its own table, so a missing table skips that step and the others still run
+  (`tests/unit/CleanupIndependentStepsTest.php`)
 - event rows retained according to attribution retention days
 - touch event rows retained for the same attribution retention days (default 90)
 - queue rows, by `created_at` (at most 1000 deleted per run): rows not in `failed` after `clicutcl_queue_retention_days` (default 7), so a row still `pending` at that age (including one held by `consent_unresolved` or just replayed from the dead-letter state) is deleted undelivered; `failed` (dead-letter) rows after `clicutcl_queue_dead_letter_retention_days` (default 30, never less than the queue retention)
-- Woo order metadata retained according to attribution retention days, in bounded batches
+- WooCommerce and Easy Digital Downloads order metadata, and registration user meta, retained according to attribution retention days, in batches of at most 100 per run
 
 ## Secret Handling
 

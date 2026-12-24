@@ -670,6 +670,13 @@ namespace {
 		// ----- Daily purge independent of the events table -----
 
 		public function test_the_daily_cleanup_purges_reference_rows_even_when_the_events_table_is_missing(): void {
+			// The cleanup goes on to order and user meta, so the classes and get_users() it calls must exist.
+			require_once dirname( __DIR__ ) . '/helpers/user-meta-stubs.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-ultimate-member.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-edd-order-privacy.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-user-registration-privacy.php';
 			$this->db->rows['1:AAAAAAAA'] = array(
 				'blog_id'    => '1',
 				'code'       => 'AAAAAAAA',
