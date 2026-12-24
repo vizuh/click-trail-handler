@@ -319,6 +319,21 @@ Settings > Forms > Form field setup adds the standard `ct_*` set (`ct_ft_source`
 
 The result tells the operator to reload a form editor open in another tab, since a save from that stale editor can drop the new fields. Unit coverage with stubbed builder APIs: `tests/unit/FormFieldConnectorTest.php`. No live builder run yet (runtime-unverified for all four).
 
+### Gravity Forms click ID merge tag
+
+`{clicutcl_click_id}` prints one click ID from the entry meta: the first non-empty of `ct_gclid`, `ct_msclkid`,
+`ct_ttclid`, `ct_li_fat_id`, `ct_rdt_cid`, `ct_pin_cid`, `ct_snap_cid`, `ct_mc_cid`, `ct_wbraid`, `ct_gbraid`,
+`ct_fbclid`, `ct_twclid`, `ct_sccid`, `ct_epik`, `ct_dclid`. The tag does not say which platform the ID belongs to,
+and the order is fixed: it is not the newest click (`ct_attribution_selected_click_id`).
+
+- The last seven were added later and stay last, so an entry that has one of the first eight prints the same value
+  as before. They follow the click-ID selection order (`DATA-MODEL.md`, D3), then `dclid`, which is never selected.
+- `ct_mc_eid` is stored but not printed: it identifies a Mailchimp subscriber, not a click, and notification text can
+  leave the site. Mailchimp's campaign ID (`ct_mc_cid`) is printed.
+- The paid markers (`gad_source`, `gad_campaignid`, `oppref`) are not click IDs and are not printed.
+
+Unit coverage: `tests/unit/GravityFormsClickIdMergeTagTest.php`; no live Gravity Forms run yet.
+
 ### Channel and source summary fields (`ct_channel`, `ct_source_summary`)
 
 Two form-only fields (#259) give a person reading a lead notification the source in one line. Add a hidden field

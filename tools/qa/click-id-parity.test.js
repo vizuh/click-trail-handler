@@ -229,11 +229,11 @@ const COPIES = {
     omits: ['gad_campaignid'],
   },
 
-  // The list was set in docs/PLAN-gf-attribution-update.md (Phase 3) without a reason for the
-  // click IDs it leaves out: unexplained.
+  // mc_eid identifies a Mailchimp subscriber, not a click, and paid markers are not click IDs
+  // (docs/reference/INTEGRATIONS.md, "Gravity Forms click ID merge tag").
   'Gravity Forms {clicutcl_click_id}, CLICK_ID_META_KEYS': {
     list: () => withoutPrefix(phpList(read('includes/integrations/forms/class-gf-merge-tags.php'), 'CLICK_ID_META_KEYS'), 'ct_'),
-    omits: ['fbclid', 'wbraid', 'gbraid', 'twclid', 'sccid', 'epik', 'mc_eid', 'dclid'].concat(PAID_MARKERS),
+    omits: ['mc_eid'].concat(PAID_MARKERS),
   },
 
   // Labels only: humanize_key() builds a label for any key not listed.
