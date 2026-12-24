@@ -34,20 +34,17 @@ namespace {
 		 * Rows where the two copies return different answers today, as `policy | context | cookie | snapshot`
 		 * => array( WooCommerce, EDD ).
 		 *
-		 * Two causes:
+		 * One cause: `Edd::is_customer_request_context()` counts admin-ajax and REST as the buyer's own
+		 * request, because EDD takes checkouts through both (`wp_ajax_edd_process_checkout`, its gateway REST
+		 * routes). WooCommerce counts neither and follows the order's snapshot or the policy there. A staff
+		 * request can reach EDD's status hook this way too (the order abilities over REST in EDD 3.7.3), and
+		 * its cookie is not the buyer's. So on those two contexts EDD:
 		 *
-		 * 1. EDD treats a denial stored at checkout as final: false in every context, under every cookie and
-		 *    policy. WooCommerce still follows a live cookie on the front end, and sends when consent is not
-		 *    required now.
-		 * 2. `Edd::is_customer_request_context()` counts admin-ajax and REST as the buyer's own request,
-		 *    because EDD takes checkouts through both (`wp_ajax_edd_process_checkout`, its gateway REST
-		 *    routes). WooCommerce counts neither. So with a consent cookie on such a request, and no stored
-		 *    denial, EDD follows that cookie (null) where WooCommerce follows the order's snapshot or the
-		 *    policy. Staff requests reach EDD's status hook this way too (payment import over admin-ajax, the
-		 *    order abilities over REST in EDD 3.7.3), and there the cookie is not the buyer's. Without a
-		 *    cookie EDD still honours a snapshot that does not grant when the policy is off, and in geo mode
-		 *    with no usable snapshot it asks whether the requester's location needs consent, where
-		 *    WooCommerce treats the unknown buyer location as needing it.
+		 * - with a consent cookie, denies when the snapshot holds an unexpired denial (WooCommerce agrees while
+		 *   consent is required) and otherwise follows that cookie (null)
+		 * - without one, honours a snapshot that does not grant even when the policy is off
+		 * - without one, in geo mode with no usable snapshot, asks whether the requester's location needs
+		 *   consent, where WooCommerce treats the unknown buyer location as needing it
 		 *
 		 * This list records current behaviour; it does not approve it. Shrink it when a copy changes.
 		 *
@@ -56,19 +53,6 @@ namespace {
 		private static function known_differences(): array {
 			$rows = array();
 
-			// Cause 1.
-			foreach ( self::POLICIES as $policy ) {
-				foreach ( array( 'granted', 'denied' ) as $cookie ) {
-					$rows[ "$policy | front-end | $cookie | denied" ] = array( null, false );
-				}
-			}
-			foreach ( array_diff( self::CONTEXTS, array( 'front-end' ) ) as $context ) {
-				foreach ( self::COOKIES as $cookie ) {
-					$rows[ "not required | $context | $cookie | denied" ] = array( true, false );
-				}
-			}
-
-			// Cause 2.
 			foreach ( array( 'admin-ajax', 'REST' ) as $context ) {
 				foreach ( array( 'granted', 'denied' ) as $cookie ) {
 					foreach ( array_diff( self::SNAPSHOTS, array( 'denied' ) ) as $snapshot ) {
@@ -77,8 +61,9 @@ namespace {
 							$rows[ "$policy | $context | $cookie | $snapshot" ] = array( in_array( $snapshot, array( 'granted', 'not needed' ), true ), null );
 						}
 					}
+					$rows[ "not required | $context | $cookie | denied" ] = array( true, false );
 				}
-				foreach ( array( 'unanswered', 'expired denial' ) as $snapshot ) {
+				foreach ( array( 'denied', 'unanswered', 'expired denial' ) as $snapshot ) {
 					$rows[ "not required | $context | none | $snapshot" ] = array( true, false );
 				}
 				foreach ( array( 'none', 'malformed' ) as $snapshot ) {
@@ -166,9 +151,6 @@ namespace {
 						$from_edd = $edd->invoke( new Edd(), self::ORDER_ID );
 
 						$answers[] = $from_woo;
-						if ( 'denied' === $snapshot ) {
-							$this->assertFalse( $from_edd, "EDD: a stored denial is final ($policy | $context | $cookie)." );
-						}
 						if ( $from_woo !== $from_edd ) {
 							$differences[ "$policy | $context | $cookie | $snapshot" ] = array( $from_woo, $from_edd );
 						}

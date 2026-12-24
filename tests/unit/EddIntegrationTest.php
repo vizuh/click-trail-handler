@@ -869,30 +869,39 @@ namespace {
 		}
 
 		/**
-		 * Requests that count as the buyer's own, so their consent cookie would otherwise decide.
+		 * The cookie the consent bridge writes when no answer arrived within its timeout
+		 * (`startTimeoutFallback()` in assets/js/clicutcl-consent-bridge.js).
+		 */
+		private const TIMEOUT_COOKIE = '{"marketing":false,"analytics":false,"updatedAt":1767225600000,"source":"timeout-fallback-denied"}';
+
+		/**
+		 * Requests that EDD checks out through, but that can also be a staff member's.
 		 *
 		 * @return array<string,array{string}>
 		 */
-		public static function requestsWithACookie(): array {
+		public static function requestsStaffCanMake(): array {
 			return array(
-				'front end'                                => array( 'front end' ),
-				'admin-ajax (staff payment import)'        => array( 'admin-ajax' ),
-				'REST (staff order ability, gateway route)' => array( 'REST' ),
+				'admin-ajax' => array( 'admin-ajax' ),
+				'REST'       => array( 'REST' ),
 			);
 		}
 
 		/**
-		 * @dataProvider requestsWithACookie
+		 * @dataProvider requestsStaffCanMake
 		 */
-		public function test_a_denial_stored_at_checkout_beats_the_granted_cookie_of_a_later_request( string $request ): void {
+		public function test_a_denial_stored_at_checkout_beats_a_staff_members_granted_cookie( string $request ): void {
 			self::paid_mode( array( 'require_consent' => 1 ) );
 			self::stored_order();
+			$staff_cookie                = $_COOKIE['ct_consent_state'];
+			$_COOKIE['ct_consent_state'] = self::TIMEOUT_COOKIE;
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$_COOKIE['ct_consent_state'] = $staff_cookie;
+
 			$GLOBALS['clicktrail_test_is_admin']   = 'admin-ajax' === $request;
 			$GLOBALS['clicktrail_test_doing_ajax'] = 'admin-ajax' === $request;
 			if ( 'REST' === $request ) {
 				define( 'REST_REQUEST', true );
 			}
-			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => false ), true ) );
 			$this->assertTrue( \CLICUTCL\Server_Side\Consent::marketing_allowed(), 'The request carries a granted cookie.' );
 
 			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
@@ -902,19 +911,22 @@ namespace {
 		}
 
 		/**
-		 * @return array<string,array{string,string}>
+		 * @return array<string,array{string}>
 		 */
 		public static function receiptModes(): array {
 			return array(
-				'thankyou' => array( 'thankyou', 'yes' ),
-				'paid'     => array( 'paid', 'browser' ),
+				'thankyou' => array( 'thankyou' ),
+				'paid'     => array( 'paid' ),
 			);
 		}
 
 		/**
+		 * The stored denial can be the bridge's timeout, not a refusal, so the buyer's own receipt follows the
+		 * live cookie.
+		 *
 		 * @dataProvider receiptModes
 		 */
-		public function test_a_buyer_who_denied_at_checkout_and_grants_on_the_receipt_gets_no_server_copy( string $trigger, string $marker ): void {
+		public function test_a_buyer_who_answers_the_banner_after_checkout_is_counted_on_the_receipt( string $trigger ): void {
 			self::paid_mode(
 				array(
 					'purchase_trigger' => $trigger,
@@ -922,15 +934,16 @@ namespace {
 				)
 			);
 			$granted                     = $_COOKIE['ct_consent_state'];
-			$_COOKIE['ct_consent_state'] = wp_json_encode( array( 'marketing' => false ) );
+			$_COOKIE['ct_consent_state'] = self::TIMEOUT_COOKIE;
 			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$this->assertSame( 'denied', json_decode( $this->meta()[ Edd::CONSENT_META_KEY ], true )['decision'], 'The snapshot does not tell a timeout from a refusal.' );
 			$_COOKIE['ct_consent_state'] = $granted;
 
 			$output = $this->receipt();
 
-			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
-			$this->assertSame( 1, self::purchase_pushes( $output ), "The browser push follows the visitor's current consent." );
-			$this->assertSame( $marker, $this->marker() );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 1, self::purchase_pushes( $output ) );
+			$this->assertSame( 'yes', $this->marker() );
 		}
 
 		/**
@@ -976,7 +989,7 @@ namespace {
 
 			$this->receipt();
 
-			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'No answer is not a denial.' );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Without a cookie the checkout stores no denial.' );
 		}
 
 		public function test_missing_snapshot_with_consent_required_fails_closed(): void {

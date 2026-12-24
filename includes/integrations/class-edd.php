@@ -380,15 +380,14 @@ class Edd {
 	/**
 	 * Decide who holds consent authority for a server `purchase`.
 	 *
-	 * A denial stored at checkout is final, whatever cookie or policy the current request has: admin-ajax and
-	 * REST requests can be a staff member's. A checkout where consent was not required, or not answered yet,
-	 * stored no denial.
-	 *
-	 * Otherwise the rule is the one for WooCommerce orders, except that admin-ajax and REST count as customer
-	 * requests. A customer request with a live consent state keeps live semantics (null). A customer request without
+	 * A customer request with a live consent state keeps live semantics (null). A customer request without
 	 * one (a gateway callback) and every other request (wp-admin, cron, WP-CLI) are decided by the order's
-	 * checkout snapshot, so an administrator's own cookie never decides the buyer's consent. A missing
-	 * snapshot fails closed when consent is required.
+	 * checkout snapshot. A missing snapshot fails closed when consent is required.
+	 *
+	 * admin-ajax and REST count as customer requests because EDD checks out through them, but they can also be
+	 * a staff member's, so there an unexpired denial stored at checkout wins over the cookie. On the front end
+	 * it does not: the consent bridge also stores a denial when the banner timed out unanswered, and the buyer
+	 * may have answered since. With no stored denial, an admin-ajax or REST request still follows its cookie.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return bool|null
@@ -396,16 +395,13 @@ class Edd {
 	private function get_order_consent_authority( int $order_id ): ?bool {
 		$snapshot = Snapshot_V1::normalize( (string) edd_get_order_meta( $order_id, self::CONSENT_META_KEY, true ) );
 
-		if (
-			! empty( $snapshot ) && empty( $snapshot['marketing'] ) && Decision_V1::DECISION_DENIED === $snapshot['decision']
-			&& ( null === $snapshot['expires_at'] || $snapshot['expires_at'] > time() )
-		) {
-			return false;
-		}
-
 		if ( $this->is_customer_request_context() ) {
 			if ( Consent::has_state() ) {
-				return null;
+				$maybe_staff = ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+				$denied      = ! empty( $snapshot ) && empty( $snapshot['marketing'] ) && Decision_V1::DECISION_DENIED === $snapshot['decision']
+					&& ( null === $snapshot['expires_at'] || $snapshot['expires_at'] > time() );
+
+				return $maybe_staff && $denied ? false : null;
 			}
 			if ( ! empty( $snapshot ) ) {
 				return ! empty( $snapshot['marketing'] );
