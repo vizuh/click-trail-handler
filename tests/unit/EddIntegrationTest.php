@@ -911,6 +911,91 @@ namespace {
 		}
 
 		/**
+		 * Order consent meta that holds no current decision of the buyer, per request staff can make.
+		 *
+		 * @return array<string,array{string,string}>
+		 */
+		public static function ordersWithoutUsableConsent(): array {
+			$now     = time();
+			$granted = \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => true ), true, $now - 120 );
+			$denied  = \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => false ), true, $now - 120 );
+			$stored  = array(
+				'none (import, REST ability, erased)' => '',
+				'malformed'                           => '{not json',
+				'not answered at checkout'            => (string) wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array(), true ) ),
+				'expired grant'                       => (string) wp_json_encode( array_merge( $granted, array( 'expires_at' => $now - 60 ) ) ),
+				'expired denial'                      => (string) wp_json_encode( array_merge( $denied, array( 'expires_at' => $now - 60 ) ) ),
+			);
+			$rows    = array();
+			foreach ( array( 'admin-ajax', 'REST' ) as $request ) {
+				foreach ( $stored as $name => $snapshot ) {
+					$rows[ "$request, $name" ] = array( $request, $snapshot );
+				}
+			}
+			return $rows;
+		}
+
+		/**
+		 * @dataProvider ordersWithoutUsableConsent
+		 */
+		public function test_an_order_without_usable_consent_does_not_follow_a_staff_members_cookie( string $request, string $snapshot ): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			$order = self::stored_order();
+			if ( '' !== $snapshot ) {
+				$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = $snapshot;
+			}
+			$GLOBALS['clicktrail_test_is_admin']   = 'admin-ajax' === $request;
+			$GLOBALS['clicktrail_test_doing_ajax'] = 'admin-ajax' === $request;
+			if ( 'REST' === $request ) {
+				define( 'REST_REQUEST', true );
+			}
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', $this->marker(), 'The server channel stays open for the receipt.' );
+
+			if ( 'REST' === $request ) {
+				return;
+			}
+
+			// The buyer opens the receipt with their own granted cookie.
+			$GLOBALS['clicktrail_test_is_admin']   = false;
+			$GLOBALS['clicktrail_test_doing_ajax'] = false;
+
+			$this->assertSame( 1, self::purchase_pushes( $this->receipt( $order ) ) );
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'yes', $this->marker() );
+		}
+
+		public function test_an_order_without_a_snapshot_is_still_sent_when_consent_is_not_required(): void {
+			self::paid_mode();
+			self::stored_order();
+			$GLOBALS['clicktrail_test_is_admin']   = true;
+			$GLOBALS['clicktrail_test_doing_ajax'] = true;
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		/**
+		 * PayPal builds the order in one admin-ajax request and completes it in the next.
+		 */
+		public function test_a_checkout_completed_by_a_second_ajax_request_is_sent(): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			$GLOBALS['clicktrail_test_is_admin']   = true;
+			$GLOBALS['clicktrail_test_doing_ajax'] = true;
+
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'server', $this->marker() );
+		}
+
+		/**
 		 * @return array<string,array{string}>
 		 */
 		public static function receiptModes(): array {

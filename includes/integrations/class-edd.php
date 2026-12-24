@@ -385,9 +385,13 @@ class Edd {
 	 * checkout snapshot. A missing snapshot fails closed when consent is required.
 	 *
 	 * admin-ajax and REST count as customer requests because EDD checks out through them, but they can also be
-	 * a staff member's, so there an unexpired denial stored at checkout wins over the cookie. On the front end
-	 * it does not: the consent bridge also stores a denial when the banner timed out unanswered, and the buyer
-	 * may have answered since. With no stored denial, an admin-ajax or REST request still follows its cookie.
+	 * a staff member's, so there the order decides before the cookie does. An unexpired denial stored at
+	 * checkout is final, and where consent is required only an unexpired stored grant lets the request go on to
+	 * its cookie, which can then only withdraw it: imports, orders made by EDD's REST ability and orders whose
+	 * data was erased have no snapshot, an unanswered checkout stored no decision, and an expired one no longer
+	 * proves any. A checkout stores its snapshot while EDD builds the order, before it can complete. On the
+	 * front end the cookie decides: the consent bridge also stores a denial when the banner timed out
+	 * unanswered, and the buyer may have answered since.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return bool|null
@@ -397,11 +401,19 @@ class Edd {
 
 		if ( $this->is_customer_request_context() ) {
 			if ( Consent::has_state() ) {
-				$maybe_staff = ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
-				$denied      = ! empty( $snapshot ) && empty( $snapshot['marketing'] ) && Decision_V1::DECISION_DENIED === $snapshot['decision']
-					&& ( null === $snapshot['expires_at'] || $snapshot['expires_at'] > time() );
+				if ( ! $this->is_ajax_or_rest_request() ) {
+					return null;
+				}
 
-				return $maybe_staff && $denied ? false : null;
+				$current = ! empty( $snapshot ) && ( null === $snapshot['expires_at'] || $snapshot['expires_at'] > time() );
+				if ( $current && ! empty( $snapshot['marketing'] ) ) {
+					return null;
+				}
+				if ( $current && Decision_V1::DECISION_DENIED === $snapshot['decision'] ) {
+					return false;
+				}
+
+				return Consent::is_required() ? false : null;
 			}
 			if ( ! empty( $snapshot ) ) {
 				return ! empty( $snapshot['marketing'] );
@@ -572,6 +584,15 @@ class Edd {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether this is an admin-ajax or REST request: EDD checks out through both, and staff use both.
+	 *
+	 * @return bool
+	 */
+	private function is_ajax_or_rest_request(): bool {
+		return ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
 	}
 
 	/**

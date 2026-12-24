@@ -27,7 +27,7 @@ namespace {
 
 		private const CONTEXTS  = array( 'front-end', 'wp-admin', 'admin-ajax', 'REST', 'cron', 'WP-CLI' );
 		private const COOKIES   = array( 'none', 'granted', 'denied' );
-		private const SNAPSHOTS = array( 'none', 'granted', 'denied', 'unanswered', 'not needed', 'expired denial', 'malformed' );
+		private const SNAPSHOTS = array( 'none', 'granted', 'denied', 'unanswered', 'not needed', 'expired grant', 'expired denial', 'malformed' );
 		private const POLICIES  = array( 'not required', 'required', 'geo, requester outside' );
 
 		/**
@@ -41,7 +41,9 @@ namespace {
 		 * its cookie is not the buyer's. So on those two contexts EDD:
 		 *
 		 * - with a consent cookie, denies when the snapshot holds an unexpired denial (WooCommerce agrees while
-		 *   consent is required) and otherwise follows that cookie (null)
+		 *   consent is required) and otherwise follows that cookie (null), unless this request needs consent and
+		 *   the snapshot holds no unexpired grant: then it denies, as WooCommerce does except for an expired
+		 *   grant, whose expiry WooCommerce does not check
 		 * - without one, honours a snapshot that does not grant even when the policy is off
 		 * - without one, in geo mode with no usable snapshot, asks whether the requester's location needs
 		 *   consent, where WooCommerce treats the unknown buyer location as needing it
@@ -56,12 +58,13 @@ namespace {
 			foreach ( array( 'admin-ajax', 'REST' ) as $context ) {
 				foreach ( array( 'granted', 'denied' ) as $cookie ) {
 					foreach ( array_diff( self::SNAPSHOTS, array( 'denied' ) ) as $snapshot ) {
-						$rows[ "not required | $context | $cookie | $snapshot" ] = array( true, null );
-						foreach ( array( 'required', 'geo, requester outside' ) as $policy ) {
-							$rows[ "$policy | $context | $cookie | $snapshot" ] = array( in_array( $snapshot, array( 'granted', 'not needed' ), true ), null );
-						}
+						$rows[ "not required | $context | $cookie | $snapshot" ]          = array( true, null );
+						$rows[ "geo, requester outside | $context | $cookie | $snapshot" ] = array( in_array( $snapshot, array( 'granted', 'not needed', 'expired grant' ), true ), null );
 					}
-					$rows[ "not required | $context | $cookie | denied" ] = array( true, false );
+					$rows[ "required | $context | $cookie | granted" ]       = array( true, null );
+					$rows[ "required | $context | $cookie | not needed" ]    = array( true, null );
+					$rows[ "required | $context | $cookie | expired grant" ] = array( true, false );
+					$rows[ "not required | $context | $cookie | denied" ]    = array( true, false );
 				}
 				foreach ( array( 'denied', 'unanswered', 'expired denial' ) as $snapshot ) {
 					$rows[ "not required | $context | none | $snapshot" ] = array( true, false );
@@ -158,7 +161,7 @@ namespace {
 				}
 			}
 
-			$this->assertCount( 63, $answers );
+			$this->assertCount( 72, $answers );
 			$this->assertContains( true, $answers, 'The matrix reaches a grant.' );
 			$this->assertContains( false, $answers, 'The matrix reaches a denial.' );
 
@@ -199,11 +202,11 @@ namespace {
 			}
 
 			$state    = array(
-				'marketing' => 'granted' === $kind,
-				'analytics' => 'granted' === $kind,
+				'marketing' => in_array( $kind, array( 'granted', 'expired grant' ), true ),
+				'analytics' => in_array( $kind, array( 'granted', 'expired grant' ), true ),
 			);
 			$snapshot = Snapshot_V1::capture( $state, 'not needed' !== $kind );
-			if ( 'expired denial' === $kind ) {
+			if ( in_array( $kind, array( 'expired grant', 'expired denial' ), true ) ) {
 				$snapshot['expires_at'] = time() - 60;
 			}
 			return (string) wp_json_encode( $snapshot );
