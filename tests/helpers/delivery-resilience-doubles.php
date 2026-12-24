@@ -131,6 +131,7 @@ namespace {
 		$http = &$GLOBALS['ct_http'];
 		++$http['attempts'];
 		$http['urls'][] = $url;
+		$http['requests'][] = $args;
 		if ( ! empty( $http['throw'] ) ) {
 			throw new \RuntimeException( 'transport exploded' );
 		}
