@@ -755,6 +755,13 @@ Google Consent Mode (`gtm` and `auto`): only `gtag('consent', 'update', ...)` co
 before anyone chose: a granted default never grants marketing; a denied one, for any `region`, is applied as a default
 refusal (`gcm-default-denied`) until a decision arrives, also where consent is not required.
 
+CMP states that are active before the visitor clicks count as decisions. OneTrust can load with groups already active,
+and Complianz can allow categories by region: that is the CMP's own policy, set by the site owner in the CMP, and
+ClickTrail follows it. If marketing must wait for a click, configure the CMP that way.
+
+After a move from the ClickTrail banner to a CMP, set the consent source to that CMP. The visitor's old banner answer
+stands until the CMP reports its own decision, which then replaces it, also when the CMP loads after ClickTrail.
+
 Implementation note:
 
 - teams should choose one consent source of truth and wire ClickTrail to that source, rather than trying to let multiple CMP paths compete at runtime

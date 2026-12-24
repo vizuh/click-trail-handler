@@ -501,13 +501,48 @@ function testGoogleConsentCommands() {
   assert.strictEqual(gtm([command('consent', 'update', values('denied'))], { fallbackGranted: true }, storage).window.ClickTrailConsent.isGranted(), false, 'a stored default grant must not block an update');
 }
 
+function testMoveFromBannerToCmp() {
+  [
+    ['cookiebot', (w) => { w.Cookiebot = { hasResponse: true, consent: { statistics: false, marketing: false } }; }],
+    ['onetrust', (w) => { w.OneTrust = {}; w.OnetrustActiveGroups = ',C0001,'; }],
+    ['complianz', (w) => { w.complianz = { consent_data: { statistics: false, marketing: false } }; }],
+    ['cookieyes', (w) => { w.getCkyConsent = () => ({ isUserActionCompleted: true, categories: {} }); }],
+    ['gtm', (w) => { w.dataLayer = [{ 0: 'consent', 1: 'update', 2: { ad_storage: 'denied', analytics_storage: 'denied' } }]; }]
+  ].forEach(([cmpSource, setup]) => {
+    const jar = Object.create(null);
+    jar.ct_consent = pluginConsent(ACCEPT);
+    const tab = makeContext(new Storage(), jar, { cmpSource }, setup);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), false, cmpSource + ': the CMP refusal must beat the old banner grant');
+    assert.strictEqual(jar.ct_consent, undefined, cmpSource + ': the old banner cookie must go');
+  });
+
+  // The chosen CMP can load after the bridge.
+  const lateJar = Object.create(null);
+  lateJar.ct_consent = pluginConsent(ACCEPT);
+  const late = makeContext(new Storage(), lateJar, { cmpSource: 'cookiebot' });
+  assert.strictEqual(late.window.ClickTrailConsent.isGranted(), true, 'the banner answer stands until the CMP reports');
+  late.window.Cookiebot = { hasResponse: true, consent: { statistics: false, marketing: false } };
+  late.window.dispatchEvent({ type: 'CookiebotOnDecline' });
+  assert.strictEqual(late.window.ClickTrailConsent.isGranted(), false, 'a CMP that loads late must be heard');
+
+  // PHP reads the banner cookie first, so an old refusal there would hide the CMP grant.
+  const refusedJar = Object.create(null);
+  refusedJar.ct_consent = pluginConsent(REJECT);
+  const regranted = makeContext(new Storage(), refusedJar, { cmpSource: 'cookiebot' }, (w) => {
+    w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true } };
+  });
+  assert.strictEqual(regranted.window.ClickTrailConsent.isGranted(), true);
+  assert.strictEqual(refusedJar.ct_consent, undefined);
+}
+
 let failures = 0;
 [
   testBannerAnswersReplaceDefaults,
   testNoGrantUndoesAnotherSourcesRefusal,
   testStoredDefaultGrantIsNoDecision,
   testDefaultsNeverCrossTabsOverADecision,
-  testGoogleConsentCommands
+  testGoogleConsentCommands,
+  testMoveFromBannerToCmp
 ].forEach((test) => {
   try {
     test();

@@ -382,6 +382,11 @@
         if (nextSource.indexOf('storage:') === 0 && nextAt < authoritativeAt) {
             return;
         }
+        // The configured CMP replaces the banner. PHP reads the banner cookie first, so an old answer there
+        // would hide the CMP's decision from the server.
+        if (persistDecision !== false && CMP_SOURCES.indexOf(nextSource) !== -1 && configuredSource() !== 'auto') {
+            clearPluginCookie();
+        }
         if (
             resolved &&
             !isDefaultState &&
@@ -480,8 +485,10 @@
         });
     }
 
-    function tryCookiebot() {
-        if (typeof window.Cookiebot === 'undefined') {
+    // Cookiebot, OneTrust and Complianz are connected when they are on the page, or when the site chose them
+    // (`configured`): a chosen CMP may load after this script.
+    function tryCookiebot(configured) {
+        if (typeof window.Cookiebot === 'undefined' && !configured) {
             return false;
         }
 
@@ -510,8 +517,9 @@
         return true;
     }
 
-    function tryOneTrust() {
-        if (typeof window.OneTrust === 'undefined' && typeof window.OptanonWrapper === 'undefined') {
+    // OneTrust groups can be active before the visitor clicks. That is the site's OneTrust policy and it counts.
+    function tryOneTrust(configured) {
+        if (typeof window.OneTrust === 'undefined' && typeof window.OptanonWrapper === 'undefined' && !configured) {
             return false;
         }
 
@@ -538,8 +546,8 @@
         return true;
     }
 
-    function tryComplianz() {
-        if (typeof window.complianz === 'undefined') {
+    function tryComplianz(configured) {
+        if (typeof window.complianz === 'undefined' && !configured) {
             return false;
         }
 
@@ -781,8 +789,8 @@
         if (decision && !droppedRefusal) {
             restoreDecision(decision);
         } else if (cookieState !== null) {
+            // Stands in until the configured CMP reports its own decision.
             resolve(cookieState, 'plugin-cookie');
-            return;
         } else if (storedDefault) {
             resolveDefault(storedDefault.state, storedDefault.source, storedDefault.updatedAt);
         }
@@ -804,17 +812,17 @@
             return;
         }
         if (source === 'cookiebot') {
-            tryCookiebot();
+            tryCookiebot(true);
             startTimeoutFallback();
             return;
         }
         if (source === 'onetrust') {
-            tryOneTrust();
+            tryOneTrust(true);
             startTimeoutFallback();
             return;
         }
         if (source === 'complianz') {
-            tryComplianz();
+            tryComplianz(true);
             startTimeoutFallback();
             return;
         }
