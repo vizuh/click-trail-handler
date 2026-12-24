@@ -26,6 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 
 	/**
+	 * `utm_medium` values that name an unpaid visit. A medium outside this list (`display`, `cpm`,
+	 * `paid-social`) says nothing about the ad click ID next to it.
+	 *
+	 * @var string[]
+	 */
+	private const UNPAID_MEDIUMS = array( 'email', 'e-mail', 'newsletter', 'organic', 'referral', 'sms', 'push' );
+
+	/**
 	 * Memoized Attribution_Settings instance (M-2).
 	 *
 	 * @var Attribution_Settings|null
@@ -380,9 +388,10 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	 * Last-touch channel for a cookie without `lt_channel`.
 	 *
 	 * The `lt_*` keys decide, as on every other adapter. Unprefixed click IDs are read only when the
-	 * last touch leaves the network open: cookies from before the prefixed click IDs, and visits that
-	 * arrive with a cross-domain token, have no `lt_<click id>`. A payload with no `lt_*` value at all
-	 * records a single touch, which is then also the last one.
+	 * last touch leaves the network open and the cookie has no click ID of either touch: a cookie
+	 * restored from a cross-domain token alone, or written before the prefixed click IDs, cannot say
+	 * which touch an ID belongs to. Such an ID may be older than the last touch. A payload with no
+	 * `lt_*` value at all records a single touch, which is then also the last one.
 	 *
 	 * @param array $payload Attribution cookie payload.
 	 * @return string Channel label.
@@ -403,36 +412,33 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		if ( ! in_array( $channel, array( 'Unknown', 'Paid Search', 'Paid Social' ), true ) ) {
 			return $channel;
 		}
+		foreach ( Attribution_Provider::get_click_id_fields() as $field ) {
+			if ( ! empty( $payload[ 'ft_' . $field ] ) || ! empty( $payload[ 'lt_' . $field ] ) ) {
+				return $channel;
+			}
+		}
 
-		return $this->resolve_channel_fallback( $this->signals_not_from_first_touch( $payload ) );
+		return $this->resolve_channel_fallback( $this->last_touch_signals( $payload ) );
 	}
 
 	/**
-	 * Unprefixed signals of a payload that are not known to belong to the first touch, together with
-	 * the source and medium of the last touch.
+	 * Unprefixed signals of a payload with the source and medium of its last touch. When the last touch
+	 * names an unpaid medium, an ad click ID came with an earlier touch; Mailchimp IDs mark email and stay.
 	 *
 	 * @param array $payload Attribution cookie payload.
 	 * @return array Resolver payload without `ft_*` / `lt_*` keys.
 	 */
-	private function signals_not_from_first_touch( array $payload ): array {
-		$source       = (string) ( $payload['lt_source'] ?? '' );
-		$medium       = (string) ( $payload['lt_medium'] ?? '' );
-		$first_medium = (string) ( $payload['ft_medium'] ?? '' );
+	private function last_touch_signals( array $payload ): array {
+		$source = (string) ( $payload['lt_source'] ?? '' );
+		$medium = (string) ( $payload['lt_medium'] ?? '' );
 
 		$signals = array();
 		foreach ( $payload as $key => $value ) {
-			if ( 1 === preg_match( '/^[fl]t_/', (string) $key ) ) {
-				continue;
+			if ( 1 !== preg_match( '/^[fl]t_/', (string) $key ) ) {
+				$signals[ $key ] = $value;
 			}
-			// `Attribution_Provider` copies a first-touch click ID to the unprefixed key.
-			if ( isset( $payload[ 'ft_' . $key ] ) && $payload[ 'ft_' . $key ] === $value ) {
-				continue;
-			}
-			$signals[ $key ] = $value;
 		}
-
-		// Paid first touch, unpaid last touch: an ad click ID came with the first. Mailchimp IDs mark email.
-		if ( '' !== $medium && ! Gf_Channel_Resolver::is_paid_medium( $medium ) && Gf_Channel_Resolver::is_paid_medium( $first_medium ) ) {
+		if ( in_array( strtolower( trim( $medium ) ), self::UNPAID_MEDIUMS, true ) ) {
 			$signals = array_intersect_key( $signals, array_flip( array( 'mc_cid', 'mc_eid' ) ) );
 		}
 

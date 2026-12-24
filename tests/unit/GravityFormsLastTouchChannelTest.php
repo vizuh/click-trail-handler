@@ -3,8 +3,10 @@
  * Gravity Forms channel fallback: without `lt_channel` in the cookie, the last-touch label comes from
  * the last touch and the first-touch label from the first touch.
  *
- * A cookie without `lt_channel` is a live case, not only a legacy one: the cross-domain token carries
- * `ft_*` / `lt_*` source and medium and the unprefixed click IDs, but no channel and no `lt_<click id>`.
+ * The browser script writes `lt_channel` on every visit it can classify, also on a decorated cross-domain
+ * link. It is missing in cookies from before the label, and after a token arrival whose URL lost its
+ * parameters and has no referrer: that cookie has `ft_*` / `lt_*` source and medium and the unprefixed
+ * click IDs, but no channel and no `lt_<click id>`.
  *
  * @package ClickTrail
  */
@@ -207,6 +209,41 @@ namespace {
 						'lt_landing_page'    => 'https://example.com/',
 					),
 					'Facebook Organic',
+				),
+				'token arrival, display ad'                  => array(
+					$google_ads_first + array(
+						'gclid'     => 'G2',
+						'lt_source' => 'google',
+						'lt_medium' => 'display',
+					),
+					'Google Ads',
+				),
+				'token arrival, paid medium with a hyphen'   => array(
+					$google_ads_first + array(
+						'ttclid'    => 'T1',
+						'lt_source' => 'tiktok',
+						'lt_medium' => 'paid-social',
+					),
+					'TikTok Ads',
+				),
+				'email, ad click, email: the ad click was in the middle' => array(
+					array(
+						'ft_source' => 'newsletter',
+						'ft_medium' => 'email',
+						'gclid'     => 'G1',
+						'lt_source' => 'newsletter',
+						'lt_medium' => 'email',
+					),
+					'Unknown',
+				),
+				'a cookie that knows the click IDs of its touches ignores the unprefixed copy' => array(
+					$google_ads_first + array(
+						'ft_gclid'  => 'G1',
+						'gclid'     => 'G1',
+						'lt_source' => 'partner',
+						'lt_medium' => 'banner',
+					),
+					'Unknown',
 				),
 				'no last touch: the only recorded touch'     => array( $google_ads_first, 'Google Ads' ),
 				'no last touch: unprefixed UTMs only'        => array(

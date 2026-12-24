@@ -359,10 +359,12 @@ cookie sent with the submit (`derived_values()`), only when the form carries one
   unprefixed and `ft_*` keys.
   - The `lt_*` keys decide, as on every adapter. No `ft_*` value sets the label while the cookie has any
     `lt_*` value.
-  - When they give only `Unknown`, `Paid Search` or `Paid Social`, unprefixed click IDs are read too (a visit that
-    arrived with a cross-domain token has no `lt_channel` and no `lt_<click id>`). A click ID equal to its `ft_*`
-    copy is skipped, and so is every ad click ID when the first touch was paid and the last touch names an unpaid
-    medium.
+  - When they give only `Unknown`, `Paid Search` or `Paid Social`, and the cookie has no `ft_<click id>` or
+    `lt_<click id>`, unprefixed click IDs are read too, except ad click IDs when the last touch names an unpaid
+    medium (`email`, `newsletter`, `organic`, `referral`, `sms`, `push`). Such a cookie does not say which touch
+    the ID belongs to, so the label can come from an earlier ad click.
+  - This is rare: the browser script writes `lt_channel` on every visit it can classify. It is missing in older
+    cookies and after a cross-domain token arrival whose URL lost its parameters and has no referrer.
   - A cookie with no `lt_*` value at all records one touch, so its unprefixed and `ft_*` keys are used.
   - Entries saved before this rule keep the label they were stored with.
 - Posted values for the two fields are always ignored. No cookie, no consent (`refresh_allowed()` false) or a
