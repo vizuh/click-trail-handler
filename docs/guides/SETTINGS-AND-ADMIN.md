@@ -445,7 +445,7 @@ must therefore be added to `admin_notices` later (both use `in_admin_header` pri
 
 - the review request (below);
 - the plaintext-secrets warning, `Admin::display_encryption_notice()`: shown to `manage_options` users on
-  every ClickTrail screen while "Encrypt saved secrets" is requested (the setting or the
+  every ClickTrail site-admin screen (not the network settings page) while "Encrypt saved secrets" is requested (the setting or the
   `clicutcl_encrypt_settings_secrets` filter) and the server's OpenSSL has no AES-256-GCM. It cannot be
   dismissed, and it shows even when no secret is stored yet, because the next one saved would be plaintext.
 

@@ -88,6 +88,48 @@ namespace {
 			'delivery.advanced.dedup_ttl_seconds'        => 259200,
 		);
 
+		/**
+		 * Every on/off switch the screen loads and saves, so that one missing from the load map fails.
+		 */
+		private const SWITCHES = array(
+			'capture.cookie_reissue',
+			'capture.decorate_links',
+			'capture.enabled',
+			'capture.pass_token',
+			'capture.skip_signed_urls',
+			'delivery.advanced.encrypt_saved_secrets',
+			'delivery.advanced.store_event_diagnostics',
+			'delivery.advanced.use_native_adapters',
+			'delivery.agents.abilities_enabled',
+			'delivery.privacy.enabled',
+			'delivery.server.enabled',
+			'delivery.server.remote_failure_telemetry',
+			'delivery.server.use_network',
+			'events.browser_pipeline',
+			'events.destinations.google',
+			'events.destinations.linkedin',
+			'events.destinations.meta',
+			'events.destinations.pinterest',
+			'events.destinations.reddit',
+			'events.destinations.tiktok',
+			'events.gtm_custom_loader_enabled',
+			'events.gtm_first_party_script',
+			'events.lifecycle.accept_updates',
+			'events.lifecycle.endpoint_enabled',
+			'events.woo_enhanced_datalayer',
+			'events.woo_include_user_data',
+			'events.woocommerce_storefront_events',
+			'forms.client_fallback',
+			'forms.providers.calendly.enabled',
+			'forms.providers.hubspot.enabled',
+			'forms.providers.typeform.enabled',
+			'forms.replace_existing_values',
+			'forms.watch_dynamic_content',
+			'forms.webhook_sources_enabled',
+			'forms.whatsapp.append_attribution',
+			'forms.whatsapp.enabled',
+		);
+
 		protected function setUp(): void {
 			// Declared before the shared stubs, which hold simpler versions behind function_exists().
 			if ( ! function_exists( 'is_multisite' ) ) {
@@ -211,6 +253,11 @@ namespace {
 				$this->assertNotSame( array(), $group, $prefix . ' is listed as read-only but is not loaded: remove it from the list.' );
 				$writable = array_diff_key( $writable, $group );
 			}
+
+			$switches = array_diff_key( $writable, self::NEW_VALUES );
+			$listed   = array_diff( self::SWITCHES, array_keys( $read_only ) );
+			$this->assertSame( array(), array_values( array_diff( $listed, array_keys( $switches ) ) ), 'A switch is no longer loaded: the screen would show it off and save it off. Load it in get_unified_admin_settings().' );
+			$this->assertSame( array(), array_values( array_diff( array_keys( $switches ), $listed ) ), 'A new field is loaded: add it to SWITCHES, or to NEW_VALUES with a valid value.' );
 
 			$payload  = $loaded;
 			$expected = array();
