@@ -207,6 +207,24 @@ Managed by:
 
 Each adapter is activated only when its plugin is present and `form_capture.<platform>` in `clicutcl_tracking_v2` is not `0` (default on), and the `clicutcl_form_capture_enabled` filter returns true. A disabled adapter registers no submission hooks, so no submission is logged, deduplicated or dispatched for that platform. The same switch gates the browser events script for the matching provider (`disabledForms` in `clicutclEventsConfig`). This is the per-platform off switch for form plugins that ClickTrail would otherwise hook automatically.
 
+The events script names the form plugin in `lead_context.provider` and `marketing_trail.form.provider` of `form_start` and `form_submit_attempt`, in the dataLayer push and in the event posted to `/clicutcl/v2/events/batch`. `data-form-provider` or `data-provider` on the `<form>` wins; otherwise `detectFormProvider()` matches whole class names from the plugin's markup (`FORM_PROVIDER_MARKERS`), and a form it does not recognize has an empty provider and is not affected by any switch. Source-present / runtime-unverified:
+
+| Browser provider | Switch (`form_capture`) | Marker |
+|---|---|---|
+| `cf7` | `contact-form-7` | form class `wpcf7-form` |
+| `elementor_forms` | `elementor_forms` | form class `elementor-form` |
+| `everest_forms` | `everestforms` | form class `everest-form` |
+| `fluent_forms` | `fluentform` | form class `frm-fluent-form` |
+| `formidable` | `formidable` | form class `frm-show-form` |
+| `forminator` | `forminator` | form class `forminator-ui`, `forminator-custom-form`, `forminator-poll` or `forminator-quiz` |
+| `gravity_forms` | `gravityforms` | inside `.gform_wrapper` (the form tag has no class by default) |
+| `jetformbuilder` | `jetformbuilder` | form class `jet-form-builder` |
+| `kadence_forms` | `kadence_forms` | form class `kb-advanced-form`, or `kb-form` (the older Form block, which has no server adapter) |
+| `metform` | `metform` | form class `metform-form-content` |
+| `ninja_forms` | `ninjaforms` | inside `.nf-form-cont` (the form tag has no attributes) |
+| `sureforms` | `sureforms` | form class `srfm-form` |
+| `wpforms` | `wpforms` | form class `wpforms-form` |
+
 Source-present form adapters (runtime-unverified in this audit):
 
 - Contact Form 7

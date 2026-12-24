@@ -28,6 +28,24 @@
     const DATALAYER_RESERVED_PREFIX = 'ct_';
     const DATALAYER_PAGE_VIEW_EVENT = 'ct_page_view';
     const DATALAYER_VERSION = '2.0.0';
+    // How each form plugin marks its <form>: whole class names on the form itself, or a wrapper where
+    // the form tag has no class by default (Gravity Forms; ninja-forms 3.16.4 form-layout.html). The keys match
+    // disabled_form_capture_providers() in class-clicutcl-core.php.
+    const FORM_PROVIDER_MARKERS = [
+        { provider: 'cf7', formClasses: ['wpcf7-form'] },
+        { provider: 'wpforms', formClasses: ['wpforms-form'] },
+        { provider: 'fluent_forms', formClasses: ['frm-fluent-form'] },
+        { provider: 'elementor_forms', formClasses: ['elementor-form'] },
+        { provider: 'formidable', formClasses: ['frm-show-form'] },
+        { provider: 'everest_forms', formClasses: ['everest-form'] },
+        { provider: 'forminator', formClasses: ['forminator-ui', 'forminator-custom-form', 'forminator-poll', 'forminator-quiz'] },
+        { provider: 'jetformbuilder', formClasses: ['jet-form-builder'] },
+        { provider: 'kadence_forms', formClasses: ['kb-advanced-form', 'kb-form'] },
+        { provider: 'metform', formClasses: ['metform-form-content'] },
+        { provider: 'sureforms', formClasses: ['srfm-form'] },
+        { provider: 'gravity_forms', wrapper: '.gform_wrapper' },
+        { provider: 'ninja_forms', wrapper: '.nf-form-cont' }
+    ];
 
     /**
      * ClickTrail Events Tracking
@@ -2655,16 +2673,14 @@
         }
 
         detectFormProvider(form) {
-            if (!form || !form.className) return '';
-            const cls = String(form.className).toLowerCase();
-            if (cls.includes('wpcf7')) return 'cf7';
-            if (cls.includes('gform')) return 'gravity_forms';
-            if (cls.includes('wpforms')) return 'wpforms';
-            if (cls.includes('ninja-forms')) return 'ninja_forms';
-            if (cls.includes('fluentform')) return 'fluent_forms';
-            if (cls.includes('elementor-form')) return 'elementor_forms';
-            if (cls.includes('formidable')) return 'formidable';
-            return '';
+            if (!form) return '';
+            const classes = String(form.className || '').toLowerCase().split(/\s+/);
+            // A field named "closest" shadows the method on its form.
+            const canLookUp = typeof form.closest === 'function';
+            const match = FORM_PROVIDER_MARKERS.find((marker) => marker.wrapper
+                ? canLookUp && !!form.closest(marker.wrapper)
+                : marker.formClasses.some((name) => classes.includes(name)));
+            return match ? match.provider : '';
         }
 
         safeText(value, maxLen = 120) {

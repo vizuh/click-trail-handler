@@ -598,8 +598,8 @@ class Plugin {
 	/**
 	 * Browser-side provider keys (as the events script names them) whose `form_capture` is off.
 	 *
-	 * The events script listens to form-plugin DOM events itself; this list lets it skip them, so a
-	 * disabled platform sends nothing from the browser either.
+	 * The events script listens to form-plugin DOM events itself; this list lets it skip them. The keys
+	 * are the providers of FORM_PROVIDER_MARKERS in assets/js/clicutcl-events.js, one per platform slug.
 	 *
 	 * @return string[]
 	 */
@@ -612,6 +612,12 @@ class Plugin {
 			'fluent_forms'    => 'fluentform',
 			'elementor_forms' => 'elementor_forms',
 			'formidable'      => 'formidable',
+			'everest_forms'   => 'everestforms',
+			'forminator'      => 'forminator',
+			'jetformbuilder'  => 'jetformbuilder',
+			'kadence_forms'   => 'kadence_forms',
+			'metform'         => 'metform',
+			'sureforms'       => 'sureforms',
 		);
 
 		return array_keys(
