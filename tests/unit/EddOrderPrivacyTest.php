@@ -25,6 +25,7 @@ final class EddOrderPrivacyTest extends TestCase {
 		$GLOBALS['clicktrail_test_edd_meta']          = array();
 		$GLOBALS['clicktrail_test_edd_orders']        = array();
 		$GLOBALS['clicktrail_test_edd_order_queries'] = array();
+		$GLOBALS['clicktrail_test_edd_order_cache']   = array();
 	}
 
 	protected function tearDown(): void {
@@ -32,6 +33,7 @@ final class EddOrderPrivacyTest extends TestCase {
 			$GLOBALS['clicktrail_test_edd_meta'],
 			$GLOBALS['clicktrail_test_edd_orders'],
 			$GLOBALS['clicktrail_test_edd_order_queries'],
+			$GLOBALS['clicktrail_test_edd_order_cache'],
 			$GLOBALS['clicktrail_test_edd_delete_fails']
 		);
 	}
@@ -116,7 +118,6 @@ final class EddOrderPrivacyTest extends TestCase {
 			$GLOBALS['clicktrail_test_edd_meta'][43],
 			'The marker holds no personal data and stops a later receipt visit from counting the order again.'
 		);
-		$this->assertArrayHasKey( 'meta_query', $GLOBALS['clicktrail_test_edd_order_queries'][0], 'Erase only visits orders that carry managed meta.' );
 	}
 
 	public function test_retention_keeps_the_sent_marker_and_ignores_orders_that_only_have_it(): void {
@@ -170,7 +171,7 @@ final class EddOrderPrivacyTest extends TestCase {
 		$this->assertSame( array( '_clicutcl_gclid' => 'G' ), $GLOBALS['clicktrail_test_edd_meta'][44] );
 	}
 
-	public function test_erase_rereads_page_one_to_reach_orders_after_prior_deletion(): void {
+	public function test_erase_pages_reach_every_order_of_the_customer(): void {
 		for ( $id = 1; $id <= Edd_Order_Privacy::PAGE_SIZE + 1; ++$id ) {
 			$this->add_order( $id, array( '_clicutcl_session_id' => 's' . $id ) );
 		}
@@ -219,6 +220,45 @@ final class EddOrderPrivacyTest extends TestCase {
 
 		$this->assertSame( 1, $failed['failed'] );
 		$this->assertTrue( $failed['remaining'], 'A failed order must not loop forever and must be reported.' );
+	}
+
+	/**
+	 * A real order carries about 25 ClickTrail keys, and EDD's meta join returns a row for each.
+	 */
+	public function test_orders_with_many_keys_are_all_cleaned(): void {
+		$meta = array( 'keep' => 'me' );
+		foreach ( array( 'ft_', 'lt_' ) as $touch ) {
+			foreach ( array( 'source', 'medium', 'campaign', 'term', 'content', 'gclid', 'landing_page', 'referrer', 'channel' ) as $field ) {
+				$meta[ '_clicutcl_' . $touch . $field ] = 'v';
+			}
+		}
+		$seed = function () use ( $meta ): void {
+			$this->setUp();
+			for ( $id = 1; $id <= 12; ++$id ) {
+				$this->add_order( $id, $meta, '2026-01-01 00:00:00' );
+			}
+		};
+		$clean = array_fill( 1, 12, array( 'keep' => 'me' ) );
+
+		$seed();
+		$erase = ( new Edd_Order_Privacy() )->erase_order_data( self::EMAIL );
+		$this->assertTrue( $erase['done'] );
+		$this->assertSame( $clean, $GLOBALS['clicktrail_test_edd_meta'], 'erase' );
+
+		$seed();
+		$retention = ( new Edd_Order_Privacy() )->purge_expired_order_metadata( 90 );
+		$this->assertSame( 12, $retention['removed'] );
+		$this->assertFalse( $retention['remaining'] );
+		$this->assertSame( $clean, $GLOBALS['clicktrail_test_edd_meta'], 'retention' );
+
+		$seed();
+		$this->assertTrue( ( new Edd_Order_Privacy() )->purge_expired_order_metadata( 90, 11 )['remaining'], 'a full batch reports the rest' );
+
+		$seed();
+		$purge = ( new Edd_Order_Privacy() )->purge_all_order_metadata( 5, true );
+		$this->assertSame( 12, $purge['removed'] );
+		$this->assertFalse( $purge['remaining'] );
+		$this->assertSame( $clean, $GLOBALS['clicktrail_test_edd_meta'], 'purge' );
 	}
 
 	public function test_managed_meta_query_is_one_key_clause_so_it_never_hits_the_61_table_join_limit(): void {

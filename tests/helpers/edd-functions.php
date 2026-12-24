@@ -63,13 +63,20 @@ if ( ! function_exists( 'edd_get_orders' ) ) {
 	/**
 	 * Order query double over `$GLOBALS['clicktrail_test_edd_orders']` (objects with id, email, date_created).
 	 *
-	 * Honors `email`, `meta_query` (any ClickTrail-managed meta), `date_created_query` (`before`),
-	 * `number` and `offset`, and records every call in `clicktrail_test_edd_order_queries`.
+	 * Honors `email`, `meta_query` (its key pattern), `date_created_query` (`before`), `groupby`, `number`
+	 * and `offset`, and records every call in `clicktrail_test_edd_order_queries`. Two things EDD 3.7.3 does
+	 * and a caller must handle: a `meta_query` joins one row per matching meta, so without `groupby` the
+	 * limit counts meta rows, not orders; and a repeated query is answered from EDD's cache, which writing
+	 * orders clears but deleting order meta does not.
 	 */
 	function edd_get_orders( $args = array() ) {
 		$GLOBALS['clicktrail_test_edd_order_queries'][] = $args;
 
-		$orders = $GLOBALS['clicktrail_test_edd_orders'] ?? array();
+		$orders    = $GLOBALS['clicktrail_test_edd_orders'] ?? array();
+		$cache_key = md5( serialize( array( $args, $orders ) ) );
+		if ( isset( $GLOBALS['clicktrail_test_edd_order_cache'][ $cache_key ] ) ) {
+			return $GLOBALS['clicktrail_test_edd_order_cache'][ $cache_key ];
+		}
 		if ( isset( $args['email'] ) ) {
 			$orders = array_filter(
 				$orders,
@@ -88,22 +95,26 @@ if ( ! function_exists( 'edd_get_orders' ) ) {
 			);
 		}
 		if ( isset( $args['meta_query'] ) ) {
-			$orders = array_filter(
-				$orders,
-				static function ( $order ): bool {
-					$meta = array();
-					foreach ( $GLOBALS['clicktrail_test_edd_meta'][ $order->id ] ?? array() as $key => $value ) {
-						$meta[] = array(
-							'key'   => $key,
-							'value' => $value,
-						);
-					}
-					return ! empty( CLICUTCL\Privacy\Woo_Order_Privacy::managed_meta( $meta ) );
+			$pattern = '/' . str_replace( '/', '\\/', $args['meta_query'][0]['key'] ) . '/';
+			$rows    = array();
+			foreach ( $orders as $order ) {
+				$matches = preg_grep( $pattern, array_keys( $GLOBALS['clicktrail_test_edd_meta'][ $order->id ] ?? array() ) );
+				$copies  = isset( $args['groupby'] ) ? min( 1, count( $matches ) ) : count( $matches );
+				for ( $copy = 0; $copy < $copies; ++$copy ) {
+					$rows[] = $order;
 				}
-			);
+			}
+			$orders = $rows;
 		}
 
-		return array_slice( array_values( $orders ), (int) ( $args['offset'] ?? 0 ), (int) ( $args['number'] ?? 30 ) );
+		$page  = array_slice( array_values( $orders ), (int) ( $args['offset'] ?? 0 ), (int) ( $args['number'] ?? 30 ) );
+		$found = array();
+		foreach ( $page as $order ) {
+			$found[ $order->id ] = $order;
+		}
+		$GLOBALS['clicktrail_test_edd_order_cache'][ $cache_key ] = array_values( $found );
+
+		return array_values( $found );
 	}
 }
 
