@@ -69,6 +69,13 @@ class Edd {
 	private const PURCHASE_CHANNEL_BROWSER = 'browser';
 
 	/**
+	 * Order the current request built at checkout, or 0.
+	 *
+	 * @var int
+	 */
+	private $built_order_id = 0;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public function init() {
@@ -93,6 +100,8 @@ class Edd {
 		if ( ! $order_id || ! $this->is_customer_request_context() ) {
 			return;
 		}
+
+		$this->built_order_id = $order_id;
 
 		// Persist the buyer's consent snapshot regardless of attribution presence so
 		// later requests without a visitor cookie can still honor checkout-time consent.
@@ -596,6 +605,24 @@ class Edd {
 	}
 
 	/**
+	 * Whether this request is the checkout of this order: it built the order, or its EDD session holds the
+	 * order's purchase key (PayPal and Stripe can complete an order in a second request).
+	 *
+	 * @param object $order EDD order.
+	 * @return bool
+	 */
+	private function is_buyers_checkout_request( $order ): bool {
+		if ( $this->built_order_id && absint( $order->id ) === $this->built_order_id ) {
+			return true;
+		}
+
+		$session = function_exists( 'edd_get_purchase_session' ) ? edd_get_purchase_session() : null;
+		$key     = (string) ( $order->payment_key ?? '' );
+
+		return '' !== $key && is_array( $session ) && (string) ( $session['purchase_key'] ?? '' ) === $key;
+	}
+
+	/**
 	 * Whether the dispatch outcome should consume the one-shot marker.
 	 *
 	 * The browser push has already been printed, so a skipped dispatch (delivery off,
@@ -865,6 +892,10 @@ class Edd {
 	 *
 	 * Outside the buyer's own request the marketing flag comes from the order snapshot, not the requester.
 	 *
+	 * On an admin-ajax or REST request that is not shown to be the buyer's, the user agent is left out, and so
+	 * is the stored IP address of an order without a checkout snapshot: EDD fills an empty one with the address
+	 * of whoever inserts the order (`EDD\Database\Queries\Order::add_item()`), such as staff importing it.
+	 *
 	 * @param object    $order     EDD order.
 	 * @param bool|null $authority Explicit consent decision, or null for live consent.
 	 * @return array
@@ -877,13 +908,17 @@ class Edd {
 			'country' => sanitize_text_field( (string) ( $address->country ?? '' ) ),
 		);
 
-		$ip = (string) $order->ip;
+		$maybe_staff = $this->is_ajax_or_rest_request() && ! $this->is_buyers_checkout_request( $order );
+		$ip          = (string) $order->ip;
+		if ( $maybe_staff && empty( Snapshot_V1::normalize( (string) edd_get_order_meta( absint( $order->id ), self::CONSENT_META_KEY, true ) ) ) ) {
+			$ip = '';
+		}
 		if ( '' !== $ip ) {
 			$input['ip'] = $ip;
 		}
 
 		// Only the buyer's own request carries the buyer's user agent.
-		if ( null === $authority && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+		if ( null === $authority && ! $maybe_staff && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized by Identity_Resolver.
 			$input['user_agent'] = wp_unslash( $_SERVER['HTTP_USER_AGENT'] );
 		}

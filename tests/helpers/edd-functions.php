@@ -118,6 +118,17 @@ if ( ! function_exists( 'edd_get_orders' ) ) {
 	}
 }
 
+if ( ! function_exists( 'edd_get_purchase_session' ) ) {
+	/**
+	 * Purchase data EDD keeps in the session of the browser that checked out, or null.
+	 *
+	 * @return array|null
+	 */
+	function edd_get_purchase_session() {
+		return $GLOBALS['clicktrail_test_edd_purchase_session'] ?? null;
+	}
+}
+
 if ( ! function_exists( 'edd_get_order' ) ) {
 	/**
 	 * Order lookup double: returns the order a test registered for this ID.

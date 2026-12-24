@@ -78,6 +78,7 @@ namespace {
 		public string $date_created   = '';
 		public string $date_completed = '';
 		public string $order_number   = '';
+		public string $payment_key    = 'purchase-key-4815';
 
 		/**
 		 * Build an order created `$age` seconds ago (default: an hour).
@@ -196,7 +197,9 @@ namespace {
 				$GLOBALS['clicktrail_test_doing_ajax'],
 				$GLOBALS['clicktrail_test_doing_cron'],
 				$GLOBALS['clicktrail_test_identity_input'],
-				$GLOBALS['clicktrail_test_edd_order_by_id']
+				$GLOBALS['clicktrail_test_edd_order_by_id'],
+				$GLOBALS['clicktrail_test_edd_purchase_session'],
+				$_SERVER['HTTP_USER_AGENT']
 			);
 		}
 
@@ -993,6 +996,106 @@ namespace {
 
 			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
 			$this->assertSame( 'server', $this->marker() );
+		}
+
+		/**
+		 * Mark the current request as one that EDD checks out through and staff also make.
+		 */
+		private static function enter_request( string $request ): void {
+			$GLOBALS['clicktrail_test_is_admin']   = 'admin-ajax' === $request;
+			$GLOBALS['clicktrail_test_doing_ajax'] = 'admin-ajax' === $request;
+			if ( 'REST' === $request ) {
+				define( 'REST_REQUEST', true );
+			}
+			$_SERVER['HTTP_USER_AGENT'] = 'RequestBrowser/1.0';
+		}
+
+		/**
+		 * EDD stores the requester's address on an order inserted without one, so the address on an order that
+		 * no checkout built can be the staff member's.
+		 *
+		 * @dataProvider requestsStaffCanMake
+		 */
+		public function test_a_staff_request_sends_no_address_or_browser_for_an_order_no_checkout_built( string $request ): void {
+			self::enter_request( $request );
+			$cookies = $_COOKIE;
+
+			foreach ( array( $cookies, array() ) as $_COOKIE ) {
+				self::paid_mode();
+				self::stored_order();
+				$GLOBALS['clicktrail_test_edd_meta']   = array();
+				$GLOBALS['clicktrail_test_dispatches'] = array();
+
+				( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+				$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'Consent is not required: the purchase is sent.' );
+				$this->assertSame( 'buyer@example.com', $GLOBALS['clicktrail_test_identity_input']['email'] );
+				$this->assertArrayNotHasKey( 'ip', $GLOBALS['clicktrail_test_identity_input'] );
+				$this->assertArrayNotHasKey( 'user_agent', $GLOBALS['clicktrail_test_identity_input'] );
+			}
+		}
+
+		/**
+		 * @dataProvider requestsStaffCanMake
+		 */
+		public function test_a_staff_request_keeps_the_address_a_checkout_stored_but_not_the_browser( string $request ): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$GLOBALS['clicktrail_test_edd_purchase_session'] = array( 'purchase_key' => 'another-order' );
+			self::enter_request( $request );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '203.0.113.9', $GLOBALS['clicktrail_test_identity_input']['ip'] );
+			$this->assertArrayNotHasKey( 'user_agent', $GLOBALS['clicktrail_test_identity_input'] );
+		}
+
+		/**
+		 * @dataProvider requestsStaffCanMake
+		 */
+		public function test_a_checkout_request_that_built_the_order_keeps_the_buyers_identity( string $request ): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			self::enter_request( $request );
+			$edd = new Edd();
+
+			$edd->save_order_attribution( self::ORDER_ID, array() );
+			$edd->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '203.0.113.9', $GLOBALS['clicktrail_test_identity_input']['ip'] );
+			$this->assertSame( 'RequestBrowser/1.0', $GLOBALS['clicktrail_test_identity_input']['user_agent'] );
+		}
+
+		/**
+		 * PayPal completes the order in a second request of the same browser, whose EDD session holds the key.
+		 *
+		 * @dataProvider requestsStaffCanMake
+		 */
+		public function test_a_second_checkout_request_with_the_buyers_edd_session_keeps_the_identity( string $request ): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$GLOBALS['clicktrail_test_edd_purchase_session'] = array( 'purchase_key' => 'purchase-key-4815' );
+			self::enter_request( $request );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '203.0.113.9', $GLOBALS['clicktrail_test_identity_input']['ip'] );
+			$this->assertSame( 'RequestBrowser/1.0', $GLOBALS['clicktrail_test_identity_input']['user_agent'] );
+		}
+
+		public function test_the_front_end_receipt_keeps_the_stored_address_and_the_visitors_browser(): void {
+			self::paid_mode();
+			$_SERVER['HTTP_USER_AGENT'] = 'RequestBrowser/1.0';
+
+			$this->receipt();
+
+			$this->assertSame( '203.0.113.9', $GLOBALS['clicktrail_test_identity_input']['ip'] );
+			$this->assertSame( 'RequestBrowser/1.0', $GLOBALS['clicktrail_test_identity_input']['user_agent'] );
 		}
 
 		/**
