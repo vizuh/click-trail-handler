@@ -17,6 +17,10 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-claim-lock.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-woocommerce.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/support/class-feature-registry.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-settings.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-form-integration-manager.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/class-clicutcl-core.php';
 
 	use CLICUTCL\Core\Attribution_Provider;
@@ -154,6 +158,35 @@ namespace {
 			);
 
 			$this->assertSame( array( 'acs.issuer-bank.example' ), $config['ignoredReferrerHosts'] );
+		}
+
+		/**
+		 * The attribution script pushes `lead_submit` for Contact Form 7, so it needs the switch too.
+		 */
+		public function test_the_attribution_script_receives_the_switched_off_platforms(): void {
+			$plugin = ( new \ReflectionClass( Plugin::class ) )->newInstanceWithoutConstructor();
+			$method = new \ReflectionMethod( Plugin::class, 'build_attribution_config' );
+			$method->setAccessible( true );
+			$config = static function () use ( $plugin, $method ): array {
+				$consent = array(
+					'cookie_name'     => 'ct_consent',
+					'require_consent' => false,
+				);
+				$scope   = array(
+					'domain' => '',
+					'reason' => 'host_scope',
+				);
+
+				return $method->invoke( $plugin, array(), $consent, 90, false, '', '', false, $scope );
+			};
+
+			\CLICUTCL\Core\Storage\Option_Cache::set( 'clicutcl_tracking_v2', array() );
+			$this->assertSame( array(), $config()['disabledForms'] );
+
+			\CLICUTCL\Core\Storage\Option_Cache::set( 'clicutcl_tracking_v2', array( 'form_capture' => array( 'contact-form-7' => 0 ) ) );
+			$disabled = $config()['disabledForms'];
+			\CLICUTCL\Core\Storage\Option_Cache::set( 'clicutcl_tracking_v2', array() );
+			$this->assertSame( array( 'cf7' ), $disabled );
 		}
 
 		public function test_sensitive_query_keys_filter_reaches_the_attribution_script_config(): void {

@@ -2830,6 +2830,7 @@
 
         initFormListeners(data) {
             // Listener logic (Contact Form 7, etc) - bridging to DataLayer for submission events
+            if (Array.isArray(CONFIG.disabledForms) && CONFIG.disabledForms.includes('cf7')) return;
             document.addEventListener('wpcf7mailsent', (e) => {
                 this.pushDL('cf7', e.detail.contactFormId, data);
             });
