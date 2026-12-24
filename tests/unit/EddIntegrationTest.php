@@ -868,6 +868,117 @@ namespace {
 			$this->assertSame( '', $this->marker() );
 		}
 
+		/**
+		 * Requests that count as the buyer's own, so their consent cookie would otherwise decide.
+		 *
+		 * @return array<string,array{string}>
+		 */
+		public static function requestsWithACookie(): array {
+			return array(
+				'front end'                                => array( 'front end' ),
+				'admin-ajax (staff payment import)'        => array( 'admin-ajax' ),
+				'REST (staff order ability, gateway route)' => array( 'REST' ),
+			);
+		}
+
+		/**
+		 * @dataProvider requestsWithACookie
+		 */
+		public function test_a_denial_stored_at_checkout_beats_the_granted_cookie_of_a_later_request( string $request ): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			self::stored_order();
+			$GLOBALS['clicktrail_test_is_admin']   = 'admin-ajax' === $request;
+			$GLOBALS['clicktrail_test_doing_ajax'] = 'admin-ajax' === $request;
+			if ( 'REST' === $request ) {
+				define( 'REST_REQUEST', true );
+			}
+			$GLOBALS['clicktrail_test_edd_meta'][ self::ORDER_ID ][ Edd::CONSENT_META_KEY ] = wp_json_encode( \CLICUTCL\Consent\Snapshot_V1::capture( array( 'marketing' => false ), true ) );
+			$this->assertTrue( \CLICUTCL\Server_Side\Consent::marketing_allowed(), 'The request carries a granted cookie.' );
+
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( '', $this->marker() );
+		}
+
+		/**
+		 * @return array<string,array{string,string}>
+		 */
+		public static function receiptModes(): array {
+			return array(
+				'thankyou' => array( 'thankyou', 'yes' ),
+				'paid'     => array( 'paid', 'browser' ),
+			);
+		}
+
+		/**
+		 * @dataProvider receiptModes
+		 */
+		public function test_a_buyer_who_denied_at_checkout_and_grants_on_the_receipt_gets_no_server_copy( string $trigger, string $marker ): void {
+			self::paid_mode(
+				array(
+					'purchase_trigger' => $trigger,
+					'require_consent'  => 1,
+				)
+			);
+			$granted                     = $_COOKIE['ct_consent_state'];
+			$_COOKIE['ct_consent_state'] = wp_json_encode( array( 'marketing' => false ) );
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$_COOKIE['ct_consent_state'] = $granted;
+
+			$output = $this->receipt();
+
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 1, self::purchase_pushes( $output ), "The browser push follows the visitor's current consent." );
+			$this->assertSame( $marker, $this->marker() );
+		}
+
+		/**
+		 * Checkouts that EDD completes in the request that placed the order: policy, cookie, purchases sent.
+		 *
+		 * @return array<string,array{int,bool|null,int}>
+		 */
+		public static function checkoutRequests(): array {
+			return array(
+				'granted'                          => array( 1, true, 1 ),
+				'denied'                           => array( 1, false, 0 ),
+				'no answer yet'                    => array( 1, null, 0 ),
+				'denied, but consent not required' => array( 0, false, 1 ),
+				'no cookie, consent not required'  => array( 0, null, 1 ),
+			);
+		}
+
+		/**
+		 * @dataProvider checkoutRequests
+		 */
+		public function test_the_checkout_request_itself_follows_the_cookie_it_just_stored( int $required, ?bool $cookie, int $sent ): void {
+			self::paid_mode( array( 'require_consent' => $required ) );
+			self::stored_order();
+			$GLOBALS['clicktrail_test_is_admin']   = true;
+			$GLOBALS['clicktrail_test_doing_ajax'] = true;
+			unset( $_COOKIE['ct_consent_state'] );
+			if ( null !== $cookie ) {
+				$_COOKIE['ct_consent_state'] = wp_json_encode( array( 'marketing' => $cookie ) );
+			}
+
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( $sent, $GLOBALS['clicktrail_test_dispatches'] );
+		}
+
+		public function test_a_buyer_who_had_not_answered_at_checkout_is_counted_after_granting(): void {
+			self::paid_mode( array( 'require_consent' => 1 ) );
+			$granted = $_COOKIE['ct_consent_state'];
+			unset( $_COOKIE['ct_consent_state'] );
+			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );
+			$_COOKIE['ct_consent_state'] = $granted;
+
+			$this->receipt();
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'], 'No answer is not a denial.' );
+		}
+
 		public function test_missing_snapshot_with_consent_required_fails_closed(): void {
 			self::paid_mode( array( 'require_consent' => 1 ) );
 			self::stored_order();

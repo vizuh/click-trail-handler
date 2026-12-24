@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Integrations;
 
+use CLICUTCL\Consent\Decision_V1;
 use CLICUTCL\Consent\Snapshot_V1;
 use CLICUTCL\Core\Attribution_Provider;
 use CLICUTCL\Privacy\Edd_Order_Privacy;
@@ -377,9 +378,14 @@ class Edd {
 	}
 
 	/**
-	 * Decide who holds consent authority for a server `purchase` (same rule as WooCommerce orders).
+	 * Decide who holds consent authority for a server `purchase`.
 	 *
-	 * A customer request with a live consent state keeps live semantics (null). A customer request without
+	 * A denial stored at checkout is final, whatever cookie or policy the current request has: admin-ajax and
+	 * REST requests can be a staff member's. A checkout where consent was not required, or not answered yet,
+	 * stored no denial.
+	 *
+	 * Otherwise the rule is the one for WooCommerce orders, except that admin-ajax and REST count as customer
+	 * requests. A customer request with a live consent state keeps live semantics (null). A customer request without
 	 * one (a gateway callback) and every other request (wp-admin, cron, WP-CLI) are decided by the order's
 	 * checkout snapshot, so an administrator's own cookie never decides the buyer's consent. A missing
 	 * snapshot fails closed when consent is required.
@@ -389,6 +395,13 @@ class Edd {
 	 */
 	private function get_order_consent_authority( int $order_id ): ?bool {
 		$snapshot = Snapshot_V1::normalize( (string) edd_get_order_meta( $order_id, self::CONSENT_META_KEY, true ) );
+
+		if (
+			! empty( $snapshot ) && empty( $snapshot['marketing'] ) && Decision_V1::DECISION_DENIED === $snapshot['decision']
+			&& ( null === $snapshot['expires_at'] || $snapshot['expires_at'] > time() )
+		) {
+			return false;
+		}
 
 		if ( $this->is_customer_request_context() ) {
 			if ( Consent::has_state() ) {

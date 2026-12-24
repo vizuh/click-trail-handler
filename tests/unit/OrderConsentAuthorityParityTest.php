@@ -1,11 +1,11 @@
 <?php
 /**
- * WooCommerce and EDD apply one consent-authority rule to a server-side order event.
+ * WooCommerce and EDD decide the consent of a server-side order event from the same inputs.
  *
- * `WooCommerce::get_order_consent_authority()` and `Edd::get_order_consent_authority()` are two copies of
- * the same rule: true / false is an explicit decision taken from the order's checkout snapshot or the
- * policy, null leaves the decision to the live consent cookie of the current request. Every row runs
- * through both. The only allowed differences are the ones known_differences() names.
+ * `WooCommerce::get_order_consent_authority()` and `Edd::get_order_consent_authority()` return true / false
+ * for an explicit decision taken from the order's checkout snapshot or the policy, and null to leave it to
+ * the live consent cookie of the current request. Every row runs through both. The only allowed differences
+ * are the ones known_differences() names.
  *
  * @package ClickTrail
  */
@@ -27,22 +27,27 @@ namespace {
 
 		private const CONTEXTS  = array( 'front-end', 'wp-admin', 'admin-ajax', 'REST', 'cron', 'WP-CLI' );
 		private const COOKIES   = array( 'none', 'granted', 'denied' );
-		private const SNAPSHOTS = array( 'none', 'granted', 'denied', 'malformed' );
+		private const SNAPSHOTS = array( 'none', 'granted', 'denied', 'unanswered', 'not needed', 'expired denial', 'malformed' );
 		private const POLICIES  = array( 'not required', 'required', 'geo, requester outside' );
 
 		/**
 		 * Rows where the two copies return different answers today, as `policy | context | cookie | snapshot`
 		 * => array( WooCommerce, EDD ).
 		 *
-		 * One cause: `Edd::is_customer_request_context()` counts admin-ajax and REST as the buyer's own
-		 * request, because EDD takes checkouts through both (`wp_ajax_edd_process_checkout`, its gateway
-		 * REST routes). WooCommerce counts neither. So with a consent cookie on such a request EDD follows
-		 * that cookie (null) where WooCommerce follows the order's snapshot or the policy. Staff requests
-		 * reach EDD's status hook this way too (payment import over admin-ajax, the order abilities over
-		 * REST in EDD 3.7.3), and there the cookie is not the buyer's.
+		 * Two causes:
 		 *
-		 * Without a cookie the two agree, except in geo mode with no usable snapshot: EDD asks whether the
-		 * requester's location needs consent, WooCommerce treats the unknown buyer location as needing it.
+		 * 1. EDD treats a denial stored at checkout as final: false in every context, under every cookie and
+		 *    policy. WooCommerce still follows a live cookie on the front end, and sends when consent is not
+		 *    required now.
+		 * 2. `Edd::is_customer_request_context()` counts admin-ajax and REST as the buyer's own request,
+		 *    because EDD takes checkouts through both (`wp_ajax_edd_process_checkout`, its gateway REST
+		 *    routes). WooCommerce counts neither. So with a consent cookie on such a request, and no stored
+		 *    denial, EDD follows that cookie (null) where WooCommerce follows the order's snapshot or the
+		 *    policy. Staff requests reach EDD's status hook this way too (payment import over admin-ajax, the
+		 *    order abilities over REST in EDD 3.7.3), and there the cookie is not the buyer's. Without a
+		 *    cookie EDD still honours a snapshot that does not grant when the policy is off, and in geo mode
+		 *    with no usable snapshot it asks whether the requester's location needs consent, where
+		 *    WooCommerce treats the unknown buyer location as needing it.
 		 *
 		 * This list records current behaviour; it does not approve it. Shrink it when a copy changes.
 		 *
@@ -50,22 +55,35 @@ namespace {
 		 */
 		private static function known_differences(): array {
 			$rows = array();
+
+			// Cause 1.
+			foreach ( self::POLICIES as $policy ) {
+				foreach ( array( 'granted', 'denied' ) as $cookie ) {
+					$rows[ "$policy | front-end | $cookie | denied" ] = array( null, false );
+				}
+			}
+			foreach ( array_diff( self::CONTEXTS, array( 'front-end' ) ) as $context ) {
+				foreach ( self::COOKIES as $cookie ) {
+					$rows[ "not required | $context | $cookie | denied" ] = array( true, false );
+				}
+			}
+
+			// Cause 2.
 			foreach ( array( 'admin-ajax', 'REST' ) as $context ) {
 				foreach ( array( 'granted', 'denied' ) as $cookie ) {
-					foreach ( self::SNAPSHOTS as $snapshot ) {
-						// Policy off: WooCommerce always sends.
+					foreach ( array_diff( self::SNAPSHOTS, array( 'denied' ) ) as $snapshot ) {
 						$rows[ "not required | $context | $cookie | $snapshot" ] = array( true, null );
-						// Policy on: WooCommerce sends only for a granted snapshot.
 						foreach ( array( 'required', 'geo, requester outside' ) as $policy ) {
-							$rows[ "$policy | $context | $cookie | $snapshot" ] = array( 'granted' === $snapshot, null );
+							$rows[ "$policy | $context | $cookie | $snapshot" ] = array( in_array( $snapshot, array( 'granted', 'not needed' ), true ), null );
 						}
 					}
+				}
+				foreach ( array( 'unanswered', 'expired denial' ) as $snapshot ) {
+					$rows[ "not required | $context | none | $snapshot" ] = array( true, false );
 				}
 				foreach ( array( 'none', 'malformed' ) as $snapshot ) {
 					$rows[ "geo, requester outside | $context | none | $snapshot" ] = array( false, true );
 				}
-				// Policy off, no cookie: EDD still honours a stored denial.
-				$rows[ "not required | $context | none | denied" ] = array( true, false );
 			}
 
 			return $rows;
@@ -148,6 +166,9 @@ namespace {
 						$from_edd = $edd->invoke( new Edd(), self::ORDER_ID );
 
 						$answers[] = $from_woo;
+						if ( 'denied' === $snapshot ) {
+							$this->assertFalse( $from_edd, "EDD: a stored denial is final ($policy | $context | $cookie)." );
+						}
 						if ( $from_woo !== $from_edd ) {
 							$differences[ "$policy | $context | $cookie | $snapshot" ] = array( $from_woo, $from_edd );
 						}
@@ -155,7 +176,7 @@ namespace {
 				}
 			}
 
-			$this->assertCount( 36, $answers );
+			$this->assertCount( 63, $answers );
 			$this->assertContains( true, $answers, 'The matrix reaches a grant.' );
 			$this->assertContains( false, $answers, 'The matrix reaches a denial.' );
 
@@ -190,15 +211,20 @@ namespace {
 			if ( 'malformed' === $kind ) {
 				return '{not json';
 			}
-			return (string) wp_json_encode(
-				Snapshot_V1::capture(
-					array(
-						'marketing' => 'granted' === $kind,
-						'analytics' => 'granted' === $kind,
-					),
-					true
-				)
+			if ( 'unanswered' === $kind ) {
+				// Consent was required and the buyer had not answered yet.
+				return (string) wp_json_encode( Snapshot_V1::capture( array(), true ) );
+			}
+
+			$state    = array(
+				'marketing' => 'granted' === $kind,
+				'analytics' => 'granted' === $kind,
 			);
+			$snapshot = Snapshot_V1::capture( $state, 'not needed' !== $kind );
+			if ( 'expired denial' === $kind ) {
+				$snapshot['expires_at'] = time() - 60;
+			}
+			return (string) wp_json_encode( $snapshot );
 		}
 
 		private function woo_order( string $consent ): object {
