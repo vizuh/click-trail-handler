@@ -435,6 +435,20 @@ and a reminder about consent; filtered no-results.
 The setup wizard now saves first, then redirects here and shows a one-time success notice (per-user
 transient `clicutcl_wizard_done_<user_id>`, 10 minutes).
 
+## Notices on ClickTrail Screens
+
+`Admin_Screen` (`includes/admin/class-admin-screen.php`) answers whether the current screen is one of
+ClickTrail's, the setup wizard included: its ID contains `clicutcl`. On those screens `Notice_Suppressor`
+removes every callback on the admin notice actions at `in_admin_header` priority 1. A ClickTrail notice
+must therefore be added to `admin_notices` later (both use `in_admin_header` priority 20) and carry the
+`clicutcl-notice` class. Two do:
+
+- the review request (below);
+- the plaintext-secrets warning, `Admin::display_encryption_notice()`: shown to `manage_options` users on
+  every ClickTrail screen while "Encrypt saved secrets" is requested (the setting or the
+  `clicutcl_encrypt_settings_secrets` filter) and the server's OpenSSL has no AES-256-GCM. It cannot be
+  dismissed, and it shows even when no secret is stored yet, because the next one saved would be plaintext.
+
 ## Review Request
 
 `includes/admin/class-review-request.php`. Shown only to `manage_options` users, only on ClickTrail

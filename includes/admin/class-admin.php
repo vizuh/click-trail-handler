@@ -60,7 +60,8 @@ class Admin {
 	public function init() {
 		// Run early so the parent menu exists before CPT submenus attach.
 		add_action( 'admin_menu', array( $this, 'admin_menu' ), 1 );
-		add_action( 'admin_notices', array( $this, 'display_encryption_notice' ) );
+		// Notice_Suppressor clears admin_notices on ClickTrail screens at in_admin_header priority 1.
+		add_action( 'in_admin_header', array( $this, 'hook_encryption_notice' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 
 		// AJAX hooks for Admin/Settings functionality.
@@ -96,6 +97,15 @@ class Admin {
 	}
 
 	/**
+	 * Register the encryption warning after Notice_Suppressor has run.
+	 *
+	 * @return void
+	 */
+	public function hook_encryption_notice() {
+		add_action( 'admin_notices', array( $this, 'display_encryption_notice' ) );
+	}
+
+	/**
 	 * Warn admins when secret-at-rest encryption is enabled in settings but the server
 	 * lacks OpenSSL AES-256-GCM, so provider secrets are silently stored in plaintext.
 	 */
@@ -104,8 +114,7 @@ class Admin {
 			return;
 		}
 
-		$screen = get_current_screen();
-		if ( ! $screen || false === strpos( $screen->id, 'click-trail' ) ) {
+		if ( ! Admin_Screen::is_clicktrail() ) {
 			return;
 		}
 
@@ -113,8 +122,8 @@ class Admin {
 			return;
 		}
 
-		echo '<div class="notice notice-warning"><p>';
-		echo esc_html__( 'ClickTrail: "Encrypt secrets at rest" is enabled, but this server is missing OpenSSL AES-256-GCM support, so provider secrets are stored in plaintext. Enable the OpenSSL extension on your host, or treat the stored secrets as unencrypted.', 'click-trail-handler' );
+		echo '<div class="notice notice-warning clicutcl-notice"><p>';
+		echo esc_html__( 'ClickTrail: "Encrypt saved secrets" is enabled, but this server is missing OpenSSL AES-256-GCM support, so provider secrets are stored in plaintext. Enable the OpenSSL extension on your host, or treat the stored secrets as unencrypted.', 'click-trail-handler' );
 		echo '</p></div>';
 	}
 

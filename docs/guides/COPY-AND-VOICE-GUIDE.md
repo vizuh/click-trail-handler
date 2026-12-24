@@ -350,7 +350,7 @@ only as a cookie attribute in code.
 | Formidable Forms | "Formidable Forms" | "Formidable" |
 | GA4 ID | "GA4 measurement ID" | "GA4 Measurement ID" |
 | Meta | "Meta", with "fbclid" for the parameter | "Facebook Click ID", "Meta / Facebook Ads" |
-| Encryption setting | "Encrypt saved secrets" | "Encrypt secrets at rest" |
+| Encryption setting | "Encrypt saved secrets" | "Encrypt secrets at rest" (the server warning, corrected) |
 | Browser form filling (one setting) | One label everywhere: today's Settings label, or row 27's | "Client-side capture fallback", "Form Capture Fallback", "client fallback", "JS injection", "client-side fallback" |
 | Server-side delivery | "server-side delivery", "collector URL" | "Server-side transport", "Server-side Sending", "collector endpoint" |
 | Server-side GTM | "server-side GTM (sGTM)" on first use, then "sGTM" | "Server GTM" |
@@ -371,8 +371,6 @@ only as a cookie attribute in code.
 - `class-admin.php:895`: the cross-domain "ready" detail is about 75 words. Halve it.
 - `admin-settings-app.js:1143`, `:1149`, `:1234`, `:1237`, `:1238`, `:1257`, `:1264`, `:1266`:
   help texts that show backticks literally.
-- `class-admin.php:114`: the encryption notice calls the setting "Encrypt secrets at rest"; its
-  label is "Encrypt saved secrets".
 - `trait-admin-diagnostics-ajax.php:65`: "ClickTrail Audit detected PII risk on your Thank You
   page. Your tracking may be deactivated by Google." This is alarmist and names an "Audit" feature
   that does not exist. Nothing in current code seems to set the option that triggers it (to check).
@@ -397,11 +395,11 @@ only as a cookie attribute in code.
 
 Copy alone cannot fix these. They need code changes in their own pull requests.
 
-- **The plaintext-secrets warning never shows (checked).** `display_encryption_notice()` in
-  `class-admin.php` only renders when the screen ID contains `click-trail`, but ClickTrail's
-  screens are registered as `clicutcl-*` (for example `toplevel_page_clicutcl-settings`). So an
-  admin who turns on "Encrypt saved secrets" on a server without OpenSSL AES-256-GCM is never told
-  that secrets are stored in plaintext. `class-gtm-lead-magnet.php` uses the same check.
+- **The plaintext-secrets warning never showed (fixed).** `display_encryption_notice()` in
+  `class-admin.php` looked for `click-trail` in the screen ID, which ClickTrail's `clicutcl-*`
+  screens never contain, and `Notice_Suppressor` removed it as well. It now shows on every ClickTrail
+  screen when "Encrypt saved secrets" is on and the server has no OpenSSL AES-256-GCM. See
+  "Notices on ClickTrail Screens" in `SETTINGS-AND-ADMIN.md`.
 - **Rejected settings are reported as saved (checked).** `ajax_save_admin_settings()` always
   answers "Settings saved.", while the cookie-domain and endpoint-URL sanitizers in
   `class-admin.php` report problems through `add_settings_error()`, which the AJAX save never

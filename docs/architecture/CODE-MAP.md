@@ -50,6 +50,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/admin/class-conversions-page.php` (Conversions screen, filters, CSV export handler)
 - `includes/admin/class-conversions-list-table.php` (`WP_List_Table` for the Conversions screen)
 - `includes/admin/class-conversions-query.php` (touch-events SQL, trust and status rules, CSV row building)
+- `includes/admin/class-admin-screen.php` (whether the current admin screen is one of ClickTrail's)
 - `includes/admin/class-review-request.php` (one-time review request after the first trusted attributed conversion)
 - `includes/admin/class-utm-link-builder.php` (UTM link builder logic for the ClickTrail > Link Builder screen; #261)
 - `includes/admin/class-form-field-connector.php` (one-click `ct_*` field setup for Gravity Forms, WPForms Pro, Formidable, Forminator; #247)

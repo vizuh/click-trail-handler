@@ -56,7 +56,7 @@ msgstr ""
 
 #: includes/admin/class-admin.php:108
 msgid ""
-"ClickTrail: \"Encrypt secrets at rest\" is enabled, but this server is "
+"ClickTrail: \"Encrypt saved secrets\" is enabled, but this server is "
 "missing OpenSSL AES-256-GCM support, so provider secrets are stored in "
 "plaintext. Enable the OpenSSL extension on your host, or treat the stored "
 "secrets as unencrypted."
