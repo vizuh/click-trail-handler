@@ -9,6 +9,7 @@
 
 namespace CLICUTCL\Core;
 
+use CLICUTCL\Server_Side\Consent;
 use CLICUTCL\Settings\Attribution_Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -240,41 +241,12 @@ class Attribution_Provider {
 	/**
 	 * Check if attribution fields should be populated based on consent settings.
 	 *
+	 * The answer is the request's one consent decision, shared with event dispatch.
+	 *
 	 * @return bool
 	 */
 	public static function should_populate() {
-		$require_consent = false; // Default: no consent gate unless Consent Mode is explicitly enabled.
-		$cookie_name     = 'ct_consent';
-
-		if ( class_exists( 'CLICUTCL\\Modules\\Consent_Mode\\Consent_Mode_Settings' ) ) {
-			$consent_settings = new \CLICUTCL\Modules\Consent_Mode\Consent_Mode_Settings();
-			if ( $consent_settings->is_consent_mode_enabled() ) {
-				$require_consent = $consent_settings->is_consent_required_for_request();
-				$cookie_name     = $consent_settings->get_cookie_name();
-			}
-		}
-
-		if ( ! $require_consent ) {
-			return true;
-		}
-
-		// Check consent cookie.
-		if ( isset( $_COOKIE[ $cookie_name ] ) ) {
-			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-			$consent_json = wp_unslash( $_COOKIE[ $cookie_name ] );
-			$normalized   = strtolower( trim( (string) $consent_json ) );
-			if ( in_array( $normalized, array( 'granted', '1', 'true', 'yes' ), true ) ) {
-				return true;
-			}
-			if ( in_array( $normalized, array( 'denied', '0', 'false', 'no' ), true ) ) {
-				return false;
-			}
-			$consent = json_decode( $consent_json, true );
-
-			return isset( $consent['marketing'] ) && $consent['marketing'];
-		}
-
-		return false; // Consent required but not found.
+		return Consent::marketing_allowed();
 	}
 
 	/**

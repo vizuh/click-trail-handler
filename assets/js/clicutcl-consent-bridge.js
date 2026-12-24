@@ -43,6 +43,7 @@
 
     // Grants with these stored sources can be defaults too: 1.8.13 to 1.10.0 stored no source (later rewritten as
     // `server-cookie`), and releases before 2.0.0 stored a gtag default command as `gcm-datalayer`.
+    // Both lists match Consent::DEFAULT_SOURCES and Consent::UNVERIFIED_SOURCES in PHP.
     var UNVERIFIED_SOURCES = ['', 'server-cookie', 'gcm-datalayer'];
 
     // Another tab's decision arrives as `storage:<source>`, and older versions stored that prefix.

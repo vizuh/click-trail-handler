@@ -156,7 +156,7 @@ namespace {
 			}
 
 			$_COOKIE = array(
-				'ct_consent_state' => wp_json_encode( array( 'marketing' => true ) ),
+				'ct_consent_state' => wp_json_encode( array( 'marketing' => true, 'source' => 'cookiebot' ) ),
 				'attribution'      => wp_json_encode(
 					array(
 						'ft_source'    => 'google',
@@ -1159,7 +1159,7 @@ namespace {
 			$GLOBALS['clicktrail_test_doing_ajax'] = true;
 			unset( $_COOKIE['ct_consent_state'] );
 			if ( null !== $cookie ) {
-				$_COOKIE['ct_consent_state'] = wp_json_encode( array( 'marketing' => $cookie ) );
+				$_COOKIE['ct_consent_state'] = wp_json_encode( array( 'marketing' => $cookie, 'source' => 'cookiebot' ) );
 			}
 
 			( new Edd() )->save_order_attribution( self::ORDER_ID, array() );

@@ -43,7 +43,7 @@ final class WooCommerceDataLayerContractTest extends TestCase {
 		$settings = Attribution_Settings::get_all();
 		$cookies  = $_COOKIE;
 		Option_Cache::set( Attribution_Settings::OPTION_NAME, array( 'require_consent' => $required ) );
-		$_COOKIE = null === $marketing ? array() : array( 'ct_consent_state' => wp_json_encode( array( 'marketing' => $marketing ) ) );
+		$_COOKIE = null === $marketing ? array() : array( 'ct_consent_state' => wp_json_encode( array( 'marketing' => $marketing, 'source' => 'cookiebot' ) ) );
 		$GLOBALS['clicktrail_test_woo_order_reads'] = 0;
 		ob_start();
 		try {

@@ -518,6 +518,12 @@ At checkout, ClickTrail writes attribution order metadata only when
 2. If no cookie payload is available, accept only nonce-verified `ct_*` POST fields.
 3. With required consent denied or unresolved, or with an invalid or missing checkout nonce, write no attribution fields.
 
+`should_populate()` returns `Consent::marketing_allowed()`, so storing attribution and sending events use one
+decision: the banner cookie first, then `ct_consent_state` (the only cookie the bridge writes for an external CMP).
+A refusal the bridge recorded in `ct_consent_state` wins over a grant still in the banner cookie. A grant nobody is
+known to have chosen counts as no decision once consent is required; the sources are listed in
+[SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md#which-consent-state-wins).
+
 The metadata is in the database before any gateway redirect:
 
 - Classic checkout: `woocommerce_checkout_create_order`; WooCommerce saves the order right after the hook and before payment processing.

@@ -18,8 +18,8 @@ and [integration evidence ledger](../reference/integration-capabilities.json).
 These are not claims that the behavior is fixed. They are release gates for the next runtime changes:
 
 - The browser bridge stores a versioned canonical decision in `localStorage`, mirrors it to
-  `ct_consent_state` with its authority timestamp, and treats legacy plugin-cookie and plugin-banner values
-  as fallbacks only. A canonical withdrawal clears the plugin cookie and cannot be resurrected by a stale copy
+  `ct_consent_state` with its authority timestamp, and treats the legacy plugin cookie as a fallback only
+  (ranking: [Which consent state wins](#which-consent-state-wins)). A canonical withdrawal clears the plugin cookie and cannot be resurrected by a stale copy
   on reload.
 - Same-tab listeners receive `ct:consentResolved`; other tabs receive the canonical decision through the
   browser `storage` event. Browser/CMP and queue/retry coverage below remains a focused VM boundary test,
@@ -79,6 +79,24 @@ Supported consent sources:
 - `custom`
 
 When the plugin is the source, ClickTrail can render its own lightweight consent banner.
+
+### Which consent state wins
+
+- A state nobody chose is a default: `mode-default-granted`, `timeout-fallback-granted`, `timeout-fallback-denied` and
+  `gcm-default-denied`, also with `storage:` in front (older versions stored that for another tab's state). Any
+  decision replaces a default, a default never replaces a decision, and defaults do not travel between tabs.
+- With consent required, a default grant counts as no decision, in the browser and on the server. The same holds for a
+  stored grant whose origin is unknown: no source or `server-cookie` (1.8.13 to 1.10.0 stored no source, for defaults
+  and decisions alike) and `gcm-datalayer` (releases before 2.0.0 stored a gtag default command under it). The visitor's
+  CMP or banner answer is read again on the next page. A stored refusal always counts, whatever its source.
+- The configured source decides. With a CMP configured, its decision replaces the old banner answer and removes the
+  `ct_consent` cookie. With `plugin`, the banner's answer replaces an earlier CMP decision.
+- In `auto`, a grant from the banner does not undo a CMP refusal, and a grant from a detected CMP does not undo a banner
+  refusal.
+- CMP states active before the visitor clicks (OneTrust groups on load, Complianz by region) are the CMP's own policy
+  decision, set by the site owner there. ClickTrail accepts them as decisions.
+- Where consent is not required, the server processes requests whatever the cookie says; the browser scripts still
+  follow a recorded refusal.
 
 The Cookiebot bridge stays subscribed to `CookiebotOnConsentReady`, `CookiebotOnAccept`, and
 `CookiebotOnDecline`, so an in-page change or withdrawal (Cookiebot's renew dialog) clears ClickTrail
