@@ -55,6 +55,8 @@ namespace {
 		public int $largest_page   = 0;
 		public bool $fail_selects  = false;
 		public bool $fail_deletes  = false;
+		/** Make every preg call after the next SELECT fail, as an exhausted PCRE limit does. */
+		public bool $break_pcre    = false;
 
 		public function esc_like( string $text ): string {
 			return addcslashes( $text, '_%\\' );
@@ -131,6 +133,10 @@ namespace {
 				}
 			}
 			$this->largest_page = max( $this->largest_page, count( $out ) );
+			if ( $this->break_pcre ) {
+				ini_set( 'pcre.jit', '0' );
+				ini_set( 'pcre.backtrack_limit', '0' );
+			}
 			return $out;
 		}
 
@@ -313,6 +319,88 @@ namespace {
 				$this->assertFalse( $result['items_removed'], $failure );
 				$this->assertContains( 'Some ClickTrail queued delivery records could not be deleted.', $result['messages'], $failure );
 			}
+		}
+
+		public function test_an_address_that_was_url_encoded_more_than_once_is_found(): void {
+			foreach ( array( '?q=mail%2520b@x.com', '?next=%252Fu%253Fc%253Db@x.com', '?c=b%2540x.com', '?c=b%252540x.com', '?next=%2Fs%3Fq%3Dmail%2Bb@x.com' ) as $query ) {
+				$this->assert_erased( true, (string) json_encode( array( 'page' => array( 'referrer' => 'https://s.test/' . $query ) ) ), 'b@x.com' );
+			}
+			// Encoded octets are still there, so the text is as it was sent: these are other people.
+			foreach ( array( '?c=bob%2540x.com', '?c=foo%2Bb@x.com', '?q=x%20bob@x.com' ) as $query ) {
+				$this->assert_erased( false, (string) json_encode( array( 'page' => array( 'referrer' => 'https://s.test/' . $query ) ) ), 'b@x.com' );
+			}
+		}
+
+		public function test_text_in_a_script_that_addresses_do_not_use_does_not_hide_the_address(): void {
+			foreach ( array( 'メールはb@x.comです', '邮箱b@x.com', 'b@x.com收到', 'ที่b@x.com', 'אימיילb@x.com', '메일b@x.com으로', '１b@x.com' ) as $value ) {
+				$this->assert_erased( true, (string) json_encode( array( 'v' => $value ) ), 'b@x.com' );
+				$this->assert_erased( true, (string) json_encode( array( 'v' => $value ), JSON_UNESCAPED_UNICODE ), 'b@x.com' );
+			}
+			foreach ( array( 'éb@x.com', "e\u{301}b@x.com", 'жb@x.com', 'λb@x.com', 'b@x.comé', '邮箱bob@x.com', 'bob@x.com收到' ) as $other ) {
+				$this->assert_erased( false, (string) json_encode( array( 'v' => $other ) ), 'b@x.com' );
+			}
+		}
+
+		/**
+		 * `sanitize_text_field()` removes `%20`, `%3C` and similar, so the words around an address stick to it.
+		 */
+		public function test_an_address_glued_by_octet_stripping_is_erased_unless_the_row_is_somebody_elses(): void {
+			$GLOBALS['clicktrail_test_strip_octets'] = true;
+			foreach ( array( '?text=Hi%20b@x.com', '?from=Bob%20%3Cb@x.com%3E', '?text=b@x.com%20please', '?a=1&text=Dr.%20b@x.com' ) as $query ) {
+				$landing = sanitize_text_field( 'https://s.test/' . $query );
+				$this->assertStringNotContainsString( '%', $landing );
+				$event   = $this->event( array() ) + array( 'attribution' => array( 'lt_landing_page' => $landing ) );
+				$this->assert_erased( true, (string) json_encode( ( new Event( $event ) )->to_array() ), 'b@x.com' );
+
+				$event['identity'] = array( 'hashed_phone' => hash( 'sha256', '+15550001' ) );
+				$this->assert_erased( true, (string) json_encode( ( new Event( $event ) )->to_array() ), 'b@x.com' );
+
+				$event['identity'] = array( 'hashed_email' => hash( 'sha256', 'bob@x.com' ) );
+				$this->assert_erased( false, (string) json_encode( ( new Event( $event ) )->to_array() ), 'b@x.com' );
+			}
+			// A whole address is the subject's data whoever the row belongs to.
+			$event['attribution'] = array( 'lt_landing_page' => 'https://s.test/?ref=b@x.com' );
+			$this->assert_erased( true, (string) json_encode( ( new Event( $event ) )->to_array() ), 'b@x.com' );
+		}
+
+		public function test_addresses_that_stay_although_they_contain_the_requested_one(): void {
+			foreach ( array( 'b@x.com-17000', 'form_b@x.com', 'visitor-b@x.com', 'b@x.com.json', 'b@x.com1', 'Hib@x.com' ) as $value ) {
+				$this->assert_erased( false, (string) json_encode( array( 'v' => $value ) ), 'b@x.com' );
+			}
+			// In a query a further domain label is not explained by a removed octet.
+			$this->assert_erased( false, '{"v":"https:\/\/s.test\/?u=b@x.com.au"}', 'b@x.com' );
+		}
+
+		public function test_three_levels_of_json_in_strings_are_read(): void {
+			$value = "line\nb@x.com";
+			for ( $level = 0; $level <= 2; $level++ ) {
+				$value = (string) json_encode( $value );
+				$this->assert_erased( true, $value, 'b@x.com' );
+			}
+			$this->assertSame( 'b@x.com', substr( json_decode( json_decode( json_decode( $value ) ) ), 5 ) );
+		}
+
+		public function test_every_trail_prefix_is_skipped_and_nothing_longer(): void {
+			foreach ( array( 'evt_', 'trl_', 'anon_', 'lead_' ) as $prefix ) {
+				$this->assert_erased( true, (string) json_encode( array( 'v' => $prefix . 'b@x.com' ) ), 'b@x.com' );
+				$this->assert_erased( true, (string) json_encode( array( 'v' => '邮' . $prefix . 'b@x.com' ) ), 'b@x.com' );
+				$this->assert_erased( false, (string) json_encode( array( 'v' => 'x' . $prefix . 'b@x.com' ) ), 'b@x.com' );
+				$this->assert_erased( false, (string) json_encode( array( 'v' => $prefix . 'bob@x.com' ) ), 'b@x.com' );
+			}
+		}
+
+		public function test_a_row_that_cannot_be_checked_is_erased(): void {
+			$this->queue( array( 'v' => 'to b@x.com' ) );
+			$this->db->break_pcre = true;
+			$result               = $this->erase( 'b@x.com' );
+			$this->restore_pcre();
+			$this->assertSame( array(), $this->db->rows );
+			$this->assertTrue( $result['items_removed'] );
+		}
+
+		private function restore_pcre(): void {
+			ini_restore( 'pcre.backtrack_limit' );
+			ini_restore( 'pcre.jit' );
 		}
 
 		// ----- Debug storage: the same substring match, in PHP -----

@@ -299,12 +299,22 @@ Queued events are erased but not listed in a personal data export: the exporter 
 Queue matching covers the whole payload, whatever the field. A payload that contains the SHA-256 of the email is
 deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are read 50 at a time and checked in PHP.
 
-- The address may stand inside other text, such as a URL or `Bob <b@x.com>`, in any letter case, JSON-escaped (also
-  JSON kept as a string) or URL-encoded. A payload that is not valid JSON is checked as text.
-- A longer address does not match: `bob@x.com`, `a.b@x.com`, `a+b@x.com` and `b@x.com.au` are not `b@x.com`.
-- Unclear cases are erased. `/`, `=`, `&`, `?` and similar characters before the address count as separators, `+`
-  inside a URL query counts as a space, and the prefixes ClickTrail adds to trail IDs (`lead_`, `evt_`, `trl_`,
-  `anon_`) are skipped.
+- The address may stand inside other text, such as a URL or `Bob <b@x.com>`, in any letter case, JSON-escaped (up to
+  three levels of JSON kept as a string) or URL-encoded (up to three times). A payload that is not valid JSON is checked
+  as text.
+- A longer address does not match. A row that only holds `bob@x.com`, `a.b@x.com`, `a+b@x.com` or `b@x.com.au` is kept,
+  and so is one that only holds `form_b@x.com`, `b@x.com-17000` or `b@x.com.json`, because each reads as another address.
+- These unclear cases are erased:
+  - The address follows a character that is legal in an address but in practice separates it (`/`, `=`, `&`, `?` and
+    similar), or a `+` in a URL query, which can mean a space.
+  - The address touches a letter or digit that is not Latin, Greek or Cyrillic, as in Chinese or Japanese text without
+    spaces.
+  - The address follows a prefix ClickTrail adds to trail IDs (`lead_`, `evt_`, `trl_`, `anon_`).
+  - PHP cannot check the payload because its regular expression limit is reached.
+- One unclear case depends on the row. WordPress sanitizing removes `%20` and similar, so `?text=Hi%20b@x.com` is stored
+  as `?text=Hib@x.com`. An address inside a longer word of a URL query without any `%xx` left is erased, unless the
+  payload carries a `hashed_email`: that is another person's, because rows with the subject's are already deleted. So
+  `?u=bob@x.com` is erased for `b@x.com` when nothing in the row says whose it is. `?u=b@x.com.au` is kept.
 - A failed read or delete is reported to WordPress as retained data.
 
 The debug records (dispatch log, last error, intake buffer) follow the same rule for the address in both export and

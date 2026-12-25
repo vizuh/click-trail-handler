@@ -44,6 +44,14 @@ class Privacy_Handler {
 	);
 
 	/**
+	 * How surely a text holds an email address, see email_presence(). Ordered: a higher value is surer.
+	 */
+	private const EMAIL_ABSENT  = 0;
+	private const EMAIL_GLUED   = 1;
+	private const EMAIL_UNCLEAR = 2;
+	private const EMAIL_CLEAR   = 3;
+
+	/**
 	 * Register privacy hooks.
 	 */
 	public function register_hooks(): void {
@@ -852,6 +860,7 @@ class Privacy_Handler {
 	 * a digest cannot be part of somebody else's value. A raw address can only sit inside other text (a landing
 	 * page URL, a field an extension added), where a substring match for `b@x.com` also hits `bob@x.com`. So the
 	 * raw match is only a prefilter, read by `id` cursor one page at a time and verified in PHP before deletion.
+	 * An unclear match is deleted: missing the subject's row is worse than deleting one row too many.
 	 *
 	 * @param string $email Email address.
 	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>}
@@ -883,7 +892,7 @@ class Privacy_Handler {
 
 			foreach ( $candidates as $candidate ) {
 				$last_id = absint( $candidate['id'] );
-				if ( ! $this->text_names_email( (string) $candidate['payload'], $email ) ) {
+				if ( ! $this->queue_payload_is_erasable( (string) $candidate['payload'], $email ) ) {
 					continue;
 				}
 
@@ -902,7 +911,7 @@ class Privacy_Handler {
 	}
 
 	/**
-	 * LIKE pattern, for a lower-cased column, that hits every text text_names_email() can accept.
+	 * LIKE pattern, for a lower-cased column, that hits every text in which email_presence() can find the address.
 	 *
 	 * Letters, digits, `.`, `_` and `-` are stored as they are. Any other character of an address (`@`, `/`,
 	 * `+`, `'`, non-ASCII) can be stored as a JSON or URL escape, so it becomes a wildcard.
@@ -917,33 +926,85 @@ class Privacy_Handler {
 	}
 
 	/**
-	 * Whether a text (JSON, valid or not, or anything else) holds this email address, and not merely a longer
-	 * address that contains it.
+	 * Whether a queue payload that does not hold the subject's hashed email is erased for the raw address.
+	 *
+	 * An address glued to other text (EMAIL_GLUED) can be the subject's or somebody else's. The row's own hashed
+	 * email decides: rows with the subject's hash are already deleted, so a hash found here is another person's.
+	 *
+	 * @param string $payload Queue payload.
+	 * @param string $email   Email address.
+	 * @return bool
+	 */
+	private function queue_payload_is_erasable( string $payload, string $email ): bool {
+		$presence = $this->email_presence( $payload, $email );
+		if ( self::EMAIL_GLUED === $presence ) {
+			return 1 !== preg_match( '/"hashed_email"\s*:\s*"[0-9a-f]{64}"/i', $payload );
+		}
+
+		return $presence >= self::EMAIL_UNCLEAR;
+	}
+
+	/**
+	 * How surely a text (JSON, valid or not, or anything else) holds this email address, and not merely a
+	 * longer address that contains it.
 	 *
 	 * The text is read as stored, with JSON escapes resolved (three levels, for JSON kept as a string inside
-	 * JSON) and with URL encoding resolved. Case is ignored.
+	 * JSON) and with URL encoding resolved (three times). Case is ignored.
+	 *
+	 * - EMAIL_CLEAR: the address stands alone.
+	 * - EMAIL_UNCLEAR: very likely, but the text allows another reading, or it could not be checked.
+	 * - EMAIL_GLUED: only inside a longer word of a URL query, see url_query_glues_email().
+	 * - EMAIL_ABSENT: not there, or only as part of somebody else's address.
+	 *
+	 * Erase from EMAIL_UNCLEAR up. Export EMAIL_CLEAR only: a wrong match would show another person's data.
 	 *
 	 * @param string $text  Text.
 	 * @param string $email Email address.
-	 * @return bool
+	 * @return int One of the EMAIL_* constants.
 	 */
-	private function text_names_email( string $text, string $email ): bool {
-		for ( $level = 0; $level <= 3; $level++ ) {
-			// In a query string `+` is a space; elsewhere it is part of an address.
-			$url_text = preg_replace_callback(
-				'/\?[^\s"<>]*+/',
-				static function ( array $query ): string {
-					return str_replace( '+', ' ', $query[0] );
-				},
-				$text
-			);
+	private function email_presence( string $text, string $email ): int {
+		$email = trim( $email );
+		$best  = self::EMAIL_ABSENT;
+		if ( '' === $email ) {
+			return $best;
+		}
 
-			if ( $this->plain_text_names_email( $text, $email ) || $this->plain_text_names_email( rawurldecode( $url_text ?? $text ), $email ) ) {
-				return true;
+		for ( $level = 0; $level <= 3; $level++ ) {
+			if ( $this->url_query_glues_email( $text, $email ) ) {
+				$best = max( $best, self::EMAIL_GLUED );
 			}
 
-			if ( false === strpos( $text, '\\' ) ) {
-				return false;
+			$plain = $text;
+			$form  = $text;
+			for ( $pass = 0; $pass <= 3; $pass++ ) {
+				$best = max( $best, $this->plain_text_email_presence( $plain, $email ) );
+
+				// Form encoding writes a space as `+`, but a `+` can also belong to an address. After n decoding
+				// passes that is still open only for a URL nested n deep, so in the query after its own `?`.
+				$form = preg_replace_callback(
+					'/(?:\?[^\s"<>?]*+){' . $pass . '}\K\?[^\s"<>]*+/',
+					static function ( array $query ): string {
+						return str_replace( '+', ' ', $query[0] );
+					},
+					$form
+				);
+				if ( null === $form ) {
+					return max( $best, self::EMAIL_UNCLEAR );
+				}
+				if ( $form !== $plain ) {
+					$best = max( $best, min( self::EMAIL_UNCLEAR, $this->plain_text_email_presence( $form, $email ) ) );
+				}
+
+				$decoded = rawurldecode( $plain );
+				if ( self::EMAIL_CLEAR === $best || $decoded === $plain ) {
+					break;
+				}
+				$plain = $decoded;
+				$form  = rawurldecode( $form );
+			}
+
+			if ( self::EMAIL_CLEAR === $best || false === strpos( $text, '\\' ) ) {
+				return $best;
 			}
 
 			$text = preg_replace_callback(
@@ -953,44 +1014,98 @@ class Privacy_Handler {
 					return is_string( $character ) ? $character : ' ';
 				},
 				$text
-			) ?? '';
+			);
+			if ( null === $text ) {
+				return max( $best, self::EMAIL_UNCLEAR );
+			}
+		}
+
+		return $best;
+	}
+
+	/**
+	 * How surely a text without escapes holds this email address.
+	 *
+	 * The address must not continue on either side: `b@x.com` is not in `bob@x.com`, `a.b@x.com`, `a+b@x.com`
+	 * or `b@x.com.au`. Three neighbours are unclear:
+	 * - a character that is legal in an address but in practice separates it (`/`, `=`, `&`, `?` and similar);
+	 * - a letter of a script that addresses hardly use, because Chinese or Japanese text has no spaces;
+	 * - an ID prefix that Event::normalize() adds to a value (`lead_b@x.com`).
+	 *
+	 * @param string $text  Text.
+	 * @param string $email Email address, trimmed and not empty.
+	 * @return int EMAIL_ABSENT, EMAIL_UNCLEAR or EMAIL_CLEAR.
+	 */
+	private function plain_text_email_presence( string $text, string $email ): int {
+		if ( false === stripos( $text, $email ) ) {
+			return self::EMAIL_ABSENT;
+		}
+
+		$clear = $this->address_match( '(?<![%1$s%2$s._+\-!#$%%&\'*\/=?^`{|}~])', '(?!(?:\.|-+)?[%1$s%2$s])', $text, $email );
+		if ( null === $clear || $clear ) {
+			return $clear ? self::EMAIL_CLEAR : self::EMAIL_UNCLEAR;
+		}
+
+		$found = $this->address_match(
+			'(?:(?<![%1$s_+-])(?<![%1$s_+-]\.)(?<![%1$s]\')|(?<=(?<![%1$s_.+-])evt_|(?<![%1$s_.+-])trl_|(?<![%1$s_.+-])anon_|(?<![%1$s_.+-])lead_))',
+			'(?!(?:\.|-+)?[%1$s])',
+			$text,
+			$email
+		);
+
+		return false === $found ? self::EMAIL_ABSENT : self::EMAIL_UNCLEAR;
+	}
+
+	/**
+	 * Whether a URL query holds the address glued to other text, in a way that removed octets explain.
+	 *
+	 * `sanitize_text_field()` deletes `%20`, `%3C` and every other octet before an event is queued, so
+	 * `?text=Hi%20b@x.com` is stored as `?text=Hib@x.com`. By its text that is the same as the address of
+	 * somebody called hib. A query that still has an octet was not stripped and is taken as written.
+	 *
+	 * @param string $text  Text.
+	 * @param string $email Email address, trimmed and not empty.
+	 * @return bool
+	 */
+	private function url_query_glues_email( string $text, string $email ): bool {
+		if ( false === stripos( $text, $email ) ) {
+			return false;
+		}
+
+		preg_match_all( '/\?[^\s"<>]*+/', $text, $queries );
+		foreach ( $queries[0] ?? array() as $query ) {
+			if ( 1 !== preg_match( '/%[0-9a-f]{2}/i', $query ) && false !== $this->address_match( '', '(?!(?:\.|-+)[%1$s])', $query, $email ) ) {
+				return true;
+			}
 		}
 
 		return false;
 	}
 
 	/**
-	 * Whether a text without escapes holds this email address as a whole address.
+	 * Match an email address with conditions on the text around it.
 	 *
-	 * The address must not continue on either side: `b@x.com` is not in `bob@x.com`, `a.b@x.com`, `a+b@x.com`
-	 * or `b@x.com.au`. Characters that are legal in an address but in practice separate it from its
-	 * surroundings (`/`, `=`, `&`, `?` and similar) count as separators, because missing the subject's row
-	 * is worse than deleting one row too many. For the same reason the address may follow an ID prefix
-	 * that Event::normalize() adds to a value (`lead_b@x.com`).
+	 * In the conditions `%1$s` stands for the letters and digits of an address (Latin, Greek and Cyrillic, with
+	 * combining accents) and `%2$s` for the letters and digits of all other scripts.
 	 *
-	 * @param string $text  Text.
-	 * @param string $email Email address.
-	 * @return bool
+	 * @param string $before Regular expression for the text before the address.
+	 * @param string $after  Regular expression for the text after the address.
+	 * @param string $text   Text.
+	 * @param string $email  Email address.
+	 * @return bool|null Null when the text could not be checked.
 	 */
-	private function plain_text_names_email( string $text, string $email ): bool {
-		$email = trim( $email );
-		if ( '' === $email ) {
-			return false;
-		}
+	private function address_match( string $before, string $after, string $text, string $email ): ?bool {
+		// An unresolved `\u` escape after the address can be a letter that continues it; the next JSON level tells.
+		$pattern = '/' . $before . str_replace( '%', '%%', preg_quote( $email, '/' ) ) . '(?!\\\\+u[0-9a-f]{4})' . $after . '/i';
 
-		$pattern = static function ( string $word ) use ( $email ): string {
-			return '/(?:(?<![' . $word . '_+-])(?<![' . $word . '_+-]\.)(?<![' . $word . ']\')|(?<=\bevt_|\btrl_|\banon_|\blead_))'
-				. preg_quote( $email, '/' )
-				. '(?!(?:\.|-+)?[' . $word . '])/i';
-		};
-
-		$found = preg_match( $pattern( '\p{L}\p{N}\p{M}' ) . 'u', $text );
+		// Fullwidth letters and digits are left out: they are used in Chinese and Japanese text, not in addresses.
+		$found = preg_match( sprintf( $pattern, '0-9a-z\x{C0}-\x{D6}\x{D8}-\x{F6}\x{F8}-\x{24F}\x{300}-\x{36F}\x{1E00}-\x{1EFF}\p{Greek}\p{Cyrillic}', '\p{L}\p{N}\p{M}' ) . 'u', $text );
 		if ( false === $found ) {
 			// Not valid UTF-8, for example a decoded Latin-1 URL: compare bytes.
-			$found = preg_match( $pattern( 'a-z0-9' ), $text );
+			$found = preg_match( sprintf( $pattern, '0-9a-z', '\x80-\xff' ), $text );
 		}
 
-		return 1 === $found;
+		return false === $found ? null : 1 === $found;
 	}
 
 	/**
@@ -1227,8 +1342,8 @@ class Privacy_Handler {
 		foreach ( $markers as $marker ) {
 			// `b@x.com` is not `bob@x.com`, and `"user_id":5` is not `"user_id":55`.
 			$found = false !== strpos( $marker, '@' )
-				? $this->text_names_email( $haystack, $marker )
-				: 1 === preg_match( '/' . preg_quote( $marker, '/' ) . '(?![0-9])/', $haystack );
+				? $this->email_presence( $haystack, $marker ) >= self::EMAIL_UNCLEAR
+				: 0 !== preg_match( '/' . preg_quote( $marker, '/' ) . '(?![0-9])/', $haystack );
 			if ( $found ) {
 				return true;
 			}
