@@ -850,8 +850,42 @@ function testBannerAsksAgainWhenItsCookieIsTheServerCookie() {
   });
 }
 
+function testRefusalDroppedAfterADefaultGrantCanBeChanged() {
+  ['timeout-fallback-granted', 'mode-default-granted'].forEach((source) => {
+    const config = { cmpSource: 'auto', fallbackGranted: true };
+    const jar = Object.create(null);
+    jar.ct_consent = pluginConsent(REJECT);
+    const storage = new Storage();
+    storage.setItem('ct_consent_v1', envelope(true, source));
+    const cookiebot = { hasResponse: false, consent: {} };
+    const setup = (w) => { w.Cookiebot = cookiebot; };
+
+    assert.strictEqual(bannerShown(storage, jar, config, setup), true, `${source}: the banner must be there to change the refusal`);
+    const tab = makeContext(storage, jar, config, setup);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), false, `${source}: the refusal holds`);
+    assert.strictEqual(serverCookie(jar).marketing, false, `${source}: on the server too`);
+
+    // The CMP declines, then accepts: from its own answer on, it decides.
+    cookiebot.hasResponse = true;
+    tab.window.dispatchEvent({ type: 'CookiebotOnDecline' });
+    cookiebot.consent = { marketing: true, statistics: true };
+    tab.window.dispatchEvent({ type: 'CookiebotOnAccept' });
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), true, `${source}: the CMP can be answered again`);
+  });
+
+  // With the banner as source and consent not required, a visitor who rejected is still not asked again.
+  const jar = Object.create(null);
+  jar.ct_consent = pluginConsent(REJECT);
+  const storage = new Storage();
+  storage.setItem('ct_consent_v1', envelope(true, 'mode-default-granted'));
+  const relaxed = { cmpSource: 'plugin', fallbackGranted: true };
+  [1, 2].forEach((page) => assert.strictEqual(bannerShown(storage, jar, relaxed), false, `page ${page}: the banner stays away`));
+  assert.strictEqual(makeContext(storage, jar, relaxed).window.ClickTrailConsent.isGranted(), false);
+}
+
 let failures = 0;
 [
+  testRefusalDroppedAfterADefaultGrantCanBeChanged,
   testBannerAsksAgainWhenItsCookieIsTheServerCookie,
   testRefusalAnOlderVersionDroppedCanBeChanged,
   testRepeatedUpdateAndStoredStates,

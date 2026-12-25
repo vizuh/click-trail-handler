@@ -829,7 +829,7 @@
         // the banner cookie. That cookie keeps the banner away.
         var bannerRefused = cookieState !== null && !cookieState.marketing && (source === 'auto' || source === 'plugin');
         var droppedRefusal = bannerRefused && decision && decision.state.marketing;
-        var droppedAfterDefault = bannerRefused && !decision && storedDefault && !storedDefault.state.marketing;
+        var droppedAfterDefault = bannerRefused && !decision && storedDefault;
         if (droppedAfterDefault || (droppedRefusal && source === 'auto')) {
             // Record it as if it had not been dropped, so that the banner is there to change it.
             resolve(cookieState, 'plugin-banner', true);
