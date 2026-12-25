@@ -394,6 +394,23 @@ namespace {
 			}
 		}
 
+		public function test_the_events_stay_when_their_whatsapp_references_could_not_be_deleted(): void {
+			$this->db->tables = array( 'wp_clicutcl_events', 'wp_clicutcl_queue', 'wp_clicutcl_touch_events', 'wp_clicutcl_whatsapp_refs' );
+			$events           = array_fill( 1, 50, '{"email":"b@x.com","visitor_id":"v1"}' ); // A full page, which normally asks for the next one.
+			foreach ( array( 'SHOW TABLES LIKE wp_clicutcl_whatsapp_refs', 'DELETE FROM wp_clicutcl_whatsapp_refs' ) as $query ) {
+				$this->db->events  = $events;
+				$this->db->fail_on = $query;
+				$result            = $this->erase( 'b@x.com' );
+				$this->assertSame( $events, $this->db->events, "{$query}: only the events hold the visitor ID that finds the references" );
+				$this->assertSame( array( false, true, true ), array( $result['items_removed'], $result['items_retained'], $result['done'] ), $query );
+
+				$this->db->fail_on = '';
+				$result            = $this->erase( 'b@x.com' );
+				$this->assertSame( array(), $this->db->events, "{$query}: a repeated request" );
+				$this->assertSame( array( true, false ), array( $result['items_removed'], $result['items_retained'] ), $query );
+			}
+		}
+
 		public function test_a_missing_table_or_an_older_error_is_not_reported_as_retained(): void {
 			$this->db->last_error = 'An error of another plugin';
 			$this->db->tables     = array();

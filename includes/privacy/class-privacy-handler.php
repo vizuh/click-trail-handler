@@ -372,6 +372,21 @@ class Privacy_Handler {
 		$removed_any = false;
 		$messages    = $retained ? array( __( 'Some ClickTrail event records could not be deleted.', 'click-trail-handler' ) ) : array();
 
+		// WhatsApp reference rows hold a random browser visitor ID and no email, so they are reached only
+		// through the visitor IDs recorded in this subject's logged events. They go first: when that fails, the
+		// events stay too, so that a repeated request still finds them. It ends here, as after a failed read.
+		$wa_deleted = \CLICUTCL\Database\Whatsapp_Ref_Store::delete_by_visitor_ids(
+			\CLICUTCL\Database\Whatsapp_Ref_Store::visitor_ids_from_event_rows( $rows )
+		);
+		if ( false === $wa_deleted ) {
+			$rows       = array();
+			$scan_done  = true;
+			$retained   = true;
+			$messages[] = __( 'Some ClickTrail WhatsApp reference records could not be deleted.', 'click-trail-handler' );
+		} elseif ( $wa_deleted > 0 ) {
+			$removed_any = true;
+		}
+
 		$event_ids = array_values(
 			array_filter(
 				array_map(
@@ -443,18 +458,6 @@ class Privacy_Handler {
 		}
 		if ( ! empty( $touch_events['messages'] ) && is_array( $touch_events['messages'] ) ) {
 			$messages = array_merge( $messages, $touch_events['messages'] );
-		}
-
-		// WhatsApp reference rows hold a random browser visitor ID and no email, so they are reached
-		// through the visitor IDs recorded in this subject's logged events.
-		$wa_deleted = \CLICUTCL\Database\Whatsapp_Ref_Store::delete_by_visitor_ids(
-			\CLICUTCL\Database\Whatsapp_Ref_Store::visitor_ids_from_event_rows( $rows )
-		);
-		if ( false === $wa_deleted ) {
-			$retained   = true;
-			$messages[] = __( 'Some ClickTrail WhatsApp reference records could not be deleted.', 'click-trail-handler' );
-		} elseif ( $wa_deleted > 0 ) {
-			$removed_any = true;
 		}
 
 		$woo = ( new Woo_Order_Privacy() )->erase_order_data( $email, $page );

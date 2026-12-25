@@ -328,7 +328,8 @@ deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are
   - A URL that still has a `%xx` was not sanitized and is read as written: `?u=bob%40x.com` is kept. A `+` in a query
     can mean a space, so `?u=bob+b%40x.com` is still unclear, and so are `?u=_b%40x.com` and `?u=lead_b%40x.com`.
 - If the check for the events, queue, touch-event or WhatsApp reference table fails, or a read or delete in one of them,
-  the eraser reports retained data with a message, and the request has to be run again. A table that does not exist
+  the eraser reports retained data with a message, and the request has to be run again. When the WhatsApp reference rows
+  cannot be deleted, the subject's events are kept too, because only they lead to those rows. A table that does not exist
   counts as nothing to erase.
 - An export cannot say that it is incomplete. WordPress accepts data from an exporter, or an error that stops the whole
   export for every plugin. ClickTrail does not send that error, so after a failed read the export is shorter without
