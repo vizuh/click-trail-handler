@@ -27,6 +27,7 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-edd-order-privacy.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-privacy-handler.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-event.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-adapter-result.php';
 
 	if ( ! function_exists( 'esc_sql' ) ) {
 		function esc_sql( $value ) {
@@ -40,6 +41,7 @@ namespace {
 	}
 
 	use CLICUTCL\Privacy\Privacy_Handler;
+	use CLICUTCL\Server_Side\Adapter_Result;
 	use CLICUTCL\Server_Side\Event;
 	use PHPUnit\Framework\TestCase;
 
@@ -445,7 +447,7 @@ namespace {
 		 */
 		public function test_an_address_glued_by_octet_stripping_is_erased_unless_the_row_is_somebody_elses(): void {
 			$GLOBALS['clicktrail_test_strip_octets'] = true;
-			foreach ( array( '?text=Hi%20b@x.com', '?from=Bob%20%3Cb@x.com%3E', '?text=b@x.com%20please', '?a=1&text=Dr.%20b@x.com' ) as $query ) {
+			foreach ( array( '?text=Hi%20b@x.com', '?from=Bob%20%3Cb@x.com%3E', '?text=b@x.com%20please', '?a=1&text=Dr.%20b@x.com', '?text=b@x.com.%20Thanks', '?t=b@x.com%20-%20Bob', 'search/Hi%20b@x.com', 'contact%3Ab@x.com', 'b@x.com%20please/x' ) as $query ) {
 				$landing = sanitize_text_field( 'https://s.test/' . $query );
 				$this->assertStringNotContainsString( '%', $landing );
 				$event   = $this->event( array() ) + array( 'attribution' => array( 'lt_landing_page' => $landing ) );
@@ -462,12 +464,33 @@ namespace {
 			$this->assert_erased( true, (string) json_encode( ( new Event( $event ) )->to_array() ), 'b@x.com' );
 		}
 
+		public function test_an_unclear_address_in_a_url_is_erased_unless_the_row_is_somebody_elses(): void {
+			$urls = array(
+				'https://s.test/?u=bob+b@x.com'       => 'bob+b@x.com',
+				'https://s.test/?u=bob+b%40x.com'     => 'bob+b@x.com',
+				'https://s.test/?u=lead_b@x.com'      => 'lead_b@x.com',
+				'https://s.test/u/lead_b@x.com'       => 'lead_b@x.com',
+				'https://s.test/?u=_b@x.com'          => '_b@x.com',
+				'https://s.test/?u=b@x.com.au'        => 'b@x.com.au',
+				'https://s.test/u/b@x.com.au/profile' => 'b@x.com.au',
+				'/u/bob@x.com'                        => 'bob@x.com',
+				'?u=bob@x.com'                        => 'bob@x.com',
+				'https://s.test/?u=_b%40x.com'        => '_b@x.com',
+				'https://s.test/?u=lead_b%40x.com'    => 'lead_b@x.com',
+			);
+			foreach ( $urls as $url => $owner ) {
+				$this->assert_erased( true, (string) json_encode( array( 'v' => $url ) ), 'b@x.com' );
+				$this->assert_erased( false, (string) json_encode( array( 'v' => $url, 'identity' => array( 'hashed_email' => hash( 'sha256', $owner ) ) ) ), 'b@x.com' );
+			}
+			// Only the URL is unclear, not the text next to it.
+			$this->assert_erased( false, '{"v":"See https:\/\/s.test\/\nbob@x.com"}', 'b@x.com' );
+			$this->assert_erased( true, (string) json_encode( array( 'v' => 'https://s.test/ lead_b@x.com', 'identity' => array( 'hashed_email' => hash( 'sha256', 'bob@x.com' ) ) ) ), 'b@x.com' );
+		}
+
 		public function test_addresses_that_stay_although_they_contain_the_requested_one(): void {
 			foreach ( array( 'b@x.com-17000', 'form_b@x.com', 'visitor-b@x.com', 'b@x.com.json', 'b@x.com1', 'Hib@x.com' ) as $value ) {
 				$this->assert_erased( false, (string) json_encode( array( 'v' => $value ) ), 'b@x.com' );
 			}
-			// In a query a further domain label is not explained by a removed octet.
-			$this->assert_erased( false, '{"v":"https:\/\/s.test\/?u=b@x.com.au"}', 'b@x.com' );
 		}
 
 		public function test_three_levels_of_json_in_strings_are_read(): void {
@@ -489,12 +512,14 @@ namespace {
 		}
 
 		public function test_a_row_that_cannot_be_checked_is_erased(): void {
-			$this->queue( array( 'v' => 'to b@x.com' ) );
-			$this->db->break_pcre_after = 'get_results';
-			$result                     = $this->erase( 'b@x.com' );
-			$this->restore_pcre();
-			$this->assertSame( array(), $this->db->rows );
-			$this->assertTrue( $result['items_removed'] );
+			foreach ( array( '{"v":"to b@x.com"}', '{"v":"b\u0040x.com"}', '{"v":"?c=b%40x.com"}' ) as $payload ) {
+				$this->db->rows             = array( 1 => $payload );
+				$this->db->break_pcre_after = 'get_results';
+				$result                     = $this->erase( 'b@x.com' );
+				$this->restore_pcre();
+				$this->assertSame( array(), $this->db->rows, $payload );
+				$this->assertTrue( $result['items_removed'] );
+			}
 		}
 
 		private function restore_pcre(): void {
@@ -580,30 +605,67 @@ namespace {
 			}
 		}
 
-		public function test_the_glued_rule_of_the_queue_does_not_apply_to_debug_records(): void {
-			$options = array( 'clicutcl_dispatch_log' => array( array( 'message' => 'https://s.test/?u=bob@x.com' ) ) );
-			$GLOBALS['clicktrail_test_options'] = $options;
-			$this->assertSame( array(), $this->exported( 'b@x.com' ) );
-			$this->erase( 'b@x.com' );
-			$this->assertSame( $options, $GLOBALS['clicktrail_test_options'] );
+		public function test_an_unclear_address_in_a_url_of_a_debug_record_is_erased_but_not_exported(): void {
+			foreach ( array( 'https://s.test/?u=bob@x.com', 'https://s.test/?text=Hib@x.com', 'https://s.test/?u=lead_b@x.com' ) as $url ) {
+				$GLOBALS['clicktrail_test_options'] = array( 'clicutcl_dispatch_log' => array( array( 'message' => $url ) ) );
+				$this->assertSame( array(), $this->exported( 'b@x.com' ), $url );
+				$this->erase( 'b@x.com' );
+				$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], $url );
+			}
+		}
+
+		private const NOTE = 'Left out: this text can come from another server and can name other people.';
+
+		/**
+		 * `Adapter_Result` keeps the error body of a collector as text in `message`.
+		 */
+		public function test_the_text_of_a_remote_server_is_never_exported(): void {
+			$GLOBALS['clicktrail_test_email_users']['b@x.com'] = 5;
+			$bodies = array(
+				'{"errors":[{"message":"b@x.com is not valid"},{"name":"Bob Smith","phone":"+15550001","ip":"203.0.113.4"}]}',
+				'{"errors":[{"message":"b@x.com is not valid"},{"user_id":99}]}',
+				'{"errors":[{"m":"b@x.com"},{"m":"bob@x.com"},{"m":"bob&#64;x.com"}]}',
+				'{"errors":[{"m":"b@x.com"},{"hashed_email":"' . hash( 'sha256', 'bob@x.com' ) . '"}]}',
+				'{"error":{"email":"b@x.com","why":"bad"}}',
+				'{"error":"bad b@x.com"}',
+			);
+			foreach ( $bodies as $body ) {
+				$message  = Adapter_Result::from_http( 200, $body )->message;
+				$dispatch = array( 'event_id' => 'evt_1', 'status' => 'error', 'http_status' => 200, 'message' => $message );
+				$error    = array( 'code' => 'adapter_error', 'message' => $message, 'time' => 1 );
+				$this->assertStringContainsString( 'b@x.com', $message );
+
+				$GLOBALS['clicktrail_test_options']    = array( 'clicutcl_dispatch_log' => array( $dispatch, array( 'message' => 'about bob@x.com' ) ) );
+				$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_last_error' => $error );
+				$this->assertSame(
+					array(
+						'transient-clicutcl_last_error' => array_merge( $error, array( 'message' => self::NOTE ) ),
+						'option-clicutcl_dispatch_log'  => array( array_merge( $dispatch, array( 'message' => self::NOTE ) ) ),
+					),
+					$this->exported( 'b@x.com' ),
+					$body
+				);
+			}
 		}
 
 		public function test_a_record_that_names_somebody_else_is_not_exported(): void {
 			$GLOBALS['clicktrail_test_email_users']['b@x.com'] = 5;
 			$own_hash = hash( 'sha256', 'b@x.com' );
 			$foreign  = array(
-				array( 'message' => 'b@x.com and bob@x.com' ),
-				array( 'message' => 'b@x.com https://s.test/?u=bob%40x.com' ),
+				array( 'source' => 'b@x.com and bob@x.com' ),
+				array( 'source' => 'b@x.com https://s.test/?u=bob%40x.com' ),
+				array( 'message' => 'b@x.com', 'event_id' => 'bob@x.com' ),
 				array( 'message' => 'b@x.com', 'user_id' => 55 ),
 				array( 'message' => 'b@x.com', 'user_id' => '55' ),
 				array( 'message' => 'b@x.com', 'identity' => array( 'hashed_email' => hash( 'sha256', 'bob@x.com' ) ) ),
 				array( 'message' => 'b@x.com', 'user_hash' => hash( 'sha256', '55' . wp_salt( 'auth' ) ) ),
+				'a text about b@x.com',
 			);
 			$own      = array(
-				array( 'message' => 'to B@x.com, b@x.com' ),
+				array( 'source' => 'to B@x.com, b@x.com' ),
 				array( 'user_id' => 5, 'identity' => array( 'hashed_email' => $own_hash ) ),
 				array( 'user_id' => '5' ),
-				array( 'message' => 'b@x.com', 'user_id' => 0 ),
+				array( 'source' => 'b@x.com', 'user_id' => 0 ),
 				array( 'user_hash' => hash( 'sha256', '5' . wp_salt( 'auth' ) ) ),
 			);
 			foreach ( $foreign as $record ) {
@@ -616,21 +678,15 @@ namespace {
 			}
 		}
 
-		public function test_a_value_that_is_not_a_list_is_exported_only_as_one_flat_record(): void {
+		public function test_a_value_that_is_neither_a_list_nor_one_flat_record_is_not_exported(): void {
 			$flat = array( 'code' => 'http_error', 'message' => 'Rejected b@x.com', 'time' => 1 );
 			$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_last_error' => $flat );
 			$GLOBALS['clicktrail_test_options']    = array( 'clicutcl_last_error' => 'Rejected b@x.com' );
-			$this->assertSame(
-				array(
-					'transient-clicutcl_last_error' => $flat,
-					'option-clicutcl_last_error'    => 'Rejected b@x.com',
-				),
-				$this->exported( 'b@x.com' )
-			);
+			$this->assertSame( array( 'transient-clicutcl_last_error' => array_merge( $flat, array( 'message' => self::NOTE ) ) ), $this->exported( 'b@x.com' ) );
 
-			// Records under names, or an object: nobody can tell where one person's data ends.
+			// Text, records under names, or an object: nobody can tell where one person's data ends.
 			$map = array( 'one' => array( 'event_id' => 'b@x.com' ), 'two' => array( 'name' => 'Bob', 'city' => 'Rome' ) );
-			foreach ( array( $map, (object) $map ) as $value ) {
+			foreach ( array( '[{"m":"b@x.com sent"},{"name":"Bob Smith"}]', $map, (object) $map ) as $value ) {
 				$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_dispatch_buffer' => $value );
 				$GLOBALS['clicktrail_test_options']    = array( 'clicutcl_attempts' => $value );
 				$this->assertSame( array(), $this->exported( 'b@x.com' ) );

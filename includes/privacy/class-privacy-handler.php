@@ -51,6 +51,23 @@ class Privacy_Handler {
 	private const EMAIL_PRESENT = 2;
 
 	/**
+	 * A URL in a text: from the first `/` or `?` of a word to its end.
+	 */
+	private const URL_WORD = '/[\/?][^\s"<>]*+/';
+
+	/**
+	 * What may stand before an email address, see address_match().
+	 *
+	 * CLEAR: nothing that can belong to the address. `b@x.com` is not in `bob@x.com`, `a.b@x.com` or `a+b@x.com`.
+	 * Characters that are legal in an address but in practice separate it (`/`, `=`, `&`, `?` and similar) may.
+	 *
+	 * LOOSE: also a `-`, `_`, `+` or `.` with nothing before it, as in a list, and an ID prefix that
+	 * Event::normalize() adds to a value (`lead_b@x.com`).
+	 */
+	private const CLEAR_BEFORE = '(?<![%1$s_.+-])(?<![%1$s]\')';
+	private const LOOSE_BEFORE = '(?:(?<![%1$s])(?<![%1$s_+-][_.+-])(?<![%1$s]\')|(?<=(?<![%1$s_.+-])evt_|(?<![%1$s_.+-])trl_|(?<![%1$s_.+-])anon_|(?<![%1$s_.+-])lead_))';
+
+	/**
 	 * Register privacy hooks.
 	 */
 	public function register_hooks(): void {
@@ -803,76 +820,77 @@ class Privacy_Handler {
 	}
 
 	/**
-	 * The part of a debug value that an export may show to the subject.
+	 * The records of a debug value that an export may show to the subject.
 	 *
-	 * Of a list, that is the subject's own records. ClickTrail writes one other shape, the last error: one flat
-	 * record or a text, which is shown whole. Records under names and objects are not shown at all, because
-	 * nothing tells where one person's data ends. An erase deletes such a value whole.
+	 * ClickTrail writes a list of records, or one flat record (the last error). Any other value is not shown,
+	 * because nothing tells where one person's data ends. An erase deletes such a value whole.
 	 *
 	 * @param mixed             $stored  Stored value.
 	 * @param array<int,string> $markers Marker strings.
 	 * @param string            $email   Email address.
 	 * @param int               $user_id WordPress user ID (0 when none).
-	 * @return mixed Null when there is nothing to show.
+	 * @return array|null Null when there is nothing to show.
 	 */
-	private function exportable_records( $stored, array $markers, string $email, int $user_id ) {
-		if ( is_array( $stored ) && $this->is_list_array( $stored ) ) {
+	private function exportable_records( $stored, array $markers, string $email, int $user_id ): ?array {
+		if ( ! is_array( $stored ) ) {
+			return null;
+		}
+
+		if ( $this->is_list_array( $stored ) ) {
 			$own = array();
 			foreach ( $stored as $record ) {
-				if ( $this->record_is_exportable( $record, $markers, $email, $user_id ) ) {
-					$own[] = $record;
-				}
+				$own[] = is_array( $record ) ? $this->exportable_record( $record, $markers, $email, $user_id ) : null;
 			}
+			$own = array_values( array_filter( $own ) );
 
 			return empty( $own ) ? null : $own;
 		}
 
-		foreach ( is_array( $stored ) ? $stored : array( $stored ) as $field ) {
+		foreach ( $stored as $field ) {
 			if ( is_array( $field ) || is_object( $field ) ) {
 				return null;
 			}
 		}
 
-		return $this->record_is_exportable( $stored, $markers, $email, $user_id ) ? $stored : null;
+		return $this->exportable_record( $stored, $markers, $email, $user_id );
 	}
 
 	/**
-	 * Whether a record is surely the subject's and names nobody else.
+	 * A debug record as an export shows it, or null when it is not surely the subject's.
 	 *
-	 * A wrong match would show another person's data, so every address in the record must be the subject's and
-	 * stand alone. `lead_b@x.com`, `q=b@x.com` or a record PCRE cannot check is good enough to erase, not to show.
+	 * The whole record decides whether it is the subject's. Its `message` can be the answer of a remote server,
+	 * which can name anybody in any form, so a note takes its place. In what is left every address must be exactly
+	 * the subject's, and so must every user ID and hash: `lead_b@x.com` is good enough to erase, not to show.
 	 *
-	 * @param mixed             $record  Record.
+	 * @param array             $record  Record.
 	 * @param array<int,string> $markers Marker strings.
 	 * @param string            $email   Email address.
 	 * @param int               $user_id WordPress user ID (0 when none).
-	 * @return bool
+	 * @return array|null
 	 */
-	private function record_is_exportable( $record, array $markers, string $email, int $user_id ): bool {
-		if ( ! $this->value_matches_markers( $record, $markers ) ) {
-			return false;
+	private function exportable_record( array $record, array $markers, string $email, int $user_id ): ?array {
+		if ( ! $this->value_matches_markers( $record, $markers, self::EMAIL_PRESENT ) ) {
+			return null;
+		}
+
+		if ( isset( $record['message'] ) ) {
+			$record['message'] = __( 'Left out: this text can come from another server and can name other people.', 'click-trail-handler' );
 		}
 
 		$json  = strtolower( (string) wp_json_encode( $record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
 		$email = strtolower( trim( $email ) );
 		if ( false === preg_match_all( '/[^\s"<>(),:;]*(?:@|%(?:25)*40)[^\s"<>(),:;]*/', $json, $addresses )
 			|| false === preg_match_all( '/"(?:user_id|user_hash|hashed_email)":"?([^",}\]]*)/', $json, $ids ) ) {
-			return false;
+			return null;
 		}
 
-		foreach ( $addresses[0] as $address ) {
-			if ( rtrim( $address, '.!?' ) !== $email ) {
-				return false;
-			}
-		}
-
-		$own_ids = array( '', '0', 'null', $this->hashed_email( $email ) );
+		$own = array( $email, '', '0', 'null', $this->hashed_email( $email ) );
 		if ( $user_id > 0 ) {
-			$own_ids[] = (string) $user_id;
-			$own_ids[] = hash( 'sha256', (string) $user_id . wp_salt( 'auth' ) );
+			$own[] = (string) $user_id;
+			$own[] = hash( 'sha256', (string) $user_id . wp_salt( 'auth' ) );
 		}
 
-		return array() === array_diff( $ids[1], $own_ids );
+		return array() === array_diff( array_merge( $addresses[0], $ids[1] ), $own ) ? $record : null;
 	}
 
 	/**
@@ -1051,8 +1069,8 @@ class Privacy_Handler {
 	/**
 	 * Whether a queue payload that does not hold the subject's hashed email is erased for the raw address.
 	 *
-	 * An address glued to other text (EMAIL_GLUED) can be the subject's or somebody else's. The row's own hashed
-	 * email decides: rows with the subject's hash are already deleted, so a hash found here is another person's.
+	 * An unclear address (EMAIL_GLUED) can be the subject's or somebody else's. The row's own hashed email
+	 * decides: rows with the subject's hash are already deleted, so a hash found here is another person's.
 	 *
 	 * @param string $payload Queue payload.
 	 * @param string $email   Email address.
@@ -1075,8 +1093,11 @@ class Privacy_Handler {
 	 * JSON) and with URL encoding resolved (three times). Case is ignored.
 	 *
 	 * - EMAIL_PRESENT: it does, or that is likely, or the text could not be checked. Good enough to erase. An
-	 *   export needs more, see record_is_exportable().
-	 * - EMAIL_GLUED: only inside a longer word of a URL query, see url_query_glues_email().
+	 *   export needs more, see exportable_record().
+	 *   Outside a URL a LOOSE_BEFORE is enough, because missing the subject's row is worse than deleting one row
+	 *   too many.
+	 * - EMAIL_GLUED: only in a URL, and what stands before it can belong to the address or not: `?u=lead_b@x.com`,
+	 *   a `+` that can be a space, or any text where octets were removed, see stripped_url_holds_email().
 	 * - EMAIL_ABSENT: not there, or only as part of somebody else's address.
 	 *
 	 * @param string $text  Text.
@@ -1091,28 +1112,25 @@ class Privacy_Handler {
 		}
 
 		for ( $level = 0; $level <= 3; $level++ ) {
-			if ( $this->url_query_glues_email( $text, $email ) ) {
-				$best = max( $best, self::EMAIL_GLUED );
-			}
-
 			$plain = $text;
 			$form  = $text;
 			for ( $pass = 0; $pass <= 3; $pass++ ) {
-				if ( $this->plain_text_names_email( $plain, $email ) ) {
+				if ( $this->address_match( self::CLEAR_BEFORE, $plain, $email )
+					|| $this->address_match( self::LOOSE_BEFORE, (string) preg_replace( self::URL_WORD, ' ', $plain ), $email ) ) {
 					return self::EMAIL_PRESENT;
 				}
 
 				// Form encoding writes a space as `+`, but a `+` can also belong to an address. After n decoding
 				// passes that is still open only for a URL nested n deep, so in the query after its own `?`.
-				$form = preg_replace_callback(
+				$form = (string) preg_replace_callback(
 					'/(?:\?[^\s"<>?]*+){' . $pass . '}\K\?[^\s"<>]*+/',
 					static function ( array $query ): string {
 						return str_replace( '+', ' ', $query[0] );
 					},
 					$form
 				);
-				if ( null === $form || $this->plain_text_names_email( $form, $email ) ) {
-					return self::EMAIL_PRESENT;
+				if ( $this->address_match( self::LOOSE_BEFORE, $form, $email ) ) {
+					$best = self::EMAIL_GLUED;
 				}
 
 				$decoded = rawurldecode( $plain );
@@ -1124,7 +1142,7 @@ class Privacy_Handler {
 			}
 
 			if ( false === strpos( $text, '\\' ) ) {
-				return $best;
+				break;
 			}
 
 			$text = preg_replace_callback(
@@ -1140,48 +1158,25 @@ class Privacy_Handler {
 			}
 		}
 
-		return $best;
+		return $this->stripped_url_holds_email( $text, $email ) ? self::EMAIL_GLUED : $best;
 	}
 
 	/**
-	 * Whether a text without escapes holds this email address as a whole address. True when it cannot be checked.
-	 *
-	 * The address must not continue on either side: `b@x.com` is not in `bob@x.com`, `a.b@x.com`, `a+b@x.com`
-	 * or `b@x.com.au`. Four neighbours are unclear and do not count as a continuation, because missing the
-	 * subject's row is worse than deleting one row too many:
-	 * - a `-`, `_`, `+` or `.` with nothing before it, as in a list;
-	 * - a character that is legal in an address but in practice separates it (`/`, `=`, `&`, `?` and similar);
-	 * - a letter of a script that addresses hardly use, because Chinese or Japanese text has no spaces;
-	 * - an ID prefix that Event::normalize() adds to a value (`lead_b@x.com`).
-	 *
-	 * @param string $text  Text.
-	 * @param string $email Email address, trimmed and not empty.
-	 * @return bool
-	 */
-	private function plain_text_names_email( string $text, string $email ): bool {
-		return $this->address_match(
-			'(?:(?<![%1$s])(?<![%1$s_+-][_.+-])(?<![%1$s]\')|(?<=(?<![%1$s_.+-])evt_|(?<![%1$s_.+-])trl_|(?<![%1$s_.+-])anon_|(?<![%1$s_.+-])lead_))',
-			'(?!(?:\.|-+)?[%1$s])',
-			$text,
-			$email
-		);
-	}
-
-	/**
-	 * Whether a URL query holds the address glued to other text, in a way that removed octets explain.
+	 * Whether a URL holds the address in any way and can have lost octets.
 	 *
 	 * `sanitize_text_field()` deletes `%20`, `%3C` and every other octet before an event is queued, so
-	 * `?text=Hi%20b@x.com` is stored as `?text=Hib@x.com`. By its text that is the same as the address of
-	 * somebody called hib. A query that still has an octet was not stripped and is taken as written.
+	 * `?text=Hi%20b@x.com` is stored as `?text=Hib@x.com` and `?text=b@x.com.%20Thanks` as `?text=b@x.com.Thanks`.
+	 * By their text those are other addresses. A URL that still has an octet was not stripped and is taken as
+	 * written.
 	 *
-	 * @param string $text  Text.
+	 * @param string $text  Text without JSON escapes.
 	 * @param string $email Email address, trimmed and not empty.
 	 * @return bool
 	 */
-	private function url_query_glues_email( string $text, string $email ): bool {
-		preg_match_all( '/\?[^\s"<>]*+/', $text, $queries );
-		foreach ( $queries[0] ?? array() as $query ) {
-			if ( 1 !== preg_match( '/%[0-9a-f]{2}/i', $query ) && $this->address_match( '', '(?!(?:\.|-+)[%1$s])', $query, $email ) ) {
+	private function stripped_url_holds_email( string $text, string $email ): bool {
+		preg_match_all( self::URL_WORD, $text, $urls );
+		foreach ( $urls[0] ?? array() as $url ) {
+			if ( false !== stripos( $url, $email ) && 1 !== preg_match( '/%[0-9a-f]{2}/i', $url ) ) {
 				return true;
 			}
 		}
@@ -1190,24 +1185,23 @@ class Privacy_Handler {
 	}
 
 	/**
-	 * Match an email address with conditions on the text around it.
+	 * Match an email address that does not continue after its domain, with a condition on the text before it.
 	 *
-	 * In the conditions `%1$s` stands for the letters and digits of an address: Latin, Greek and Cyrillic, with
-	 * combining accents.
+	 * In the condition `%1$s` stands for the letters and digits of an address: Latin, Greek and Cyrillic, with
+	 * combining accents. Other scripts do not continue an address, because Chinese or Japanese text has no spaces.
 	 *
-	 * @param string $before Regular expression for the text before the address.
-	 * @param string $after  Regular expression for the text after the address.
+	 * @param string $before CLEAR_BEFORE or LOOSE_BEFORE.
 	 * @param string $text   Text.
-	 * @param string $email  Email address.
+	 * @param string $email  Email address, trimmed and not empty.
 	 * @return bool True also when PCRE could not check the text.
 	 */
-	private function address_match( string $before, string $after, string $text, string $email ): bool {
+	private function address_match( string $before, string $text, string $email ): bool {
 		if ( false === stripos( $text, $email ) ) {
 			return false;
 		}
 
 		// An unresolved `\u` escape after the address can be a letter that continues it; the next JSON level tells.
-		$pattern = '/' . $before . str_replace( '%', '%%', preg_quote( $email, '/' ) ) . '(?!\\\\+u[0-9a-f]{4})' . $after . '/i';
+		$pattern = '/' . $before . str_replace( '%', '%%', preg_quote( $email, '/' ) ) . '(?!\\\\+u[0-9a-f]{4})(?!(?:\.|-+)?[%1$s])/i';
 
 		// Fullwidth letters and digits are left out: they are used in Chinese and Japanese text, not in addresses.
 		$found = preg_match( sprintf( $pattern, '0-9a-z\x{C0}-\x{D6}\x{D8}-\x{F6}\x{F8}-\x{24F}\x{300}-\x{36F}\x{1E00}-\x{1EFF}\p{Greek}\p{Cyrillic}' ) . 'u', $text );
@@ -1430,9 +1424,10 @@ class Privacy_Handler {
 	 *
 	 * @param mixed             $value   Stored value.
 	 * @param array<int,string> $markers Marker strings.
+	 * @param int               $least   Lowest email_presence() that counts. An erase also takes an unclear one.
 	 * @return bool
 	 */
-	private function value_matches_markers( $value, array $markers ): bool {
+	private function value_matches_markers( $value, array $markers, int $least = self::EMAIL_GLUED ): bool {
 		$haystack = '';
 		if ( is_array( $value ) || is_object( $value ) ) {
 			$json     = wp_json_encode( $value );
@@ -1449,7 +1444,7 @@ class Privacy_Handler {
 		foreach ( $markers as $marker ) {
 			// `b@x.com` is not `bob@x.com`, and `"user_id":5` is not `"user_id":55`.
 			$found = false !== strpos( $marker, '@' )
-				? self::EMAIL_PRESENT === $this->email_presence( $haystack, $marker )
+				? $this->email_presence( $haystack, $marker ) >= $least
 				: 0 !== preg_match( '/' . preg_quote( $marker, '/' ) . '(?![0-9])/', $haystack );
 			if ( $found ) {
 				return true;

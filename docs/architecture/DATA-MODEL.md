@@ -217,7 +217,8 @@ Retention: rows not in the dead-letter state are deleted after `clicutcl_queue_r
 
 GDPR: the personal-data eraser deletes rows whose payload holds the subject's email, raw or SHA-256 hashed. A raw
 address must be the whole address: erasing `b@x.com` keeps a row that identifies `bob@x.com`. Listed unclear cases are
-erased (matching rules in [SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md)). The personal-data export does not include queue rows, and no
+erased, among them any URL that contains the address in a row without a hashed email (matching rules in
+[SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md)). The personal-data export does not include queue rows, and no
 reason for that is recorded (open question, listed in `tests/unit/PersonalDataTableCoverageTest.php`).
 
 ## `wp_clicutcl_touch_events`
