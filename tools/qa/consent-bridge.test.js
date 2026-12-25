@@ -673,8 +673,40 @@ function testGoogleConsentDefaultsWithoutConsentRequired() {
   });
 }
 
+function testBannerStaysAwayAfterRejectWithoutConsentRequired() {
+  const bannerShown = (storage, jar, config) => {
+    const tab = makeContext(storage, jar, config);
+    let shown = false;
+    const element = () => ({ setAttribute() {}, appendChild() {}, addEventListener() {} });
+    tab.document.createElement = element;
+    tab.document.body = { appendChild() { shown = true; } };
+    vm.runInNewContext(bannerSource, { window: tab.window, document: tab.document, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } } });
+    return shown;
+  };
+  const reject = (config) => {
+    const jar = Object.create(null);
+    const storage = new Storage();
+    const tab = makeContext(storage, jar, config);
+    const other = makeContext(storage, jar, config);
+    clickBanner(tab, jar, REJECT);
+    other.window.dispatchEvent({ type: 'storage', key: 'ct_consent_v1', newValue: storage.getItem('ct_consent_v1') });
+    return [storage, jar];
+  };
+
+  const relaxed = { cmpSource: 'plugin', fallbackGranted: true };
+  const [storage, jar] = reject(relaxed);
+  [1, 2].forEach((page) => assert.strictEqual(bannerShown(storage, jar, relaxed), false, `page ${page}: the banner must not ask again`));
+  assert.strictEqual(makeContext(storage, jar, relaxed).window.ClickTrailConsent.isGranted(), false, 'the refusal holds');
+
+  // Unchanged: these ask again after Reject.
+  [{ cmpSource: 'plugin' }, { cmpSource: 'auto' }, { cmpSource: 'auto', fallbackGranted: true }].forEach((config) => {
+    assert.strictEqual(bannerShown(...reject(config), config), true, JSON.stringify(config));
+  });
+}
+
 let failures = 0;
 [
+  testBannerStaysAwayAfterRejectWithoutConsentRequired,
   testGoogleConsentDefaultsWithoutConsentRequired,
   testBannerCookieNamedLikeTheServerCookie,
   testSiteGrantReplacesAnOldBannerRefusal,

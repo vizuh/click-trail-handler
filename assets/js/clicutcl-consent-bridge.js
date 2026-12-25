@@ -340,6 +340,14 @@
             (resolvedBy === 'plugin-cookie' || base === 'plugin-banner');
     }
 
+    // Removing the banner cookie brings the banner back. Where consent is not required, a visitor who rejected on
+    // the configured banner is not asked again.
+    function keepsBannerAway(source) {
+        if (baseSource(source) !== 'plugin-banner' || configuredSource() !== 'plugin' || !CONFIG.fallbackGranted) return false;
+        var answer = readPluginCookie();
+        return answer !== null && !answer.marketing;
+    }
+
     function restoreDecision(entry) {
         authoritativeAt = entry.updatedAt;
         authoritativeSource = entry.source;
@@ -438,7 +446,7 @@
         }
         if (CONFIG.enabled !== false && !isPluginFallback) {
             writeServerCookie(authoritativeAt);
-            if (!consentState.marketing) {
+            if (!consentState.marketing && !keepsBannerAway(nextSource)) {
                 clearPluginCookie();
             }
         }
