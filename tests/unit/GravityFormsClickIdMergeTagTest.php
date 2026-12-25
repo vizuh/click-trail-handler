@@ -126,6 +126,58 @@ namespace {
 			$this->assertSame( $expected, $actual );
 		}
 
+		/**
+		 * Gravity Forms sends the notifications between `gform_entry_created` and `gform_after_submission`.
+		 */
+		public function test_the_tags_are_filled_when_the_notification_is_sent(): void {
+			$_COOKIE = array(
+				'attribution' => json_encode(
+					array(
+						'gclid'      => 'G1',
+						'ft_source'  => 'google',
+						'ft_medium'  => 'cpc',
+						'ft_channel' => 'Google Ads',
+						'event_id'   => 'forged',
+						'lead_id'    => 'forged',
+					)
+				),
+			);
+			$adapter = new ClickTrailClickIdMergeTagGf();
+			$tags    = new Gf_Merge_Tags( new Gf_Form_Settings_Tab( new Attribution_Settings() ) );
+			$entry   = array( 'id' => 501 );
+
+			$adapter->on_entry_created( $entry, self::FORM );
+			$email = $tags->replace( '{clicutcl_channel}|{clicutcl_utm_source}|{clicutcl_click_id}', self::FORM, $entry, false, false, false, 'html' );
+			$this->assertSame( 'Google Ads|google|G1', $email );
+			$this->assertFalse( gform_get_meta( 501, 'ct_event_id' ), 'Only log_submission() gives an entry its IDs.' );
+
+			$before = $GLOBALS['clicktrail_test_gf_meta'][501];
+			$adapter->on_submission( $entry, self::FORM );
+			$added = array_diff_key( $GLOBALS['clicktrail_test_gf_meta'][501], $before );
+			ksort( $added );
+			$this->assertSame( array( 'ct_event_id' => 'evt', 'ct_lead_id' => 'lead' ), $added );
+		}
+
+		public function test_nothing_is_written_at_entry_creation_without_consent_or_with_the_form_off(): void {
+			$_COOKIE = array( 'attribution' => json_encode( array( 'gclid' => 'G1' ) ) );
+			$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
+			$GLOBALS['clicktrail_test_consent_required']     = true;
+			( new ClickTrailClickIdMergeTagGf() )->on_entry_created( array( 'id' => 501 ), self::FORM );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_gf_meta'] );
+
+			$GLOBALS['clicktrail_test_consent_mode_enabled'] = false;
+			$GLOBALS['clicktrail_test_consent_required']     = false;
+			$adapter = new ClickTrailClickIdMergeTagGf();
+			if ( ! function_exists( 'add_action' ) ) {
+				function add_action( $tag, $callback, $priority = 10, $accepted_args = 1 ) {
+					return true;
+				}
+			}
+			$adapter->register_hooks();
+			$adapter->on_entry_created( array( 'id' => 501 ), array( 'id' => 7, 'clicutcl_tracking_enabled' => '0' ) );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_gf_meta'] );
+		}
+
 		public function test_the_snapchat_alias_is_printed(): void {
 			$this->assertSame( '[S1]', $this->printed( array( 'sc_click_id' => 'S1' ) ) );
 		}

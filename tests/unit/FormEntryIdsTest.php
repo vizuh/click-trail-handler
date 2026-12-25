@@ -392,6 +392,20 @@ namespace {
 			$this->assertSame( array( 'gravityforms', 7, 501, $data['event_id'], $data['lead_id'] ), array_slice( $this->logged_actions()[0]['args'], 0, 5 ) );
 		}
 
+		public function test_gravity_forms_meta_written_at_entry_creation_is_not_written_twice(): void {
+			$adapter = new ClickTrailEntryIdsGf();
+
+			$adapter->on_entry_created( array( 'id' => 501 ), array( 'id' => 7 ) );
+			$this->assertSame( array(), $this->db->rows, 'The lead is logged after the submission, as before.' );
+			$adapter->on_submission( array( 'id' => 501 ), array( 'id' => 7 ) );
+			$adapter->on_submission( array( 'id' => 501 ), array( 'id' => 7 ) );
+
+			$keys = array_column( $GLOBALS['clicktrail_test_gf_meta'], 1 );
+			sort( $keys );
+			$this->assertSame( array( 'ct_event_id', 'ct_ft_channel', 'ct_ft_source', 'ct_lead_id', 'ct_lt_channel', 'ct_lt_source' ), $keys );
+			$this->assertCount( 1, $this->db->rows );
+		}
+
 		public function test_gravity_forms_declares_the_id_keys_as_entry_meta(): void {
 			$meta = ( new ClickTrailEntryIdsGf() )->register_entry_meta( array(), 7 );
 

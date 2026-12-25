@@ -4,7 +4,7 @@
  *
  * Registers and resolves the `{clicutcl_*}` merge tags surfaced in GF
  * notification and confirmation builders. Reads values from entry meta written
- * by `Gravity_Forms_Adapter::on_submission()`.
+ * by `Gravity_Forms_Adapter::on_entry_created()`, before Gravity Forms sends the notifications.
  *
  * @package ClickTrail
  */

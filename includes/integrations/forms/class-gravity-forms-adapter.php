@@ -34,6 +34,13 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	private const UNPAID_MEDIUMS = array( 'email', 'e-mail', 'newsletter', 'organic', 'referral', 'sms', 'push' );
 
 	/**
+	 * Entry meta keys that hold the IDs `log_submission()` returns.
+	 *
+	 * @var string[]
+	 */
+	private const ID_KEYS = array( 'event_id', 'lead_id' );
+
+	/**
 	 * Memoized Attribution_Settings instance (M-2).
 	 *
 	 * @var Attribution_Settings|null
@@ -60,6 +67,13 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	 * @var array
 	 */
 	private $refreshing_form = array();
+
+	/**
+	 * Attribution `on_entry_created()` wrote in this request, by entry ID.
+	 *
+	 * @var array<string,array>
+	 */
+	private $written_payloads = array();
 
 	/**
 	 * Lazy getter for the shared Attribution_Settings instance.
@@ -110,6 +124,8 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		add_filter( 'gform_entry_meta', array( $this, 'register_entry_meta' ), 10, 2 );
 		add_filter( 'gform_field_value', array( $this, 'populate_fields_dynamic' ), 10, 3 );
 		add_action( 'gform_pre_submission', array( $this, 'refresh_submitted_fields' ), 10, 1 );
+		// Notifications and confirmations read the entry meta, and `gform_after_submission` runs after both.
+		add_action( 'gform_entry_created', array( $this, 'on_entry_created' ), 10, 2 );
 		add_action( 'gform_after_submission', array( $this, 'on_submission' ), 10, 2 );
 		add_action( 'gform_after_update_entry', array( $this, 'restore_tracking_meta_after_edit' ), 10, 3 );
 
@@ -125,7 +141,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	 * @return string[]
 	 */
 	private function tracking_meta_keys() {
-		return array_merge( Attribution_Provider::get_field_mapping(), array( 'event_id', 'lead_id' ) );
+		return array_merge( Attribution_Provider::get_field_mapping(), self::ID_KEYS );
 	}
 
 	/**
@@ -312,27 +328,87 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
-	 * Handle form submission: persist attribution to entry meta and log.
+	 * Write the attribution to the entry as soon as it exists (`gform_entry_created`), so the merge tags of
+	 * its notifications and confirmation find it. The lead itself is logged by `on_submission()`.
+	 *
+	 * @param array $entry Entry data.
+	 * @param array $form  Form object.
+	 */
+	public function on_entry_created( $entry, $form ) {
+		if ( ! is_array( $entry ) || empty( $entry['id'] ) || ! is_array( $form ) ) {
+			return;
+		}
+
+		$payload = $this->submission_payload( $entry, $form );
+		if ( empty( $payload ) ) {
+			return;
+		}
+
+		// The two IDs come from `log_submission()`, never from the visitor's cookie.
+		$meta = array_diff_key( $this->without_derived_keys( $payload ), array_flip( self::ID_KEYS ) );
+		foreach ( $meta as $key => $value ) {
+			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
+		}
+		$this->written_payloads[ (string) $entry['id'] ] = $payload;
+	}
+
+	/**
+	 * Handle form submission: log the lead, and write what the entry meta still lacks.
 	 *
 	 * @param array $arg1 Entry data.
 	 * @param array $arg2 Form object.
 	 */
 	public function on_submission( $arg1, $arg2 ) {
-		// Submission-time consent is authoritative for both provider and legacy modes.
-		if ( ! $this->should_populate() || ( Consent::is_required() && ! Consent::marketing_allowed() ) ) {
-			return;
-		}
-
 		$entry = $arg1;
 		$form  = $arg2;
 
-		if ( null !== $this->settings_tab && ! $this->settings_tab->is_enabled( absint( $form['id'] ), $form ) ) {
+		$entry_id = (string) ( $entry['id'] ?? '' );
+		$written  = $this->written_payloads[ $entry_id ] ?? array();
+		$payload  = ! empty( $written ) ? $written : $this->submission_payload( $entry, $form );
+		if ( empty( $payload ) ) {
 			return;
+		}
+
+		// Log first: the entry meta carries the IDs it returns. A repeat of the same entry writes
+		// only the IDs the entry lacks (the first call wrote the rest, or died before it could).
+		$logged = $this->log_submission( 'gravityforms', $form['id'], $payload, $this->extract_identity_from_entry( $entry, $form ), $entry['id'] ?? null );
+		$meta   = $this->entry_meta_to_write(
+			$logged,
+			$payload,
+			static function ( $meta_key ) use ( $entry ) {
+				return '' !== (string) \gform_get_meta( $entry['id'], $meta_key );
+			}
+		);
+
+		if ( ! empty( $written ) ) {
+			$meta = array_intersect_key( $meta, array_flip( self::ID_KEYS ) );
+		}
+
+		foreach ( $meta as $key => $value ) {
+			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
+		}
+	}
+
+	/**
+	 * Attribution to store for an entry, with both channel labels; empty when nothing may be stored.
+	 *
+	 * @param array $entry Entry data.
+	 * @param array $form  Form object.
+	 * @return array
+	 */
+	private function submission_payload( $entry, $form ): array {
+		// Submission-time consent is authoritative for both provider and legacy modes.
+		if ( ! $this->should_populate() || ( Consent::is_required() && ! Consent::marketing_allowed() ) ) {
+			return array();
+		}
+
+		if ( null !== $this->settings_tab && ! $this->settings_tab->is_enabled( absint( $form['id'] ), $form ) ) {
+			return array();
 		}
 
 		$payload = $this->get_attribution_payload();
 		if ( empty( $payload ) ) {
-			return;
+			return array();
 		}
 
 		// Server-side channel fallback when JS attribution was unavailable.
@@ -368,20 +444,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 			$payload['lt_channel'] = 'Unknown';
 		}
 
-		// Log first: the entry meta carries the IDs it returns. A repeat of the same entry writes
-		// only the IDs the entry lacks (the first call wrote the rest, or died before it could).
-		$logged = $this->log_submission( 'gravityforms', $form['id'], $payload, $this->extract_identity_from_entry( $entry, $form ), $entry['id'] ?? null );
-		$meta   = $this->entry_meta_to_write(
-			$logged,
-			$payload,
-			static function ( $meta_key ) use ( $entry ) {
-				return '' !== (string) \gform_get_meta( $entry['id'], $meta_key );
-			}
-		);
-
-		foreach ( $meta as $key => $value ) {
-			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
-		}
+		return $payload;
 	}
 
 	/**
