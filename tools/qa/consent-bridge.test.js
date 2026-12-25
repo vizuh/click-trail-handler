@@ -617,8 +617,45 @@ function testSiteGrantReplacesAnOldBannerRefusal() {
   });
 }
 
+function testBannerCookieNamedLikeTheServerCookie() {
+  const shared = (cmpSource) => ({ cmpSource, cookieName: 'ct_consent_state' });
+  const granted = (w) => { w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true } }; };
+  const jar = Object.create(null);
+  const storage = new Storage();
+  for (let page = 1; page <= 3; page += 1) {
+    makeContext(storage, jar, shared('cookiebot'), granted);
+    assert.strictEqual(jar.ct_consent_state && serverCookie(jar).marketing, true, `page ${page}: the decision must stay in the cookie`);
+  }
+  const deniedJar = Object.create(null);
+  makeContext(new Storage(), deniedJar, shared('custom')).window.ClickTrailConsent.deny('my-cmp');
+  assert.strictEqual(serverCookie(deniedJar).marketing, false, 'a refusal must stay in the cookie too');
+
+  // A default grant in that cookie is no banner answer, whoever reads it.
+  const defaultJar = Object.create(null);
+  defaultJar.ct_consent_state = encodeURIComponent(JSON.stringify({ marketing: true, analytics: true, updatedAt: 1700000000000, source: 'mode-default-granted' }));
+  const required = makeContext(new Storage(), defaultJar, shared('plugin'));
+  required.window.ClickTrailConsent.update(ACCEPT, 'plugin-cookie');
+  assert.strictEqual(required.window.ClickTrailConsent.isGranted(), false, 'a default grant must not count once consent is required');
+
+  // A refusal an older version left there without a source still beats a stored CMP grant.
+  const refusedJar = Object.create(null);
+  refusedJar.ct_consent_state = pluginConsent(REJECT);
+  const refusedStorage = new Storage();
+  refusedStorage.setItem('ct_consent_v1', envelope(true, 'cookiebot'));
+  assert.strictEqual(makeContext(refusedStorage, refusedJar, shared('plugin')).window.ClickTrailConsent.isGranted(), false);
+
+  // Accept that yields to a live CMP refusal must not leave the banner's grant in the cookie.
+  const liveJar = Object.create(null);
+  const live = makeContext(new Storage(), liveJar, shared('auto'));
+  live.window.ClickTrailConsent.deny('cookiebot');
+  liveJar.ct_consent_state = pluginConsent(ACCEPT);
+  live.window.ClickTrailConsent.update(ACCEPT, 'plugin-banner');
+  assert.strictEqual(serverCookie(liveJar).marketing, false);
+}
+
 let failures = 0;
 [
+  testBannerCookieNamedLikeTheServerCookie,
   testSiteGrantReplacesAnOldBannerRefusal,
   testBannerAcceptLiftsAStoredRefusal,
   testBannerAcceptYieldsToALiveRefusal,

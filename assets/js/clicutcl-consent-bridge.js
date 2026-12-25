@@ -230,7 +230,12 @@
         allAttrs().forEach(function (attr) { expireVariant(name, attr); });
     }
 
+    // The settings allow the banner cookie to carry the server cookie's name. Then there is one cookie, and the
+    // bridge owns it.
+    var SHARED_COOKIE = String(CONFIG.cookieName || 'ct_consent') === String(CONFIG.serverCookieName || 'ct_consent_state');
+
     function clearPluginCookie() {
+        if (SHARED_COOKIE) return;
         expireCookieEverywhere(String(CONFIG.cookieName || 'ct_consent'));
     }
 
@@ -374,12 +379,15 @@
 
         // Plugin cookies are only a legacy fallback. They must never overwrite
         // a decision already made by a CMP or another tab.
-        if (nextSource === 'plugin-cookie' && authoritativeAt > 0) {
+        if (nextSource === 'plugin-cookie' && (authoritativeAt > 0 || (SHARED_COOKIE && normalized.marketing))) {
             return;
         }
         if (undoesRefusal(normalized, nextSource)) {
             // PHP reads the banner cookie first, so a grant that was not accepted may not stay in it.
-            if (nextSource === 'plugin-banner') clearPluginCookie();
+            if (nextSource === 'plugin-banner') {
+                if (SHARED_COOKIE) writeServerCookie(authoritativeAt);
+                else clearPluginCookie();
+            }
             return;
         }
         var fromOtherTab = nextSource.indexOf('storage:') === 0;
@@ -481,6 +489,11 @@
     }
 
     function readPluginCookie() {
+        if (SHARED_COOKIE) {
+            // Only the banner writes this cookie without a source, and a grant there may be an old default.
+            var shared = readServerCookie();
+            return shared && shared.source === 'server-cookie' && !shared.state.marketing ? shared.state : null;
+        }
         var raw = readCookie(CONFIG.cookieName || 'ct_consent');
         if (!raw) return null;
         return parseConsentToken(raw);
