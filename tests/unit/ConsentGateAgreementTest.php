@@ -130,6 +130,27 @@ final class ConsentGateAgreementTest extends TestCase {
 		$this->assertSame( array(), Consent::get_state() );
 	}
 
+	/**
+	 * A CMP decision with marketing on and analytics off, beside an old Accept in the banner cookie.
+	 */
+	public function test_analytics_refused_by_the_cmp_stays_off_beside_a_banner_grant(): void {
+		$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
+		foreach ( array( true, false ) as $required ) {
+			$GLOBALS['clicktrail_test_consent_required'] = $required;
+			foreach ( array( '{"marketing":true,"analytics":true}', 'granted' ) as $banner ) {
+				$_COOKIE = array(
+					'production_consent' => $banner,
+					'ct_consent_state'   => '{"marketing":true,"analytics":false,"source":"cookiebot"}',
+				);
+				$this->assertSame( array( 'marketing' => true, 'analytics' => false ), Consent::get_state(), $banner );
+			}
+		}
+
+		// A default is no decision: the banner's answer stands.
+		$_COOKIE['ct_consent_state'] = '{"marketing":false,"analytics":false,"source":"timeout-fallback-denied"}';
+		$this->assertSame( array( 'marketing' => true, 'analytics' => true ), Consent::get_state() );
+	}
+
 	public function test_an_array_cookie_is_no_state(): void {
 		$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
 		$GLOBALS['clicktrail_test_consent_required']     = true;

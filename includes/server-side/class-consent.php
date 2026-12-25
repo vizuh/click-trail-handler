@@ -65,6 +65,9 @@ class Consent {
 		if ( null === $data ) {
 			return array();
 		}
+		if ( $decided && empty( $bridge['analytics'] ) ) {
+			$data['analytics'] = false;
+		}
 
 		return array(
 			'marketing' => ! empty( $data['marketing'] ),
