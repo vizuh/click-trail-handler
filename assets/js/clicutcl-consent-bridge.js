@@ -393,10 +393,15 @@
         ) {
             refusedOnThisPage = true;
         }
-        // The configured CMP replaces the banner. PHP reads the banner cookie first, so an old answer there
-        // would hide the CMP's decision from the server.
-        if (persistDecision !== false && CMP_SOURCES.indexOf(nextSource) !== -1 && configuredSource() !== 'auto') {
-            clearPluginCookie();
+        // Without `force` a source only fills in for a default or the plugin cookie.
+        if (resolved && !force && authoritativeAt > 0) {
+            return;
+        }
+        // PHP reads the banner cookie first, and the next page would restore it: an old refusal there would hide
+        // this decision.
+        if (normalized.marketing && persistDecision !== false && nextSource !== 'plugin-banner' && nextSource !== 'plugin-cookie') {
+            var bannerAnswer = readPluginCookie();
+            if (bannerAnswer !== null && !bannerAnswer.marketing) clearPluginCookie();
         }
         if (
             resolved &&
@@ -405,10 +410,6 @@
             consentState.analytics === normalized.analytics &&
             resolvedBy === nextSource
         ) {
-            return;
-        }
-        // Without `force` a source only fills in for a default or the plugin cookie.
-        if (resolved && !force && authoritativeAt > 0) {
             return;
         }
 

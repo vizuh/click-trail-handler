@@ -585,8 +585,41 @@ function testBannerAcceptYieldsToALiveRefusal() {
   assert.strictEqual(other.window.ClickTrailConsent.isGranted(), true, 'an earlier CMP refusal on this page ends with the CMP grant');
 }
 
+function testSiteGrantReplacesAnOldBannerRefusal() {
+  ['plugin', 'auto', 'custom'].forEach((cmpSource) => {
+    const jar = Object.create(null);
+    jar.ct_consent = pluginConsent(REJECT);
+    const storage = new Storage();
+    const tab = makeContext(storage, jar, { cmpSource });
+    tab.window.ClickTrailConsent.grant('my-cmp');
+    assert.strictEqual(jar.ct_consent, undefined, cmpSource + ': the old refusal must not hide the grant from PHP');
+    assert.strictEqual(makeContext(storage, jar, { cmpSource }).window.ClickTrailConsent.isGranted(), true, cmpSource + ': the grant must survive a reload');
+  });
+
+  // A grant stored before, next to the refusal, is repaired when the site repeats it.
+  const jar = Object.create(null);
+  jar.ct_consent = pluginConsent(REJECT);
+  const storage = new Storage();
+  storage.setItem('ct_consent_v1', envelope(true, 'my-cmp'));
+  makeContext(storage, jar, { cmpSource: 'custom' }).window.ClickTrailConsent.grant('my-cmp');
+  assert.strictEqual(jar.ct_consent, undefined, 'a repeated grant clears it too');
+
+  // In auto mode a CMP or a Google consent update repeats its grant on every page. That is no new answer.
+  [
+    (w) => { w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true } }; },
+    (w) => { w.dataLayer = [{ 0: 'consent', 1: 'update', 2: { ad_storage: 'granted', analytics_storage: 'granted' } }]; }
+  ].forEach((setup) => {
+    const refusedJar = Object.create(null);
+    refusedJar.ct_consent = pluginConsent(REJECT);
+    const tab = makeContext(new Storage(), refusedJar, { cmpSource: 'auto' }, setup);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), false, 'a repeated grant must not undo a banner refusal');
+    assert.ok(refusedJar.ct_consent, 'nor remove it');
+  });
+}
+
 let failures = 0;
 [
+  testSiteGrantReplacesAnOldBannerRefusal,
   testBannerAcceptLiftsAStoredRefusal,
   testBannerAcceptYieldsToALiveRefusal,
   testBannerAnswersReplaceDefaults,
