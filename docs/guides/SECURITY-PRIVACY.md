@@ -302,11 +302,13 @@ deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are
 - The address may stand inside other text, such as a URL or `Bob <b@x.com>`, in any letter case, JSON-escaped (up to
   three levels of JSON kept as a string) or URL-encoded (up to three times). A payload that is not valid JSON is checked
   as text.
-- A longer address does not match. A row that only holds `bob@x.com`, `a.b@x.com`, `a+b@x.com` or `b@x.com.au` is kept,
-  and so is one that only holds `form_b@x.com`, `b@x.com-17000` or `b@x.com.json`, because each reads as another address.
+- A longer address does not match. Outside a URL query (see the last case), a row that only holds `bob@x.com`,
+  `a.b@x.com`, `a+b@x.com` or `b@x.com.au` is kept, and so is one that only holds `form_b@x.com`, `b@x.com-17000` or
+  `b@x.com.json`, because each reads as another address.
 - These unclear cases are erased:
   - The address follows a character that is legal in an address but in practice separates it (`/`, `=`, `&`, `?` and
     similar), or a `+` in a URL query, which can mean a space.
+  - The address follows a `-`, `_`, `+` or `.` that has nothing before it, as in a list.
   - The address touches a letter or digit that is not Latin, Greek or Cyrillic, as in Chinese or Japanese text without
     spaces.
   - The address follows a prefix ClickTrail adds to trail IDs (`lead_`, `evt_`, `trl_`, `anon_`).
@@ -317,8 +319,18 @@ deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are
   `?u=bob@x.com` is erased for `b@x.com` when nothing in the row says whose it is. `?u=b@x.com.au` is kept.
 - A failed read or delete is reported to WordPress as retained data.
 
-The debug records (dispatch log, last error, intake buffer) follow the same rule for the address in both export and
-erase, and the record of user `55` does not match user `5`.
+The debug records (dispatch log, last error, intake buffer) are matched by the raw address or the user ID, and the record
+of user `55` does not match user `5`.
+
+- Erase removes the subject's records from a list and keeps the others, with the expiry the list already had (one hour
+  when an object cache hides it). Unclear cases are erased as in the queue, except that an address glued into a URL query
+  is kept. A matching value that is not a list is deleted whole.
+- Export shows only records in which the address stands alone (or the user ID matches). An unclear case is never
+  exported, so a record with only `lead_b@x.com` or `?u=b@x.com` is erased on request but not listed.
+- A record that also names another address, another user ID or another person's hash is not exported.
+- A value that is not a list is exported only when it is a text or one flat record, such as the last error. Records under
+  names and objects are not exported, because nothing tells where one person's data ends. ClickTrail does not write
+  such values.
 
 Ultimate Member registration attribution (`_clicutcl_*` user meta, see [DATA-MODEL.md](../architecture/DATA-MODEL.md))
 is written only with marketing consent, from the attribution cookie sent with the registration request; no `$_POST`

@@ -55,8 +55,8 @@ namespace {
 		public int $largest_page   = 0;
 		public bool $fail_selects  = false;
 		public bool $fail_deletes  = false;
-		/** Make every preg call after the next SELECT fail, as an exhausted PCRE limit does. */
-		public bool $break_pcre    = false;
+		/** Method after which every preg call fails, as with an exhausted PCRE limit. */
+		public string $break_pcre_after = '';
 
 		public function esc_like( string $text ): string {
 			return addcslashes( $text, '_%\\' );
@@ -75,7 +75,15 @@ namespace {
 			);
 		}
 
+		private function break_pcre( string $method ): void {
+			if ( $method === $this->break_pcre_after ) {
+				ini_set( 'pcre.jit', '0' );
+				ini_set( 'pcre.backtrack_limit', '0' );
+			}
+		}
+
 		public function get_var( $q ) {
+			$this->break_pcre( __FUNCTION__ );
 			return 'wp_clicutcl_queue' === ( $q['args'][0] ?? '' ) ? 'wp_clicutcl_queue' : null;
 		}
 
@@ -133,10 +141,7 @@ namespace {
 				}
 			}
 			$this->largest_page = max( $this->largest_page, count( $out ) );
-			if ( $this->break_pcre ) {
-				ini_set( 'pcre.jit', '0' );
-				ini_set( 'pcre.backtrack_limit', '0' );
-			}
+			$this->break_pcre( __FUNCTION__ );
 			return $out;
 		}
 
@@ -178,6 +183,14 @@ namespace {
 					$GLOBALS['clicktrail_test_options'][ $option ] = $value;
 					return true;
 				}
+			}
+			if ( ! function_exists( 'sanitize_textarea_field' ) ) {
+				function sanitize_textarea_field( $value ) {
+					return trim( (string) $value );
+				}
+			}
+			if ( ! function_exists( 'CLICUTCL\Privacy\set_transient' ) ) {
+				eval( 'namespace CLICUTCL\Privacy; function set_transient( $key, $value, $ttl = 0 ) { $GLOBALS["clicktrail_test_ttl"][ $key ] = $ttl; return \set_transient( $key, $value, $ttl ); }' );
 			}
 
 			$this->db                               = new Fake_Queue_Wpdb();
@@ -241,6 +254,9 @@ namespace {
 				"'b@x.com'",
 				"line\nb@x.com\tend",
 				'“b@x.com”',
+				'mail -b@x.com',
+				'_b@x.com_',
+				'mail...b@x.com',
 				'bob@x.com and b@x.com',
 				'https://s.test/?contact=b@x.com&x=1',
 				'https://s.test/?q=mail+b@x.com',
@@ -331,6 +347,11 @@ namespace {
 			}
 		}
 
+		public function test_a_url_that_is_not_utf8_once_decoded_is_compared_too(): void {
+			$this->assert_erased( true, '{"v":"https:\/\/s.test\/?name=%E9&c=b%40x.com"}', 'b@x.com' );
+			$this->assert_erased( false, '{"v":"https:\/\/s.test\/?name=%E9&c=bob%40x.com"}', 'b@x.com' );
+		}
+
 		public function test_text_in_a_script_that_addresses_do_not_use_does_not_hide_the_address(): void {
 			foreach ( array( 'メールはb@x.comです', '邮箱b@x.com', 'b@x.com收到', 'ที่b@x.com', 'אימיילb@x.com', '메일b@x.com으로', '１b@x.com' ) as $value ) {
 				$this->assert_erased( true, (string) json_encode( array( 'v' => $value ) ), 'b@x.com' );
@@ -391,8 +412,8 @@ namespace {
 
 		public function test_a_row_that_cannot_be_checked_is_erased(): void {
 			$this->queue( array( 'v' => 'to b@x.com' ) );
-			$this->db->break_pcre = true;
-			$result               = $this->erase( 'b@x.com' );
+			$this->db->break_pcre_after = 'get_results';
+			$result                     = $this->erase( 'b@x.com' );
 			$this->restore_pcre();
 			$this->assertSame( array(), $this->db->rows );
 			$this->assertTrue( $result['items_removed'] );
@@ -422,6 +443,135 @@ namespace {
 			$GLOBALS['clicktrail_test_options']['clicutcl_attempts'] = $rows;
 			$this->erase( 'five@x.com' );
 			$this->assertSame( array( $rows[1] ), $GLOBALS['clicktrail_test_options']['clicutcl_attempts'] ?? 'all records erased' );
+		}
+
+		/**
+		 * The debug snapshots of an export, decoded, by item ID.
+		 */
+		private function exported( string $email ): array {
+			$out = array();
+			foreach ( ( new Privacy_Handler() )->export_user_data( $email )['data'] as $item ) {
+				if ( 'clicutcl_debug_storage' === $item['group_id'] ) {
+					$out[ $item['item_id'] ] = json_decode( $item['data'][2]['value'], true ) ?? $item['data'][2]['value'];
+				}
+			}
+			return $out;
+		}
+
+		public function test_an_export_lists_only_the_subjects_records_of_a_debug_buffer(): void {
+			$mine   = array( 'event_id' => 'b@x.com', 'status' => 'sent' );
+			$theirs = array( 'event_id' => 'bob@x.com', 'status' => 'sent' );
+			$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_dispatch_buffer' => array( $theirs, $mine, array( 'event_id' => 'evt_9' ) ) );
+			$GLOBALS['clicktrail_test_options']    = array( 'clicutcl_dispatch_log' => array( $mine, $theirs ) );
+			$this->assertSame(
+				array(
+					'transient-clicutcl_dispatch_buffer' => array( $mine ),
+					'option-clicutcl_dispatch_log'       => array( $mine ),
+				),
+				$this->exported( 'b@x.com' )
+			);
+		}
+
+		public function test_an_erase_keeps_other_peoples_records_of_a_transient_buffer(): void {
+			$mine   = array( 'event_id' => 'b@x.com' );
+			$theirs = array( 'event_id' => 'bob@x.com' );
+			$GLOBALS['clicktrail_test_transients'] = array(
+				'clicutcl_dispatch_buffer'  => array( $theirs, $mine ),
+				'clicutcl_v2_events_buffer' => array( $mine ),
+			);
+			$GLOBALS['clicktrail_test_options']    = array( '_transient_timeout_clicutcl_dispatch_buffer' => time() + 7200 );
+
+			$result = $this->erase( 'b@x.com' );
+			$this->assertTrue( $result['items_removed'] );
+			$this->assertFalse( $result['items_retained'] );
+			$this->assertSame( array( 'clicutcl_dispatch_buffer' => array( $theirs ) ), $GLOBALS['clicktrail_test_transients'] );
+			$this->assertEqualsWithDelta( 7200, $GLOBALS['clicktrail_test_ttl']['clicutcl_dispatch_buffer'], 5, 'the buffer keeps its expiry' );
+
+			$GLOBALS['clicktrail_test_options']    = array();
+			$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_dispatch_buffer' => array( $theirs, $mine ) );
+			$this->erase( 'b@x.com' );
+			$this->assertSame( HOUR_IN_SECONDS, $GLOBALS['clicktrail_test_ttl']['clicutcl_dispatch_buffer'], 'an unknown expiry becomes a short one' );
+		}
+
+		public function test_unclear_matches_are_erased_but_never_exported(): void {
+			foreach ( array( 'lead_b@x.com', 'a/b@x.com', 'q=b@x.com', '-b@x.com', '邮箱b@x.com', 'b@x.com收到', '?q=mail+b@x.com' ) as $event_id ) {
+				$GLOBALS['clicktrail_test_options'] = array( 'clicutcl_dispatch_log' => array( array( 'event_id' => $event_id ) ) );
+				$this->assertSame( array(), $this->exported( 'b@x.com' ), $event_id );
+				$this->erase( 'b@x.com' );
+				$this->assertSame( array(), $GLOBALS['clicktrail_test_options'], $event_id );
+			}
+		}
+
+		public function test_the_glued_rule_of_the_queue_does_not_apply_to_debug_records(): void {
+			$options = array( 'clicutcl_dispatch_log' => array( array( 'message' => 'https://s.test/?u=bob@x.com' ) ) );
+			$GLOBALS['clicktrail_test_options'] = $options;
+			$this->assertSame( array(), $this->exported( 'b@x.com' ) );
+			$this->erase( 'b@x.com' );
+			$this->assertSame( $options, $GLOBALS['clicktrail_test_options'] );
+		}
+
+		public function test_a_record_that_names_somebody_else_is_not_exported(): void {
+			$GLOBALS['clicktrail_test_email_users']['b@x.com'] = 5;
+			$own_hash = hash( 'sha256', 'b@x.com' );
+			$foreign  = array(
+				array( 'message' => 'b@x.com and bob@x.com' ),
+				array( 'message' => 'b@x.com https://s.test/?u=bob%40x.com' ),
+				array( 'message' => 'b@x.com', 'user_id' => 55 ),
+				array( 'message' => 'b@x.com', 'user_id' => '55' ),
+				array( 'message' => 'b@x.com', 'identity' => array( 'hashed_email' => hash( 'sha256', 'bob@x.com' ) ) ),
+				array( 'message' => 'b@x.com', 'user_hash' => hash( 'sha256', '55' . wp_salt( 'auth' ) ) ),
+			);
+			$own      = array(
+				array( 'message' => 'to B@x.com, b@x.com' ),
+				array( 'user_id' => 5, 'identity' => array( 'hashed_email' => $own_hash ) ),
+				array( 'user_id' => '5' ),
+				array( 'message' => 'b@x.com', 'user_id' => 0 ),
+				array( 'user_hash' => hash( 'sha256', '5' . wp_salt( 'auth' ) ) ),
+			);
+			foreach ( $foreign as $record ) {
+				$GLOBALS['clicktrail_test_options'] = array( 'clicutcl_dispatch_log' => array( $record ) );
+				$this->assertSame( array(), $this->exported( 'b@x.com' ), (string) json_encode( $record ) );
+			}
+			foreach ( $own as $record ) {
+				$GLOBALS['clicktrail_test_options'] = array( 'clicutcl_dispatch_log' => array( $record ) );
+				$this->assertSame( array( 'option-clicutcl_dispatch_log' => array( $record ) ), $this->exported( 'b@x.com' ), (string) json_encode( $record ) );
+			}
+		}
+
+		public function test_a_value_that_is_not_a_list_is_exported_only_as_one_flat_record(): void {
+			$flat = array( 'code' => 'http_error', 'message' => 'Rejected b@x.com', 'time' => 1 );
+			$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_last_error' => $flat );
+			$GLOBALS['clicktrail_test_options']    = array( 'clicutcl_last_error' => 'Rejected b@x.com' );
+			$this->assertSame(
+				array(
+					'transient-clicutcl_last_error' => $flat,
+					'option-clicutcl_last_error'    => 'Rejected b@x.com',
+				),
+				$this->exported( 'b@x.com' )
+			);
+
+			// Records under names, or an object: nobody can tell where one person's data ends.
+			$map = array( 'one' => array( 'event_id' => 'b@x.com' ), 'two' => array( 'name' => 'Bob', 'city' => 'Rome' ) );
+			foreach ( array( $map, (object) $map ) as $value ) {
+				$GLOBALS['clicktrail_test_transients'] = array( 'clicutcl_dispatch_buffer' => $value );
+				$GLOBALS['clicktrail_test_options']    = array( 'clicutcl_attempts' => $value );
+				$this->assertSame( array(), $this->exported( 'b@x.com' ) );
+				$this->assertTrue( $this->erase( 'b@x.com' )['items_removed'] );
+				$this->assertSame( array(), $GLOBALS['clicktrail_test_transients'] );
+				$this->assertSame( array(), $GLOBALS['clicktrail_test_options'] );
+			}
+		}
+
+		public function test_debug_records_that_cannot_be_checked_are_erased_and_not_exported(): void {
+			$GLOBALS['clicktrail_test_options'] = array( 'clicutcl_dispatch_log' => array( array( 'event_id' => 'b@x.com' ) ) );
+			// After the first query, because is_email() needs PCRE too.
+			$this->db->break_pcre_after = 'get_var';
+			$exported                   = $this->exported( 'b@x.com' );
+			$this->restore_pcre();
+			$this->assertSame( array(), $exported );
+			$this->erase( 'b@x.com' );
+			$this->restore_pcre();
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_options'] );
 		}
 
 		private function event( array $identity ): array {
