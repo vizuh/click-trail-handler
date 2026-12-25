@@ -28,7 +28,13 @@
         }
 
         hasConsentDecision() {
-            return !!this.getCookie(CONSENT_COOKIE);
+            if (!this.getCookie(CONSENT_COOKIE)) return false;
+            // Under the server cookie's name the bridge keeps defaults and refusals there too: only a grant is an answer.
+            const config = window.ctConsentBridgeConfig;
+            const bridge = window.ClickTrailConsent;
+            if (!config || CONSENT_COOKIE !== config.serverCookieName || !bridge) return true;
+            const state = bridge.getState();
+            return state.marketing && ['mode-default-granted', 'timeout-fallback-granted'].indexOf(state.source) === -1;
         }
 
         getConsent() {

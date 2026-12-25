@@ -818,8 +818,41 @@ function testRefusalAnOlderVersionDroppedCanBeChanged() {
   assert.strictEqual(bannerShown(new Storage(), jar, { cmpSource: 'plugin' }), false);
 }
 
+function testBannerAsksAgainWhenItsCookieIsTheServerCookie() {
+  const visit = (cmpSource, answer) => {
+    const config = { cmpSource, cookieName: 'ct_consent_state' };
+    const jar = Object.create(null);
+    const storage = new Storage();
+    const tab = timedContext(storage, jar, config);
+    answer(tab, jar);
+    return bannerShown(storage, jar, config);
+  };
+  const click = (state) => (tab, jar) => {
+    jar.ct_consent_state = pluginConsent(state);
+    tab.window.ClickTrailConsent.update(state, 'plugin-banner');
+  };
+  ['plugin', 'auto'].forEach((cmpSource) => {
+    assert.strictEqual(visit(cmpSource, (tab) => tab.expire()), true, `${cmpSource}: an ignored banner must come back`);
+    assert.strictEqual(visit(cmpSource, click(REJECT)), true, `${cmpSource}: the banner must come back after Reject`);
+    assert.strictEqual(visit(cmpSource, click(ACCEPT)), false, `${cmpSource}: Accept is an answer`);
+    assert.strictEqual(visit(cmpSource, (tab) => tab.window.ClickTrailConsent.grant('my-cmp')), false, `${cmpSource}: so is a grant by the site`);
+
+    // A default grant kept from when consent was not required is no answer, and Google must not hear of one.
+    ['mode-default-granted', 'timeout-fallback-granted'].forEach((source) => {
+      const jar = Object.create(null);
+      jar.ct_consent_state = encodeURIComponent(JSON.stringify({ marketing: true, analytics: true, updatedAt: 1700000000000, source }));
+      let page;
+      const shown = bannerShown(new Storage(), jar, { cmpSource, cookieName: 'ct_consent_state' }, (w) => { page = w; });
+      const updates = page.dataLayer.filter((entry) => entry && entry[0] === 'consent' && entry[1] === 'update');
+      assert.strictEqual(updates.length, 0, `${cmpSource} ${source}: no consent update may reach Google`);
+      assert.strictEqual(shown, true, `${cmpSource} ${source}: the banner must ask`);
+    });
+  });
+}
+
 let failures = 0;
 [
+  testBannerAsksAgainWhenItsCookieIsTheServerCookie,
   testRefusalAnOlderVersionDroppedCanBeChanged,
   testRepeatedUpdateAndStoredStates,
   testBannerStaysAwayAfterRejectWithoutConsentRequired,
