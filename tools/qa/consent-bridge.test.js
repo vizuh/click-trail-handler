@@ -883,8 +883,30 @@ function testRefusalDroppedAfterADefaultGrantCanBeChanged() {
   assert.strictEqual(makeContext(storage, jar, relaxed).window.ClickTrailConsent.isGranted(), false);
 }
 
+function testAcceptInAnotherTabReplacesReject() {
+  ['plugin', 'auto'].forEach((cmpSource) => {
+    const jar = Object.create(null);
+    const storage = new Storage();
+    const tabs = [1, 2].map(() => makeContext(storage, jar, { cmpSource }));
+    const answer = (tab, other, state) => {
+      clickBanner(tab, jar, state);
+      other.window.dispatchEvent({ type: 'storage', key: 'ct_consent_v1', newValue: storage.getItem('ct_consent_v1') });
+    };
+    const granted = () => tabs.map((tab) => tab.window.ClickTrailConsent.isGranted());
+
+    answer(tabs[0], tabs[1], REJECT);
+    assert.deepStrictEqual(granted(), [false, false], `${cmpSource}: Reject reaches both tabs`);
+    answer(tabs[1], tabs[0], ACCEPT);
+    assert.deepStrictEqual(granted(), [true, true], `${cmpSource}: Accept in the other tab replaces it in both`);
+    assert.strictEqual(serverCookie(jar).marketing, true);
+    assert.strictEqual(bannerShown(storage, jar, { cmpSource }), false, `${cmpSource}: and stays the answer on the next page`);
+    assert.strictEqual(makeContext(storage, jar, { cmpSource }).window.ClickTrailConsent.isGranted(), true);
+  });
+}
+
 let failures = 0;
 [
+  testAcceptInAnotherTabReplacesReject,
   testRefusalDroppedAfterADefaultGrantCanBeChanged,
   testBannerAsksAgainWhenItsCookieIsTheServerCookie,
   testRefusalAnOlderVersionDroppedCanBeChanged,
