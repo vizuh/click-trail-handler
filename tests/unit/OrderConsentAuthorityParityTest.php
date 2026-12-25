@@ -41,12 +41,12 @@ namespace {
 		 * its cookie is not the buyer's. So on those two contexts EDD:
 		 *
 		 * - with a consent cookie, denies when the snapshot holds an unexpired denial (WooCommerce agrees while
-		 *   consent is required) and otherwise follows that cookie (null), unless this request needs consent and
+		 *   consent is required) and otherwise follows that cookie (null), unless the site can need consent and
 		 *   the snapshot holds no unexpired grant: then it denies, as WooCommerce does except for an expired
 		 *   grant, whose expiry WooCommerce does not check
 		 * - without one, honours a snapshot that does not grant even when the policy is off
-		 * - without one, in geo mode with no usable snapshot, asks whether the requester's location needs
-		 *   consent, where WooCommerce treats the unknown buyer location as needing it
+		 *
+		 * In geo mode both treat the unknown buyer location as needing consent there.
 		 *
 		 * This list records current behaviour; it does not approve it. Shrink it when a copy changes.
 		 *
@@ -58,19 +58,17 @@ namespace {
 			foreach ( array( 'admin-ajax', 'REST' ) as $context ) {
 				foreach ( array( 'granted', 'denied' ) as $cookie ) {
 					foreach ( array_diff( self::SNAPSHOTS, array( 'denied' ) ) as $snapshot ) {
-						$rows[ "not required | $context | $cookie | $snapshot" ]          = array( true, null );
-						$rows[ "geo, requester outside | $context | $cookie | $snapshot" ] = array( in_array( $snapshot, array( 'granted', 'not needed', 'expired grant' ), true ), null );
+						$rows[ "not required | $context | $cookie | $snapshot" ] = array( true, null );
 					}
-					$rows[ "required | $context | $cookie | granted" ]       = array( true, null );
-					$rows[ "required | $context | $cookie | not needed" ]    = array( true, null );
-					$rows[ "required | $context | $cookie | expired grant" ] = array( true, false );
-					$rows[ "not required | $context | $cookie | denied" ]    = array( true, false );
+					foreach ( array( 'required', 'geo, requester outside' ) as $policy ) {
+						$rows[ "$policy | $context | $cookie | granted" ]       = array( true, null );
+						$rows[ "$policy | $context | $cookie | not needed" ]    = array( true, null );
+						$rows[ "$policy | $context | $cookie | expired grant" ] = array( true, false );
+					}
+					$rows[ "not required | $context | $cookie | denied" ] = array( true, false );
 				}
 				foreach ( array( 'denied', 'unanswered', 'expired denial' ) as $snapshot ) {
 					$rows[ "not required | $context | none | $snapshot" ] = array( true, false );
-				}
-				foreach ( array( 'none', 'malformed' ) as $snapshot ) {
-					$rows[ "geo, requester outside | $context | none | $snapshot" ] = array( false, true );
 				}
 			}
 

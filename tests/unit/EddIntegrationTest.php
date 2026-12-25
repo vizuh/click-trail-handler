@@ -1225,6 +1225,76 @@ namespace {
 			);
 		}
 
+		/**
+		 * Region-based consent, asked from a location where none is required.
+		 */
+		private static function outside_the_consent_region(): void {
+			require_once dirname( __DIR__ ) . '/helpers/consent-mode-settings-stub.php';
+			$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
+			$GLOBALS['clicktrail_test_consent_mode']         = 'geo';
+			$GLOBALS['clicktrail_test_consent_required']     = false;
+		}
+
+		/**
+		 * @dataProvider ordersWithoutUsableConsent
+		 */
+		public function test_staff_outside_the_consent_region_cannot_send_an_order_without_usable_consent( string $request, string $snapshot ): void {
+			self::paid_mode();
+			self::outside_the_consent_region();
+			$cookies = array( array( 'production_consent' => 'granted' ) );
+			// Without a cookie the stored grant decides whatever its age, as on WooCommerce.
+			if ( empty( json_decode( $snapshot, true )['marketing'] ) ) {
+				$cookies[] = array();
+			}
+
+			foreach ( $cookies as $_COOKIE ) {
+				self::stored_order();
+				$GLOBALS['clicktrail_test_edd_meta'] = '' === $snapshot ? array() : array( self::ORDER_ID => array( Edd::CONSENT_META_KEY => $snapshot ) );
+				if ( ! defined( 'REST_REQUEST' ) ) {
+					self::enter_request( $request );
+				}
+
+				( new Edd() )->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+				$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+				$this->assertSame( '', $this->marker(), 'The server channel stays open for the receipt.' );
+			}
+		}
+
+		/**
+		 * @dataProvider requestsStaffCanMake
+		 */
+		public function test_a_checkout_outside_the_consent_region_is_sent( string $request ): void {
+			self::paid_mode();
+			self::outside_the_consent_region();
+			self::stored_order();
+			$_COOKIE = array();
+			self::enter_request( $request );
+
+			$edd = new Edd();
+			$edd->save_order_attribution( self::ORDER_ID, array() );
+			$edd->on_status_change( self::ORDER_ID, 'complete', 'pending' );
+
+			$this->assertCount( 1, $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( 'server', $this->marker() );
+		}
+
+		/**
+		 * EDD's receipt block previews a random completed order in the block editor, over REST.
+		 *
+		 * @dataProvider receiptModes
+		 */
+		public function test_a_block_editor_preview_leaves_the_orders_purchase_for_the_buyer( string $mode ): void {
+			if ( 'paid' === $mode ) {
+				self::paid_mode();
+			}
+			define( 'REST_REQUEST', true );
+
+			$this->assertSame( '', $this->receipt( self::stored_order() ) );
+			$this->assertSame( array(), $GLOBALS['clicktrail_test_dispatches'] );
+			$this->assertSame( array(), $this->meta(), 'No marker: the buyer\'s own receipt still counts.' );
+		}
+
 		public function test_cookieless_receipt_in_geo_mode_follows_a_denied_snapshot(): void {
 			$this->given_cookieless_geo_receipt( false );
 

@@ -137,6 +137,12 @@ class Edd {
 			return;
 		}
 
+		// A buyer opens the receipt as a page. A REST request that renders one is the block editor: EDD's receipt
+		// block previews a random completed order there, and that order's purchase must not be used up.
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			return;
+		}
+
 		// Receipt output is browser-side: it uses the visitor's current consent, never
 		// the order's historical grant, so a withdrawal wins.
 		if ( ! Consent::marketing_allowed() ) {
@@ -396,11 +402,13 @@ class Edd {
 	 * admin-ajax and REST count as customer requests because EDD checks out through them, but they can also be
 	 * a staff member's, so there the order decides before the cookie does. An unexpired denial stored at
 	 * checkout is final, and where consent is required only an unexpired stored grant lets the request go on to
-	 * its cookie, which can then only withdraw it: imports, orders made by EDD's REST ability and orders whose
-	 * data was erased have no snapshot, an unanswered checkout stored no decision, and an expired one no longer
-	 * proves any. A checkout stores its snapshot while EDD builds the order, before it can complete. On the
-	 * front end the cookie decides: the consent bridge also stores a denial when the banner timed out
-	 * unanswered, and the buyer may have answered since.
+	 * its cookie, which can then only withdraw it. In geo mode the requester's location says nothing about the
+	 * buyer's, so it counts as required there; a checkout from outside the consent region stored that no
+	 * consent was needed, which is such a grant. Without one the answer is no: imports, orders made by EDD's
+	 * REST ability and orders whose data was erased have no snapshot, an unanswered checkout stored no decision,
+	 * and an expired one no longer proves any. A checkout stores its snapshot while EDD builds the order, before
+	 * it can complete. On the front end the cookie decides: the consent bridge also stores a denial when the
+	 * banner timed out unanswered, and the buyer may have answered since.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return bool|null
@@ -422,12 +430,13 @@ class Edd {
 					return false;
 				}
 
-				return Consent::is_required() ? false : null;
+				return Consent::is_required_for_queue() ? false : null;
 			}
 			if ( ! empty( $snapshot ) ) {
 				return ! empty( $snapshot['marketing'] );
 			}
-			$required = Consent::is_required();
+			// The front end is the buyer's receipt: their own location counts.
+			$required = $this->is_ajax_or_rest_request() ? Consent::is_required_for_queue() : Consent::is_required();
 		} else {
 			$required = Consent::is_required_for_queue();
 		}
