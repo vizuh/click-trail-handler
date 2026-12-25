@@ -846,6 +846,13 @@ function testBannerAsksAgainWhenItsCookieIsTheServerCookie() {
       const updates = page.dataLayer.filter((entry) => entry && entry[0] === 'consent' && entry[1] === 'update');
       assert.strictEqual(updates.length, 0, `${cmpSource} ${source}: no consent update may reach Google`);
       assert.strictEqual(shown, true, `${cmpSource} ${source}: the banner must ask`);
+
+      // Where consent is not required the default applies, but the visitor has still not answered.
+      const relaxed = { cmpSource, cookieName: 'ct_consent_state', fallbackGranted: true };
+      const relaxedStorage = new Storage();
+      relaxedStorage.setItem('ct_consent_v1', envelope(true, source));
+      assert.strictEqual(bannerShown(relaxedStorage, jar, relaxed), true, `${cmpSource} ${source}: consent not required, the banner must ask`);
+      assert.strictEqual(makeContext(relaxedStorage, jar, relaxed).window.ClickTrailConsent.isGranted(), true);
     });
   });
 }
