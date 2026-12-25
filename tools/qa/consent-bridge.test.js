@@ -802,6 +802,16 @@ function testRefusalAnOlderVersionDroppedCanBeChanged() {
     assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), true);
   });
 
+  // With the banner as source, one dropped after a CMP grant holds, and the banner stays away as before.
+  const movedJar = Object.create(null);
+  movedJar.ct_consent = pluginConsent(REJECT);
+  const movedStorage = new Storage();
+  movedStorage.setItem('ct_consent_v1', envelope(true, 'cookiebot'));
+  assert.strictEqual(bannerShown(movedStorage, movedJar, { cmpSource: 'plugin' }), false);
+  assert.strictEqual(makeContext(movedStorage, movedJar, { cmpSource: 'plugin' }).window.ClickTrailConsent.isGranted(), false);
+  // With a CMP as source, that CMP's stored grant is newer than the old banner's cookie.
+  assert.strictEqual(makeContext(movedStorage, movedJar, { cmpSource: 'cookiebot' }).window.ClickTrailConsent.isGranted(), true);
+
   // A refusal that is only in the banner cookie keeps the banner away, as it always did.
   const jar = Object.create(null);
   jar.ct_consent = pluginConsent(REJECT);
