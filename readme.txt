@@ -316,6 +316,12 @@ On WordPress 6.9 and later, yes, once an administrator turns on ClickTrail > Set
 * Fix: deleting the plugin removes all ClickTrail fields from WooCommerce and Easy Digital Downloads orders; five used to stay behind.
 * Fix: turning off form capture for a form plugin also stops its browser events, and "Retry Failed Deliveries" uses the Collector URL you have configured now.
 * Fix: consent cookies that hold a simple value such as `1`, `yes` or `0` are read the same way in the browser and on the server.
+* Fix (privacy): where consent is required, a default never counts as a visitor's choice, including a Google Consent Mode default. Older saved consent that may have been a default stops counting until the visitor's consent is reported again, so such a site can send fewer server events right after updating.
+* Fix: the consent banner respects a late choice, and a visitor who once rejected can accept later.
+* Fix: orders and forms keep their campaign data when consent was given through an external consent tool.
+* Fix (privacy): where consent is required, a staff member's own cookie no longer sends the purchase of an Easy Digital Downloads order without saved buyer consent.
+* Fix (privacy): an erase request removes only the requested person's queued events and debug records, and an export no longer shows other people's debug records.
+* Fix: the Gravity Forms `{clicutcl_click_id}` tag prints every ad click ID ClickTrail captures, and canonical URLs drop them all.
 * Fix: form adapters load reliably, the Conflict Scan and setup wizard share one cache plugin list, and many smaller fixes; see the full changelog.
 
 = 1.16.0 =
