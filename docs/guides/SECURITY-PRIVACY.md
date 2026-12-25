@@ -92,8 +92,12 @@ When the plugin is the source, ClickTrail can render its own lightweight consent
   do that on page load. A custom integration that calls `ClickTrailConsent.grant()` only on the click does not: that
   visitor stays denied until they choose again, so call `grant()` or `deny()` on every page.
 - A stored refusal applies whatever its source, until a later grant is accepted under the rules below.
-- The configured source decides. With a CMP configured, its decision replaces the old banner answer. With `plugin`, the
-  banner's answer replaces an earlier CMP decision.
+- The configured source decides. With a CMP configured, its decision replaces the old banner answer. A CMP that allows
+  marketing and refuses analytics keeps analytics off, in the browser and on the server, also beside an old Accept in
+  the banner cookie. With `plugin`, the banner's answer replaces an earlier CMP decision.
+- An old Reject in the banner cookie carries no date. When it and a later CMP grant are both found after the update,
+  ClickTrail cannot tell which came last: in `auto` the refusal wins and the banner asks again. With `plugin` the
+  refusal wins too, but the cookie keeps the banner away. With a CMP configured, that CMP's grant counts.
 - In `auto`, Accept on the banner has no effect while another source's refusal was reported on the open page, there or
   in another tab. A refusal that is only stored does not block Accept: it can come from a CMP the site removed or from
   the banner of an older version.
@@ -102,7 +106,8 @@ When the plugin is the source, ClickTrail can render its own lightweight consent
 - A grant through `ClickTrailConsent.grant()` with no name, or with a name of the site's own, is the site's statement
   that the visitor agreed. It counts over any earlier refusal and removes one from the banner cookie.
 - After Reject the banner asks again on the next page. Only with `plugin` as source and consent not required it stays
-  away.
+  away. When the banner cookie is named `ct_consent_state`, it asks again there too: the bridge keeps defaults and
+  refusals in that cookie, so only a grant that is not a default counts as an answer.
 - CMP states active before the visitor clicks (OneTrust groups on load, Complianz by region) are the CMP's own policy
   decision, set by the site owner there. ClickTrail accepts them as decisions.
 - Where consent is not required, the server processes requests whatever the cookie says; the browser scripts still

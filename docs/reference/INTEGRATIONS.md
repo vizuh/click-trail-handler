@@ -520,8 +520,8 @@ At checkout, ClickTrail writes attribution order metadata only when
 
 `should_populate()` returns `Consent::marketing_allowed()`, so storing attribution and sending events use one
 decision: the banner cookie first, then `ct_consent_state` (the only cookie the bridge writes for an external CMP).
-A refusal the bridge recorded in `ct_consent_state` wins over a grant still in the banner cookie. A grant nobody is
-known to have chosen counts as no decision once consent is required; the sources are listed in
+A refusal the bridge recorded in `ct_consent_state`, also one of analytics alone, wins over a grant still in the
+banner cookie. A grant nobody is known to have chosen counts as no decision once consent is required; the sources are listed in
 [SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md#which-consent-state-wins).
 
 The metadata is in the database before any gateway redirect:
@@ -764,7 +764,8 @@ before anyone chose, and any decision replaces it:
   (`gcm-default-denied`).
 - Consent not required: the first default in the `dataLayer` applies, as the site's own default. A global grant followed
   by a denial for some regions therefore grants. A regional denial that comes first, or stands alone, denies every
-  visitor, because the browser does not know the visitor's region: put the global default first.
+  visitor, because the browser does not know the visitor's region: put the global default first. Visitors already
+  denied by a stored regional default stay denied after you reorder the commands, until they or the CMP decide.
 
 CMP states that are active before the visitor clicks count as decisions. OneTrust can load with groups already active,
 and Complianz can allow categories by region: that is the CMP's own policy, set by the site owner in the CMP, and
