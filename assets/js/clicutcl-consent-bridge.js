@@ -315,29 +315,31 @@
         'gcm-datalayer-update', 'gcm-datalayer-push', 'gcm-event'
     ];
 
-    // The configured source decides. In `auto` neither the banner nor a detected CMP is configured, so a grant
-    // from one never undoes a refusal given to the other. A refusal always counts.
+    // Another source than the banner refused while this page was open, here or in another tab. `manual` is the
+    // site's own deny() link: a visitor act, not a state a CMP repeats.
+    var refusedOnThisPage = false;
+
+    // The configured source decides. In `auto` neither the banner nor a detected CMP is configured. A banner grant
+    // then yields to a refusal reported on this page, but not to one only found in storage: that can come from a
+    // CMP the site removed or from the banner of an older version, and nothing else could ever lift it. A CMP
+    // grant yields to a banner refusal.
     function undoesRefusal(state, source) {
-        if (!state.marketing) return false;
+        if (!state.marketing || !resolved || consentState.marketing) return false;
         var base = baseSource(authoritativeSource);
         if (source === 'plugin-banner') {
-            return authoritativeAt > 0 &&
-                !consentState.marketing &&
-                base !== 'plugin-banner' &&
-                UNVERIFIED_SOURCES.indexOf(base) === -1 &&
-                configuredSource() !== 'plugin';
+            if (configuredSource() === 'auto') return refusedOnThisPage;
+            return authoritativeAt > 0 && base !== 'plugin-banner' && configuredSource() !== 'plugin';
         }
         return configuredSource() === 'auto' &&
             CMP_SOURCES.indexOf(source) !== -1 &&
-            resolved &&
-            !consentState.marketing &&
             (resolvedBy === 'plugin-cookie' || base === 'plugin-banner');
     }
 
     function restoreDecision(entry) {
         authoritativeAt = entry.updatedAt;
         authoritativeSource = entry.source;
-        resolve(entry.state, entry.source, true, false, entry.updatedAt);
+        // Without the prefix: `storage:` means another tab is reporting now.
+        resolve(entry.state, baseSource(entry.source), true, false, entry.updatedAt);
     }
 
     // Applies a state nobody chose, only where nothing better exists. A stored one is restored as it was.
@@ -380,8 +382,16 @@
             if (nextSource === 'plugin-banner') clearPluginCookie();
             return;
         }
-        if (nextSource.indexOf('storage:') === 0 && nextAt < authoritativeAt) {
+        var fromOtherTab = nextSource.indexOf('storage:') === 0;
+        if (fromOtherTab && nextAt < authoritativeAt) {
             return;
+        }
+        if (
+            !normalized.marketing &&
+            (fromOtherTab || persistDecision !== false) &&
+            ['plugin-banner', 'plugin-cookie', 'manual'].indexOf(baseSource(nextSource)) === -1
+        ) {
+            refusedOnThisPage = true;
         }
         // The configured CMP replaces the banner. PHP reads the banner cookie first, so an old answer there
         // would hide the CMP's decision from the server.
@@ -403,16 +413,17 @@
         }
 
         var isPluginFallback = nextSource === 'plugin-cookie';
-        var shouldPersist = CONFIG.enabled !== false && persistDecision !== false && !isPluginFallback && nextSource.indexOf('storage:') !== 0;
+        var shouldPersist = CONFIG.enabled !== false && persistDecision !== false && !isPluginFallback && !fromOtherTab;
         resolved = true;
         isDefaultState = false;
         consentState = normalized;
         resolvedBy = nextSource;
+        if (consentState.marketing) refusedOnThisPage = false;
         if (shouldPersist) {
             authoritativeAt = nextAt;
             authoritativeSource = nextSource;
             persistCanonical(consentState, nextSource, authoritativeAt);
-        } else if (nextSource.indexOf('storage:') === 0) {
+        } else if (fromOtherTab) {
             authoritativeAt = Math.max(authoritativeAt, nextAt);
             authoritativeSource = nextSource;
         }

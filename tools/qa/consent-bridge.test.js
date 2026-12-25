@@ -535,8 +535,60 @@ function testMoveFromBannerToCmp() {
   assert.strictEqual(refusedJar.ct_consent, undefined);
 }
 
+function testBannerAcceptLiftsAStoredRefusal() {
+  const refused = (source) => JSON.stringify({ marketing: false, analytics: false, updatedAt: 1700000000000, source });
+  // Any of these can be left by an older version's banner, a site link, or a CMP the site no longer runs.
+  ['gcm-event', 'manual', 'my-cmp', 'cookiebot', 'onetrust', 'complianz', 'cookieyes', 'wp-consent-api', 'gcm-datalayer',
+    'gcm-datalayer-update', 'storage:cookiebot', 'server-cookie', 'timeout-fallback-denied', 'plugin-banner'].forEach((source) => {
+    const storage = new Storage();
+    storage.setItem('ct_consent_v1', envelope(false, source));
+    const jar = Object.create(null);
+    jar.ct_consent_state = encodeURIComponent(refused(source));
+    const tab = makeContext(storage, jar, { cmpSource: 'auto' });
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), false, source + ': the stored refusal applies first');
+    clickBanner(tab, jar, ACCEPT);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), true, source + ': Accept must lift a refusal that is only stored');
+    assert.strictEqual(serverCookie(jar).marketing, true);
+    assert.strictEqual(makeContext(storage, jar, { cmpSource: 'auto' }).window.ClickTrailConsent.isGranted(), true, source + ': and survive a reload');
+  });
+
+  // The site's own deny() link, then Accept.
+  const linkJar = Object.create(null);
+  const link = makeContext(new Storage(), linkJar, { cmpSource: 'auto' });
+  link.window.ClickTrailConsent.deny();
+  clickBanner(link, linkJar, ACCEPT);
+  assert.strictEqual(link.window.ClickTrailConsent.isGranted(), true, 'Accept after deny() is the visitor changing their mind');
+}
+
+function testBannerAcceptYieldsToALiveRefusal() {
+  // The CMP repeats its stored refusal when the page loads.
+  const declined = (w) => { w.Cookiebot = { hasResponse: true, consent: { statistics: false, marketing: false } }; };
+  const storage = new Storage();
+  const jar = Object.create(null);
+  makeContext(storage, jar, { cmpSource: 'auto' }, declined);
+  const tab = makeContext(storage, jar, { cmpSource: 'auto' }, declined);
+  clickBanner(tab, jar, REJECT);
+  clickBanner(tab, jar, ACCEPT);
+  assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), false, 'a CMP refusal repeated on this page beats the banner');
+
+  // Another tab reports a CMP refusal while this page is open.
+  const otherJar = Object.create(null);
+  const other = makeContext(new Storage(), otherJar, { cmpSource: 'auto' });
+  other.window.dispatchEvent({ type: 'storage', key: 'ct_consent_v1', newValue: envelope(false, 'cookiebot') });
+  clickBanner(other, otherJar, ACCEPT);
+  assert.strictEqual(other.window.ClickTrailConsent.isGranted(), false, 'so does one another tab reports now');
+
+  // A CMP grant on this page ends that refusal.
+  other.window.ClickTrailConsent.grant('cookiebot');
+  other.window.ClickTrailConsent.deny();
+  clickBanner(other, otherJar, ACCEPT);
+  assert.strictEqual(other.window.ClickTrailConsent.isGranted(), true, 'an earlier CMP refusal on this page ends with the CMP grant');
+}
+
 let failures = 0;
 [
+  testBannerAcceptLiftsAStoredRefusal,
+  testBannerAcceptYieldsToALiveRefusal,
   testBannerAnswersReplaceDefaults,
   testNoGrantUndoesAnotherSourcesRefusal,
   testStoredDefaultGrantIsNoDecision,
