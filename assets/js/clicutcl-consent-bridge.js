@@ -825,10 +825,15 @@
         var decision = readDecision();
         var cookieState = readPluginCookie();
         var storedDefault = readStoredDefault();
-        // Older versions could drop the banner's refusal and leave it only in its cookie.
-        var droppedRefusal = decision && decision.state.marketing && cookieState !== null && !cookieState.marketing &&
-            (source === 'auto' || source === 'plugin');
-        if (decision && !droppedRefusal) {
+        // Older versions could drop the banner's refusal, after a default denial or a grant, and leave it only in
+        // the banner cookie. That cookie keeps the banner away.
+        var bannerRefused = cookieState !== null && !cookieState.marketing && (source === 'auto' || source === 'plugin');
+        var droppedRefusal = bannerRefused && decision && decision.state.marketing;
+        var droppedAfterDefault = bannerRefused && !decision && storedDefault && !storedDefault.state.marketing;
+        if (droppedAfterDefault || (droppedRefusal && source === 'auto')) {
+            // Record it as if it had not been dropped, so that the banner is there to change it.
+            resolve(cookieState, 'plugin-banner', true);
+        } else if (decision && !droppedRefusal) {
             restoreDecision(decision);
         } else if (cookieState !== null) {
             // Stands in until the configured CMP reports its own decision.

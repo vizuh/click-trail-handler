@@ -717,16 +717,18 @@ function testGoogleConsentDefaultsWithoutConsentRequired() {
   });
 }
 
+// Loads a page with the bridge and the banner script.
+function bannerShown(storage, jar, config, setup) {
+  const tab = makeContext(storage, jar, config, setup);
+  let shown = false;
+  const element = () => ({ setAttribute() {}, appendChild() {}, addEventListener() {} });
+  tab.document.createElement = element;
+  tab.document.body = { appendChild() { shown = true; } };
+  vm.runInNewContext(bannerSource, { window: tab.window, document: tab.document, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } } });
+  return shown;
+}
+
 function testBannerStaysAwayAfterRejectWithoutConsentRequired() {
-  const bannerShown = (storage, jar, config) => {
-    const tab = makeContext(storage, jar, config);
-    let shown = false;
-    const element = () => ({ setAttribute() {}, appendChild() {}, addEventListener() {} });
-    tab.document.createElement = element;
-    tab.document.body = { appendChild() { shown = true; } };
-    vm.runInNewContext(bannerSource, { window: tab.window, document: tab.document, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } } });
-    return shown;
-  };
   const reject = (config) => {
     const jar = Object.create(null);
     const storage = new Storage();
@@ -781,8 +783,34 @@ function testRepeatedUpdateAndStoredStates() {
   assert.strictEqual(pair(false, 2000, 1000), false, 'a newer refusal in localStorage wins');
 }
 
+function testRefusalAnOlderVersionDroppedCanBeChanged() {
+  const granted = (w) => { w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true } }; };
+  [
+    ['plugin', envelope(false, 'timeout-fallback-denied'), undefined],
+    ['auto', envelope(false, 'timeout-fallback-denied'), undefined],
+    ['auto', envelope(true, 'cookiebot'), granted]
+  ].forEach(([cmpSource, stored, setup]) => {
+    const storage = new Storage();
+    storage.setItem('ct_consent_v1', stored);
+    const jar = Object.create(null);
+    jar.ct_consent = pluginConsent(REJECT);
+    assert.strictEqual(bannerShown(storage, jar, { cmpSource }, setup), true, `${cmpSource} ${stored}: the banner must be there to accept`);
+    assert.strictEqual(serverCookie(jar).marketing, false, 'the refusal reaches the server cookie');
+    const tab = makeContext(storage, jar, { cmpSource }, setup);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), false, 'and holds');
+    clickBanner(tab, jar, ACCEPT);
+    assert.strictEqual(tab.window.ClickTrailConsent.isGranted(), true);
+  });
+
+  // A refusal that is only in the banner cookie keeps the banner away, as it always did.
+  const jar = Object.create(null);
+  jar.ct_consent = pluginConsent(REJECT);
+  assert.strictEqual(bannerShown(new Storage(), jar, { cmpSource: 'plugin' }), false);
+}
+
 let failures = 0;
 [
+  testRefusalAnOlderVersionDroppedCanBeChanged,
   testRepeatedUpdateAndStoredStates,
   testBannerStaysAwayAfterRejectWithoutConsentRequired,
   testGoogleConsentDefaultsWithoutConsentRequired,
