@@ -535,8 +535,11 @@ class Whatsapp_Ref_Store {
 
 		$visitor_ids = array_values( array_unique( array_filter( array_map( 'strval', $visitor_ids ) ) ) );
 		$table       = self::table_name();
-		if ( empty( $visitor_ids ) || ! self::table_exists( $table ) ) {
+		if ( empty( $visitor_ids ) ) {
 			return 0;
+		}
+		if ( ! self::table_exists( $table ) ) {
+			return empty( $wpdb->last_error ) ? 0 : false; // A failed check does not mean that there is no table.
 		}
 
 		$placeholders = implode( ', ', array_fill( 0, count( $visitor_ids ), '%s' ) );

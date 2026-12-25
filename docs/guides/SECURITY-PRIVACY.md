@@ -322,7 +322,12 @@ deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are
   as `?text=Hib@x.com`. An address inside a longer word of a URL query without any `%xx` left is erased, unless the
   payload carries a `hashed_email`: that is another person's, because rows with the subject's are already deleted. So
   `?u=bob@x.com` is erased for `b@x.com` when nothing in the row says whose it is. `?u=b@x.com.au` is kept.
-- A failed read or delete is reported to WordPress as retained data.
+- If the check for the events, queue, touch-event or WhatsApp reference table fails, or a read or delete in one of them,
+  the eraser reports retained data with a message, and the request has to be run again. A table that does not exist
+  counts as nothing to erase.
+- An export cannot say that it is incomplete. WordPress accepts data from an exporter, or an error that stops the whole
+  export for every plugin. ClickTrail does not send that error, so after a failed read the export is shorter without
+  a notice.
 
 The debug records (dispatch log, last error, intake buffer) are matched by the raw address or the user ID, and the record
 of user `55` does not match user `5`.

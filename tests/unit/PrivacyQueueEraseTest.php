@@ -44,7 +44,8 @@ namespace {
 	use PHPUnit\Framework\TestCase;
 
 	/**
-	 * In-memory `$wpdb` where only the queue table exists.
+	 * In-memory `$wpdb` where only the queue table exists, unless a test adds one. Like the real one, it clears
+	 * `last_error` at the start of every query.
 	 */
 	final class Fake_Queue_Wpdb {
 		public string $prefix     = 'wp_';
@@ -53,6 +54,12 @@ namespace {
 		public array $rows         = array();
 		public int $selects        = 0;
 		public int $largest_page   = 0;
+		/** @var string[] */
+		public array $tables       = array( 'wp_clicutcl_queue' );
+		/** @var array<int,string> Payload by row ID of the events table. */
+		public array $events       = array();
+		/** Start of the statements that fail, with the arguments filled in. */
+		public string $fail_on     = '';
 		public bool $fail_selects  = false;
 		public bool $fail_deletes  = false;
 		/** Method after which every preg call fails, as with an exhausted PCRE limit. */
@@ -82,9 +89,16 @@ namespace {
 			}
 		}
 
+		private function fails( array $q ): bool {
+			$sql              = vsprintf( preg_replace( '/%(?![ds])/', '%%', $q['sql'] ), $q['args'] );
+			$this->last_error = '' !== $this->fail_on && 0 === strpos( $sql, $this->fail_on ) ? 'Lost connection' : '';
+			return '' !== $this->last_error;
+		}
+
 		public function get_var( $q ) {
+			$failed = $this->fails( $q );
 			$this->break_pcre( __FUNCTION__ );
-			return 'wp_clicutcl_queue' === ( $q['args'][0] ?? '' ) ? 'wp_clicutcl_queue' : null;
+			return ! $failed && in_array( $q['args'][0] ?? '', $this->tables, true ) ? $q['args'][0] : null;
 		}
 
 		private function like( string $value, string $pattern ): bool {
@@ -121,6 +135,17 @@ namespace {
 		}
 
 		public function get_results( array $q, $output = null ): array {
+			$failed = $this->fails( $q );
+			if ( 0 === strpos( $q['sql'], 'SELECT id, event_data FROM wp_clicutcl_events' ) && ! $failed ) {
+				$rows = array();
+				foreach ( $this->events as $id => $data ) {
+					$rows[] = array(
+						'id'         => (string) $id,
+						'event_data' => $data,
+					);
+				}
+				return $rows;
+			}
 			if ( false === strpos( $q['sql'], 'FROM wp_clicutcl_queue' ) ) {
 				return array();
 			}
@@ -146,6 +171,15 @@ namespace {
 		}
 
 		public function query( array $q ) {
+			if ( $this->fails( $q ) ) {
+				return false;
+			}
+			if ( 0 === strpos( $q['sql'], 'DELETE FROM wp_clicutcl_events' ) ) {
+				$left         = array_diff_key( $this->events, array_flip( $q['args'] ) );
+				$deleted      = count( $this->events ) - count( $left );
+				$this->events = $left;
+				return $deleted;
+			}
 			if ( 0 !== strpos( $q['sql'], 'DELETE FROM wp_clicutcl_queue' ) ) {
 				return 0;
 			}
@@ -335,6 +369,50 @@ namespace {
 				$this->assertFalse( $result['items_removed'], $failure );
 				$this->assertContains( 'Some ClickTrail queued delivery records could not be deleted.', $result['messages'], $failure );
 			}
+		}
+
+		public function test_a_table_check_or_read_that_fails_is_reported_as_retained(): void {
+			$events  = 'Some ClickTrail event records could not be deleted.';
+			$queries = array(
+				'SHOW TABLES LIKE wp_clicutcl_events'           => $events,
+				'SELECT id, event_data FROM wp_clicutcl_events' => $events,
+				'SHOW TABLES LIKE wp_clicutcl_queue'            => 'Some ClickTrail queued delivery records could not be deleted.',
+				'SHOW TABLES LIKE wp_clicutcl_touch_events'     => 'Some ClickTrail touch event records could not be deleted.',
+				'SHOW TABLES LIKE wp_clicutcl_whatsapp_refs'    => 'Some ClickTrail WhatsApp reference records could not be deleted.',
+			);
+			$tables  = array( 'wp_clicutcl_events', 'wp_clicutcl_queue', 'wp_clicutcl_touch_events', 'wp_clicutcl_whatsapp_refs' );
+			foreach ( $queries as $query => $message ) {
+				$this->db->tables  = $tables;
+				$this->db->events  = array( 1 => '{"email":"b@x.com","visitor_id":"v1"}' );
+				$this->db->fail_on = $query;
+				$result            = $this->erase( 'b@x.com' );
+				$this->assertTrue( $result['items_retained'], $query );
+				$this->assertSame( array( $message ), $result['messages'], $query );
+				$this->assertTrue( $result['done'], "{$query}: asking for the next page would not end while the database is broken" );
+			}
+		}
+
+		public function test_a_missing_table_or_an_older_error_is_not_reported_as_retained(): void {
+			$this->db->last_error = 'An error of another plugin';
+			$this->db->tables     = array();
+			$expected             = array(
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => array(),
+				'done'           => true,
+			);
+			$this->assertSame( $expected, $this->erase( 'b@x.com' ) );
+
+			$this->db->tables = array( 'wp_clicutcl_events' );
+			$this->db->events = array( 1 => '{"email":"b@x.com","visitor_id":"v1"}' );
+			$this->assertFalse( $this->erase( 'b@x.com' )['items_retained'], 'the WhatsApp table is checked only for a known visitor' );
+
+			$this->db->last_error = 'An error of another plugin';
+			$this->db->tables     = array( 'wp_clicutcl_events', 'wp_clicutcl_queue', 'wp_clicutcl_touch_events', 'wp_clicutcl_whatsapp_refs' );
+			$this->db->events     = array( 1 => '{"email":"b@x.com","visitor_id":"v1"}' );
+			$result               = $this->erase( 'b@x.com' );
+			$this->assertSame( array( true, false, array() ), array( $result['items_removed'], $result['items_retained'], $result['messages'] ) );
+			$this->assertSame( array(), $this->db->events );
 		}
 
 		public function test_an_address_that_was_url_encoded_more_than_once_is_found(): void {

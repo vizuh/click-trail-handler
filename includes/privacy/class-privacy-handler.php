@@ -340,18 +340,20 @@ class Privacy_Handler {
 		$rows      = array();
 		$scan_done = true;
 
-		$user_id = (int) email_exists( $email );
-		if ( $this->table_exists( $table ) ) {
+		$user_id  = (int) email_exists( $email );
+		$exists   = $this->table_exists( $table );
+		$retained = $this->last_query_failed();
+		if ( $exists ) {
 			$scan      = $this->select_subject_rows_for_erase( esc_sql( $table ), $this->build_event_match_where( $email, $user_id ), $email, $user_id );
 			$rows      = $scan['rows'];
 			$scan_done = $scan['done'];
+			$retained  = $scan['failed'];
 		}
 
 		$table_escaped = esc_sql( $table );
 
 		$removed_any = false;
-		$retained    = false;
-		$messages    = array();
+		$messages    = $retained ? array( __( 'Some ClickTrail event records could not be deleted.', 'click-trail-handler' ) ) : array();
 
 		$event_ids = array_values(
 			array_filter(
@@ -496,19 +498,32 @@ class Privacy_Handler {
 	}
 
 	/**
+	 * Whether the query that just ran failed. `wpdb` clears its error at the start of every query, so an older
+	 * error does not count.
+	 *
+	 * @return bool
+	 */
+	private function last_query_failed(): bool {
+		global $wpdb;
+
+		return ! empty( $wpdb->last_error );
+	}
+
+	/**
 	 * Select up to one page of event rows that exactly belong to the subject, for erasure.
 	 *
 	 * The SQL match is a substring prefilter, so rows are verified in PHP. Candidates are read by
 	 * `id` cursor (not by page): a page of look-alike rows that are not deleted would otherwise be
 	 * re-read forever. The scan stops once a page of verified rows is collected or the table is
 	 * exhausted; `done` is true only for the latter, so the eraser is called again after a full page
-	 * and always makes progress (each call deletes the rows it returns).
+	 * and always makes progress (each call deletes the rows it returns). A failed read ends the scan with
+	 * `failed`, because asking for another page would repeat it for as long as the database is broken.
 	 *
 	 * @param string                                     $table_escaped Escaped events table name.
 	 * @param array{sql:string,params:array<int,string>} $where         Prefilter from build_event_match_where().
 	 * @param string                                     $email         Email address.
 	 * @param int                                        $user_id       WordPress user ID (0 when none).
-	 * @return array{rows:array<int,array<string,mixed>>,done:bool}
+	 * @return array{rows:array<int,array<string,mixed>>,done:bool,failed:bool}
 	 */
 	private function select_subject_rows_for_erase( string $table_escaped, array $where, string $email, int $user_id ): array {
 		global $wpdb;
@@ -528,6 +543,7 @@ class Privacy_Handler {
 				ARRAY_A
 			);
 			$candidates = is_array( $candidates ) ? $candidates : array();
+			$failed     = $this->last_query_failed();
 
 			foreach ( $candidates as $candidate ) {
 				$last_id = max( $last_id, absint( $candidate['id'] ?? 0 ) );
@@ -538,16 +554,18 @@ class Privacy_Handler {
 				$matched[] = $candidate;
 				if ( count( $matched ) >= self::PAGE_SIZE ) {
 					return array(
-						'rows' => $matched,
-						'done' => false,
+						'rows'   => $matched,
+						'done'   => false,
+						'failed' => $failed,
 					);
 				}
 			}
 
 			if ( count( $candidates ) < self::PAGE_SIZE ) {
 				return array(
-					'rows' => $matched,
-					'done' => true,
+					'rows'   => $matched,
+					'done'   => true,
+					'failed' => $failed,
 				);
 			}
 		}
@@ -947,6 +965,22 @@ class Privacy_Handler {
 	}
 
 	/**
+	 * Eraser result when table_exists() found no table: nothing to erase, unless the check itself failed.
+	 *
+	 * @param string $message Message for a failed check.
+	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>}
+	 */
+	private function missing_table_result( string $message ): array {
+		$failed = $this->last_query_failed();
+
+		return array(
+			'items_removed'  => false,
+			'items_retained' => $failed,
+			'messages'       => $failed ? array( $message ) : array(),
+		);
+	}
+
+	/**
 	 * Erase queued server-side delivery records for a subject.
 	 *
 	 * The payload normally identifies the person by the SHA-256 hashed email. Such a row is deleted in SQL:
@@ -963,11 +997,7 @@ class Privacy_Handler {
 
 		$table = $wpdb->prefix . 'clicutcl_queue';
 		if ( ! $this->table_exists( $table ) ) {
-			return array(
-				'items_removed'  => false,
-				'items_retained' => false,
-				'messages'       => array(),
-			);
+			return $this->missing_table_result( __( 'Some ClickTrail queued delivery records could not be deleted.', 'click-trail-handler' ) );
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
@@ -981,7 +1011,7 @@ class Privacy_Handler {
 			$candidates = $wpdb->get_results( $wpdb->prepare( 'SELECT id, payload FROM %i WHERE id > %d AND LOWER( payload ) LIKE %s ORDER BY id ASC LIMIT %d', $table, $last_id, $this->loose_email_like( $email ), self::PAGE_SIZE ), ARRAY_A );
 			$candidates = is_array( $candidates ) ? $candidates : array();
 			$fetched    = count( $candidates );
-			$failed     = $failed || ! empty( $wpdb->last_error );
+			$failed     = $failed || $this->last_query_failed();
 
 			foreach ( $candidates as $candidate ) {
 				$last_id = absint( $candidate['id'] );
@@ -1346,11 +1376,7 @@ class Privacy_Handler {
 
 		$table = $this->get_touch_events_table_name();
 		if ( ! $this->table_exists( $table ) ) {
-			return array(
-				'items_removed'  => false,
-				'items_retained' => false,
-				'messages'       => array(),
-			);
+			return $this->missing_table_result( __( 'Some ClickTrail touch event records could not be deleted.', 'click-trail-handler' ) );
 		}
 		$table_escaped = esc_sql( $table );
 		$hashed_email  = hash( 'sha256', strtolower( trim( $email ) ) );
