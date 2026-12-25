@@ -33,12 +33,13 @@ if ( ! class_exists( Consent_Mode_Settings::class, false ) ) {
 		}
 
 		/**
-		 * Make the policy requirement controllable per test.
+		 * Make the policy requirement controllable per test. A closure runs on every call, like a country filter.
 		 *
 		 * @return bool
 		 */
 		public function is_consent_required_for_request(): bool {
-			return (bool) ( $GLOBALS['clicktrail_test_consent_required'] ?? false );
+			$required = $GLOBALS['clicktrail_test_consent_required'] ?? false;
+			return (bool) ( $required instanceof \Closure ? $required() : $required );
 		}
 
 		/**

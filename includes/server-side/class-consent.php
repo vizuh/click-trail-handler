@@ -161,13 +161,27 @@ class Consent {
 	/**
 	 * Return the current policy requirement.
 	 *
+	 * A `clicutcl_request_country_code` filter may itself read consent. That inner question is answered with
+	 * "required" instead of running the filter again without end.
+	 *
 	 * @return bool
 	 */
 	public static function is_required(): bool {
+		static $asking = false;
+
+		if ( $asking ) {
+			return true;
+		}
+
 		if ( class_exists( 'CLICUTCL\\Modules\\Consent_Mode\\Consent_Mode_Settings' ) ) {
 			$settings = new \CLICUTCL\Modules\Consent_Mode\Consent_Mode_Settings();
 			if ( method_exists( $settings, 'is_consent_mode_enabled' ) ) {
-				return $settings->is_consent_mode_enabled() && $settings->is_consent_required_for_request();
+				$asking = true;
+				try {
+					return $settings->is_consent_mode_enabled() && $settings->is_consent_required_for_request();
+				} finally {
+					$asking = false;
+				}
 			}
 		}
 

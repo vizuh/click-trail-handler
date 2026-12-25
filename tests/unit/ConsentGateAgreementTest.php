@@ -143,6 +143,40 @@ final class ConsentGateAgreementTest extends TestCase {
 	}
 
 	/**
+	 * A `clicutcl_request_country_code` filter can read consent while the requirement is being worked out.
+	 */
+	public function test_a_requirement_filter_that_reads_consent_ends_and_fails_closed(): void {
+		$seen  = array();
+		$calls = 0;
+		$GLOBALS['clicktrail_test_consent_mode_enabled'] = true;
+		$GLOBALS['clicktrail_test_consent_required']     = static function () use ( &$seen, &$calls ): bool {
+			if ( ++$calls > 5 ) {
+				throw new RuntimeException( 'The requirement asks for itself without end.' );
+			}
+			$seen[] = Consent::marketing_allowed();
+			return false;
+		};
+		$_COOKIE['ct_consent_state'] = '{"marketing":true,"analytics":true,"source":"mode-default-granted"}';
+
+		$this->assertTrue( Consent::has_state(), 'The outer answer still follows the filter: consent is not required.' );
+		$this->assertSame( array( false ), $seen, 'The filter itself sees consent as required.' );
+
+		// The guard is released, and the next question is answered afresh.
+		$GLOBALS['clicktrail_test_consent_required'] = true;
+		$this->assertFalse( Consent::has_state() );
+		$GLOBALS['clicktrail_test_consent_required'] = static function (): bool {
+			throw new RuntimeException( 'filter failed' );
+		};
+		try {
+			Consent::is_required();
+			$this->fail( 'The exception must reach the caller.' );
+		} catch ( RuntimeException $e ) {
+			$GLOBALS['clicktrail_test_consent_required'] = false;
+			$this->assertFalse( Consent::is_required(), 'An exception releases the guard too.' );
+		}
+	}
+
+	/**
 	 * The browser and the server must sort sources the same way.
 	 */
 	public function test_source_lists_match_the_bridge(): void {
