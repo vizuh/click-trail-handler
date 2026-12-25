@@ -726,28 +726,32 @@
         var targetKey = String(CONFIG.gtmConsentKey || 'analytics_storage');
 
         // `update` commands are the CMP's decision; a later one replaces the keys it names. A `default` command is
-        // the state before anyone chose: a granted one never grants marketing, and a denied one stands in as a
-        // default refusal, whatever its `region`, because the browser does not know the visitor's region.
+        // the state before anyone chose. The browser does not know the visitor's region, so `region` is not used.
         function readState(entries) {
             var updated = {};
-            var defaults = {};
+            var firstDefault = null;
+            var deniedByDefault = false;
             for (var i = 0; i < entries.length; i++) {
                 var command = readGcmEntry(entries[i]);
                 if (!command) continue;
-                [targetKey, 'ad_storage'].forEach(function (key) {
-                    if (typeof command.values[key] === 'undefined') return;
-                    var granted = command.values[key] === 'granted';
-                    if (!command.isDefault) updated[key] = granted;
-                    else defaults[key] = granted && defaults[key] !== false;
+                var named = [targetKey, 'ad_storage'].filter(function (key) {
+                    return typeof command.values[key] !== 'undefined';
                 });
-            }
-            if (Object.keys(updated).length) {
-                return { decision: { analytics: updated[targetKey] === true, marketing: updated.ad_storage === true } };
+                if (!named.length) continue;
+                if (!command.isDefault) {
+                    named.forEach(function (key) { updated[key] = command.values[key] === 'granted'; });
+                    continue;
+                }
+                firstDefault = firstDefault || {
+                    analytics: command.values[targetKey] === 'granted',
+                    marketing: command.values.ad_storage === 'granted'
+                };
+                deniedByDefault = deniedByDefault || named.some(function (key) { return command.values[key] !== 'granted'; });
             }
             return {
-                decision: null,
-                deniedByDefault: defaults[targetKey] === false || defaults.ad_storage === false,
-                analyticsByDefault: defaults[targetKey] === true
+                decision: Object.keys(updated).length ? { analytics: updated[targetKey] === true, marketing: updated.ad_storage === true } : null,
+                firstDefault: firstDefault,
+                deniedByDefault: deniedByDefault
             };
         }
 
@@ -756,8 +760,13 @@
             // Pages repeat this command on load, so a grant may not undo another source's stored refusal.
             var force = configuredSource() === 'gtm' || !initial.decision.marketing || baseSource(authoritativeSource).indexOf('gcm-') === 0;
             resolve(initial.decision, 'gcm-datalayer-update', force);
+        } else if (CONFIG.fallbackGranted && initial.firstDefault) {
+            // Consent is not required here: the first default is the site's own answer for a visitor who has not
+            // chosen. A later one for some regions does not deny everyone.
+            resolveDefault(initial.firstDefault, initial.firstDefault.marketing ? 'mode-default-granted' : 'gcm-default-denied');
         } else if (initial.deniedByDefault) {
-            resolveDefault({ marketing: false, analytics: !!CONFIG.fallbackGranted && initial.analyticsByDefault }, 'gcm-default-denied');
+            // Consent is required: any denied default is a refusal, and a granted one is nothing.
+            resolveDefault(false, 'gcm-default-denied');
         }
 
         // Optional bridge from external code (for custom integrations).

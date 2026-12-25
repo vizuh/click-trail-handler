@@ -653,8 +653,29 @@ function testBannerCookieNamedLikeTheServerCookie() {
   assert.strictEqual(serverCookie(liveJar).marketing, false);
 }
 
+function testGoogleConsentDefaultsWithoutConsentRequired() {
+  const load = (defaults, config) => makeContext(new Storage(), Object.create(null), config, (w) => {
+    w.dataLayer = defaults.map((values) => ({ 0: 'consent', 1: 'default', 2: values }));
+  }).window.ClickTrailConsent;
+  const everywhere = { ad_storage: 'granted', analytics_storage: 'granted' };
+  const inEurope = { ad_storage: 'denied', analytics_storage: 'denied', region: ['AT', 'BE'] };
+  ['gtm', 'auto'].forEach((cmpSource) => {
+    const relaxed = { cmpSource, fallbackGranted: true };
+    assert.strictEqual(load([everywhere, inEurope], relaxed).isGranted(), true, cmpSource + ': a denial for some regions must not deny everyone');
+    assert.strictEqual(load([inEurope, everywhere], relaxed).isGranted(), false, cmpSource + ': a regional denial listed first still denies');
+    assert.strictEqual(load([inEurope], relaxed).isGranted(), false, cmpSource + ': so does a regional denial alone');
+    const analyticsOnly = load([{ ad_storage: 'denied', analytics_storage: 'granted' }], relaxed).getState();
+    assert.deepStrictEqual([analyticsOnly.marketing, analyticsOnly.analytics], [false, true]);
+
+    const required = { cmpSource, fallbackGranted: false };
+    assert.strictEqual(load([everywhere, inEurope], required).isGranted(), false, cmpSource + ': with consent required no default grants');
+    assert.strictEqual(load([everywhere], required).isResolved(), false);
+  });
+}
+
 let failures = 0;
 [
+  testGoogleConsentDefaultsWithoutConsentRequired,
   testBannerCookieNamedLikeTheServerCookie,
   testSiteGrantReplacesAnOldBannerRefusal,
   testBannerAcceptLiftsAStoredRefusal,

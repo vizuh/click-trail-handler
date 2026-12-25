@@ -758,8 +758,13 @@ CookieYes and WP Consent API (#245):
 
 Google Consent Mode (`gtm` and `auto`): only `gtag('consent', 'update', ...)` commands, `consent_update` pushes and the
 `ct:gtmConsentUpdate` event are decisions, and the last update wins. `gtag('consent', 'default', ...)` is the state
-before anyone chose: a granted default never grants marketing; a denied one, for any `region`, is applied as a default
-refusal (`gcm-default-denied`) until a decision arrives, also where consent is not required.
+before anyone chose, and any decision replaces it:
+
+- Consent required: a granted default grants nothing. A denied one, for any `region`, denies until a decision arrives
+  (`gcm-default-denied`).
+- Consent not required: the first default in the `dataLayer` applies, as the site's own default. A global grant followed
+  by a denial for some regions therefore grants. A regional denial that comes first, or stands alone, denies every
+  visitor, because the browser does not know the visitor's region: put the global default first.
 
 CMP states that are active before the visitor clicks count as decisions. OneTrust can load with groups already active,
 and Complianz can allow categories by region: that is the CMP's own policy, set by the site owner in the CMP, and
