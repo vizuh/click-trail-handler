@@ -43,7 +43,7 @@ class Notice_Suppressor {
 	 * request is on a ClickTrail screen.
 	 */
 	public static function suppress(): void {
-		if ( ! self::is_clicutcl_screen() ) {
+		if ( ! Admin_Screen::is_clicktrail() ) {
 			return;
 		}
 		remove_all_actions( 'admin_notices' );
@@ -57,7 +57,7 @@ class Notice_Suppressor {
 	 * action removals. ClickTrail-owned notices opt in via `.clicutcl-notice`.
 	 */
 	public static function emit_css(): void {
-		if ( ! self::is_clicutcl_screen() ) {
+		if ( ! Admin_Screen::is_clicktrail() ) {
 			return;
 		}
 		echo "<style id='clicutcl-suppress-notices'>"
@@ -71,20 +71,5 @@ class Notice_Suppressor {
 			. '#wpbody-content > .update-nag:not(.clicutcl-notice)'
 			. '{display:none!important}'
 			. '</style>';
-	}
-
-	/**
-	 * Detect ClickTrail admin screens by screen-ID substring. Covers the
-	 * top-level menu, every submenu, and the hidden wizard page.
-	 */
-	private static function is_clicutcl_screen(): bool {
-		if ( ! function_exists( 'get_current_screen' ) ) {
-			return false;
-		}
-		$screen = get_current_screen();
-		if ( ! $screen instanceof \WP_Screen ) {
-			return false;
-		}
-		return false !== strpos( (string) $screen->id, 'clicutcl' );
 	}
 }

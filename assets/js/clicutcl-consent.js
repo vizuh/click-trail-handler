@@ -28,14 +28,25 @@
         }
 
         hasConsentDecision() {
-            return !!this.getCookie(CONSENT_COOKIE);
+            if (!this.getCookie(CONSENT_COOKIE)) return false;
+            // Under the server cookie's name the bridge keeps defaults and refusals there too: only a grant is an answer.
+            const config = window.ctConsentBridgeConfig;
+            const bridge = window.ClickTrailConsent;
+            if (!config || CONSENT_COOKIE !== config.serverCookieName || !bridge) return true;
+            const state = bridge.getState();
+            return state.marketing && ['mode-default-granted', 'timeout-fallback-granted'].indexOf(state.source) === -1;
         }
 
         getConsent() {
             const cookie = this.getCookie(CONSENT_COOKIE);
             if (cookie) {
+                // Tokens first: JSON.parse accepts `1` and `true`, which carry no `marketing` key.
+                const lowered = String(cookie).trim().toLowerCase();
+                if (lowered === 'granted' || lowered === '1' || lowered === 'true' || lowered === 'yes') {
+                    return { analytics: true, marketing: true };
+                }
                 try {
-                    return JSON.parse(cookie);
+                    return JSON.parse(cookie) || { analytics: false, marketing: false };
                 } catch (e) {
                     return { analytics: false, marketing: false };
                 }
@@ -159,7 +170,9 @@
             };
 
             gtag('consent', 'update', consentMode);
-            document.dispatchEvent(new CustomEvent('ct:gtmConsentUpdate', { detail: consentMode }));
+            // The bridge ranks the banner's answer itself (syncBridgeFromConsent), so it skips this copy.
+            const detail = Object.assign({ ct_source: 'clicktrail-banner' }, consentMode);
+            document.dispatchEvent(new CustomEvent('ct:gtmConsentUpdate', { detail: detail }));
         }
 
         coversHost(domain) {

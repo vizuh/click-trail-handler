@@ -131,6 +131,7 @@ namespace {
 		$http = &$GLOBALS['ct_http'];
 		++$http['attempts'];
 		$http['urls'][] = $url;
+		$http['requests'][] = $args;
 		if ( ! empty( $http['throw'] ) ) {
 			throw new \RuntimeException( 'transport exploded' );
 		}
@@ -298,6 +299,9 @@ namespace {
 			if ( 0 === strpos( $sql, 'DELETE FROM wp_options WHERE option_name' ) ) {
 				return $this->delete( 'wp_options', array( 'option_name' => $args[0], 'option_value' => $args[1] ) );
 			}
+			if ( 0 === strpos( $sql, 'UPDATE wp_clicutcl_queue SET ' ) ) {
+				return $this->requeue( $sql, $args );
+			}
 			if ( 0 === strpos( $sql, 'DELETE FROM wp_clicutcl_queue' ) ) {
 				return $this->delete_expired( $sql, $args );
 			}
@@ -305,6 +309,33 @@ namespace {
 				return 0;
 			}
 			throw new \RuntimeException( 'Unhandled query: ' . $sql );
+		}
+
+		/** Exactly the dead-letter replay Queue::requeue_failed() issues; the endpoint assignment is optional. */
+		private function requeue( string $sql, array $args ): int {
+			if ( ! preg_match( "/^UPDATE wp_clicutcl_queue SET status = 'pending', attempts = 0, next_attempt_at = %s(, endpoint = CASE WHEN adapter = %s THEN %s ELSE endpoint END)? WHERE status = 'failed' ORDER BY id ASC LIMIT %d$/", $sql, $m ) ) {
+				throw new \RuntimeException( 'Unhandled queue UPDATE: ' . $sql );
+			}
+			if ( count( $args ) !== substr_count( $sql, '%' ) ) {
+				throw new \RuntimeException( 'Placeholder/argument mismatch: ' . $sql );
+			}
+			ksort( $this->rows );
+			$limit   = (int) end( $args );
+			$updated = 0;
+			foreach ( $this->rows as $id => $row ) {
+				if ( 'failed' !== $row['status'] || $updated >= $limit ) {
+					continue;
+				}
+				if ( isset( $m[1] ) && $args[1] === $row['adapter'] ) {
+					$row['endpoint'] = $args[2];
+				}
+				$row['status']          = 'pending';
+				$row['attempts']        = 0;
+				$row['next_attempt_at'] = $args[0];
+				$this->rows[ $id ]      = $row;
+				++$updated;
+			}
+			return $updated;
 		}
 
 		/**

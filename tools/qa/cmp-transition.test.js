@@ -502,6 +502,21 @@ const tests = {
     assert.deepStrictEqual(errors, [], 'no handler threw');
   },
 
+  'the Contact Form 7 capture switch reaches both scripts'() {
+    const submit = (disabledForms) => {
+      const page = boot({ cookiebot: grantedCookiebot(), config: { disabledForms }, eventsConfig: { disabledForms, thankYouMatchers: [] } });
+      page.document.dispatchEvent({ type: 'wpcf7mailsent', detail: { contactFormId: 5, unitTag: 'u5' } });
+      return { events: page.window.dataLayer.map((entry) => entry.event), seen: page.window.sessionStorage.getItem('ct_lead_seen') };
+    };
+    [undefined, [], ['wpforms']].forEach((disabledForms) => {
+      const on = submit(disabledForms);
+      assert.ok(on.events.includes('lead_submit') && on.events.includes('lead'), 'on: both leads are pushed, ' + JSON.stringify(disabledForms));
+    });
+    const off = submit(['cf7']);
+    assert.deepStrictEqual(off.events.filter((name) => /lead/.test(name)), [], 'off: no lead event from either script');
+    assert.strictEqual(off.seen, null, 'off: no lead evidence for the thank-you page');
+  },
+
   'every written storage key is listed in the inventory'() {
     const page = boot({ cookiebot: pendingCookiebot() });
     page.decide(true, ['CookiebotOnConsentReady', 'CookiebotOnAccept']);

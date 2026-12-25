@@ -328,7 +328,7 @@ Format: Risk → Prevention → Detection → Response → Responsible person. N
 
 ### 5.5 Compliance boundaries **[Decision needed throughout]**
 
-- GDPR export/erase exists for events, touch-events, and queue tables with documented inherent limitations (session-ID-only visitors unreachable by email-keyed erasure) **[Confirmed as behavior; completeness not certified]**.
+- GDPR export and erase exist for the events and touch-events tables. Queued events (`clicutcl_queue`) are erased but not listed in a personal data export. Documented inherent limitation: session-ID-only visitors are unreachable by an email-keyed request **[Confirmed as behavior; completeness not certified]**.
 - Woo order-meta export/erase/uninstall coverage incomplete — **Blocked** gate.
 - No assertion is made about GDPR/CCPA/ePrivacy compliance, data-processing agreements, or certifications. Legal review of consent modes, retention defaults, and cross-border delivery is **Decision needed**.
 

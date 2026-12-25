@@ -52,6 +52,8 @@ class Cleanup {
 
 	/**
 	 * Run the cleanup routine.
+	 *
+	 * Each step checks only the table it deletes from, so a missing table skips that step and no other.
 	 */
 	public function run_cleanup() {
 		global $wpdb;
@@ -63,31 +65,26 @@ class Cleanup {
 			$days = 90;
 		}
 
-		// WhatsApp reference codes: TTL is the attribution retention, so they go with it. Runs before
-		// the events-table check below, which returns early, so a missing table there cannot stop it.
+		// WhatsApp reference codes: TTL is the attribution retention, so they go with it.
 		\CLICUTCL\Database\Whatsapp_Ref_Store::purge_expired( $days, time() );
 
-		// Option-backed claim locks (no object cache) that a dead request never released. Also before
-		// the events-table check.
+		// Option-backed claim locks (no object cache) that a dead request never released.
 		\CLICUTCL\Tracking\Claim_Lock::purge_stale( DAY_IN_SECONDS );
 
 		$table_name         = $wpdb->prefix . 'clicutcl_events';
 		$table_name_escaped = esc_sql( $table_name ); // Internal, but still escape.
 
-		// Safety check: Ensure table exists.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight metadata check on plugin-owned table; no core wrapper available.
-		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name ) ) !== $table_name ) {
-			return;
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name ) ) === $table_name ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned and escaped.
+			$sql = "DELETE FROM {$table_name_escaped} WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY) LIMIT 1000";
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cron cleanup on plugin-owned table.
+			$wpdb->query(
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The query string is constructed safely above.
+				$wpdb->prepare( $sql, $days )
+			);
 		}
-
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned and escaped.
-		$sql = "DELETE FROM {$table_name_escaped} WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %d DAY) LIMIT 1000";
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cron cleanup on plugin-owned table.
-		$wpdb->query(
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The query string is constructed safely above.
-			$wpdb->prepare( $sql, $days )
-		);
 
 		// ponytail: LIMIT 1000/day mirrors the clicutcl_events batch style, but this
 		// table takes a row per browser event (not just form submissions), so a
@@ -122,6 +119,17 @@ class Cleanup {
 		if ( ! empty( $user_result['remaining'] ) && function_exists( 'do_action' ) ) {
 			do_action( 'clicutcl_cleanup_batch_incomplete', 'registration_user_meta', $user_result );
 		}
+
+		$this->purge_queue_rows();
+	}
+
+	/**
+	 * Delete expired delivery-queue rows and report the ones that were never delivered.
+	 *
+	 * @return void
+	 */
+	private function purge_queue_rows(): void {
+		global $wpdb;
 
 		$queue_days = (int) apply_filters( 'clicutcl_queue_retention_days', 7 );
 		if ( $queue_days < 1 ) {

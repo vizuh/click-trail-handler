@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Api;
 
+use CLICUTCL\Core\Attribution_Provider;
 use CLICUTCL\Tracking\Settings as Tracking_Settings;
 use WP_Error;
 use WP_REST_Request;
@@ -101,6 +102,9 @@ trait Tracking_Controller_Attribution_Token_Trait {
 			'lt_epik',
 		);
 
+		// A cut click ID no longer matches the click, so it gets the cookie's limit instead of 128.
+		$click_ids = array_merge( Attribution_Provider::get_click_id_fields(), array( 'sc_click_id', 'ScCid' ) );
+
 		$out = array();
 		foreach ( $allowed_keys as $key ) {
 			if ( ! isset( $data[ $key ] ) ) {
@@ -116,8 +120,9 @@ trait Tracking_Controller_Attribution_Token_Trait {
 			if ( '' === $value ) {
 				continue;
 			}
-			if ( strlen( $value ) > 128 ) {
-				$value = substr( $value, 0, 128 );
+			$max = in_array( preg_replace( '/^[fl]t_/', '', $key ), $click_ids, true ) ? 255 : 128;
+			if ( strlen( $value ) > $max ) {
+				$value = substr( $value, 0, $max );
 			}
 
 			$out[ $key ] = $value;

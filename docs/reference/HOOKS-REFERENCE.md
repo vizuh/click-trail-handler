@@ -37,7 +37,7 @@ Type:
 Purpose:
 
 - add extra thank-you page matchers for browser lead detection
-- a matched page always pushes the `ct_thank_you_view` funnel step (`thank_you.context = lead_thank_you`, dataLayer only, once per path per tab); whether it also pushes the legacy `lead` follows the `thank_you_lead` setting (`always`, the default for existing installs; `fallback`, only when no form lead or form submit was seen in the tab; `never`, the default for fresh installs). On the WooCommerce order-received page the script pushes no step of its own (PHP prints the `order_confirmation` step there)
+- a matched page always pushes the `ct_thank_you_view` funnel step (`thank_you.context = lead_thank_you`, dataLayer only, once per path per tab); whether it also pushes the legacy `lead` follows the `thank_you_lead` setting (`always`, the default for existing installs; `fallback`, only when no form lead or form submit was seen in the tab, counting submits of a form plugin whose capture is off; `never`, the default for fresh installs). On the WooCommerce order-received page the script pushes no step of its own (PHP prints the `order_confirmation` step there)
 
 Arguments:
 
@@ -814,7 +814,7 @@ Contract:
 
 ### Notes about the GF integration
 
-**Entry meta scope (M-4):** the GF adapter declares the full `ct_*` attribution key set as Gravity Forms entry meta for **all forms**, regardless of the per-form tracking toggle. This is a metadata declaration only — it makes the columns available to GF's entry-list picker, exporter, and merge-tag UI. Actual values are written at `gform_after_submission` time and gated by the per-form toggle (`clicutcl_gf_tracking_enabled` filter), so disabled forms produce empty entries with no `ct_*` values.
+**Entry meta scope (M-4):** the GF adapter declares the full `ct_*` attribution key set as Gravity Forms entry meta for **all forms**, regardless of the per-form tracking toggle. This is a metadata declaration only: it makes the columns available to GF's entry-list picker, exporter, and merge-tag UI. Actual values are written on `gform_entry_created`, before notifications are sent (`ct_event_id` and `ct_lead_id` on `gform_after_submission`), and gated by the per-form toggle (`clicutcl_gf_tracking_enabled` filter), so disabled forms produce empty entries with no `ct_*` values.
 
 **Channel labels are stored data, not UI strings (M-5):** values like `"Google Ads"`, `"Microsoft Ads"`, `"Gemini"`, `"ChatGPT"`, `"Unknown"`, etc. are persisted to `ct_ft_channel` and consumed by reports, exports, and downstream automations. They are **deliberately not wrapped in `__()`** — a Portuguese site and an English site must record the same label for the same source so cross-locale reporting is consistent. If you want to localise the display in a single context, use `clicutcl_gf_channel_label` (overrides the stored value) or transform it at the reporting layer; do not translate it via WordPress text domain.
 

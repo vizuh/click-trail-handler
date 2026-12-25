@@ -137,6 +137,7 @@ Found while fixing, not in the #286 register:
 - `Dispatcher::dispatch_purchase()` (public static, `includes/server-side/class-dispatcher.php:129`) has no caller in the plugin. It is public, so code outside the plugin may call it.
 - `WooCommerce::has_milestone_marker()` has a `purchase` branch that no caller reaches: it is only called with `order_paid`, `order_refunded` and `order_cancelled`.
 - The events script's attribution allowlist (`sanitizeAttribution()` in `assets/js/clicutcl-events.js`) leaves out `rdt_cid`, `pin_cid`, `snap_cid`, `mc_cid`, `mc_eid` and `dclid`. No server event or adapter reads them (#290).
+- `tools/qa/click-id-parity.test.js` compares every hand-written click-ID list in `includes/` and `assets/js` with the captured set, and the D3 selection copies with each other. Adding a captured ID fails it for each list outside D3 until the ID is added there or named as an exception. Exceptions marked "unexplained" in the test are today's behavior with no recorded reason: they are open questions, not decisions.
 - `Touch_Events_Store::landing_path()` reads the landing page from the event's `attribution` only. Browser events post the allowlisted attribution, which has no landing-page keys, so their touch rows probably store a null `landing_path`; since #292 the stored landing page travels in `marketing_trail.landing_page` instead. Read from the code, not run.
 
 Open:

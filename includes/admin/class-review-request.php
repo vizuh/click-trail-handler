@@ -217,16 +217,12 @@ class Review_Request {
 	}
 
 	/**
-	 * Whether the current screen is one of ClickTrail's own admin pages.
+	 * Whether the current screen is one of ClickTrail's own admin pages, the setup wizard excluded.
 	 *
 	 * @return bool
 	 */
 	private static function is_plugin_screen(): bool {
-		if ( ! function_exists( 'get_current_screen' ) ) {
-			return false;
-		}
-		$screen = get_current_screen();
-		return $screen instanceof \WP_Screen && false !== strpos( (string) $screen->id, 'clicutcl' )
-			&& false === strpos( (string) $screen->id, Setup_Wizard::PAGE_SLUG );
+		return Admin_Screen::is_clicktrail()
+			&& false === strpos( Admin_Screen::current_clicktrail_id(), Setup_Wizard::PAGE_SLUG );
 	}
 }

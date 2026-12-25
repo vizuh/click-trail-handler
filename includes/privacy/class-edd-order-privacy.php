@@ -115,28 +115,26 @@ class Edd_Order_Privacy {
 	/**
 	 * Erase ClickTrail metadata from the orders billed to an email.
 	 *
-	 * The eraser rereads the first page on each callback: the managed-meta query drops
-	 * processed orders from the result set, so advancing the offset would skip later orders.
+	 * Pages over all of the customer's orders, like the exporter, so the paging does not depend on
+	 * what earlier pages deleted.
 	 *
 	 * @param string $email Customer email.
-	 * @param int    $page  Page number (unused, see above).
+	 * @param int    $page  Page number.
 	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>,done:bool}
 	 */
-	public function erase_order_data( string $email, int $page = 1 ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Required by the WordPress personal data eraser callback signature.
-		$orders        = $this->get_orders(
+	public function erase_order_data( string $email, int $page = 1 ): array {
+		$orders   = $this->get_orders(
 			array(
-				'email'      => $email,
-				'number'     => self::PAGE_SIZE,
-				'offset'     => 0,
-				'orderby'    => 'id',
-				'order'      => 'ASC',
-				'meta_query' => self::managed_meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Paged privacy erase for one customer's orders.
+				'email'   => $email,
+				'number'  => self::PAGE_SIZE,
+				'offset'  => ( max( 1, $page ) - 1 ) * self::PAGE_SIZE,
+				'orderby' => 'id',
+				'order'   => 'ASC',
 			)
 		);
-		$removed       = false;
-		$retained      = false;
-		$managed_found = false;
-		$messages      = array();
+		$removed  = false;
+		$retained = false;
+		$messages = array();
 
 		foreach ( $orders as $order ) {
 			$order_id = $this->order_id( $order );
@@ -144,7 +142,6 @@ class Edd_Order_Privacy {
 				continue;
 			}
 
-			$managed_found = true;
 			if ( $this->remove_order_metadata( $order_id ) ) {
 				$removed = true;
 			} else {
@@ -157,12 +154,14 @@ class Edd_Order_Privacy {
 			'items_removed'  => $removed,
 			'items_retained' => $retained,
 			'messages'       => array_values( array_unique( $messages ) ),
-			'done'           => count( $orders ) < self::PAGE_SIZE || ! $managed_found,
+			'done'           => count( $orders ) < self::PAGE_SIZE,
 		);
 	}
 
 	/**
 	 * Remove expired order metadata in one bounded retention batch.
+	 *
+	 * `groupby` makes the limit count orders: EDD's meta join returns one row per matching key.
 	 *
 	 * @param int $days       Retention period.
 	 * @param int $batch_size Maximum orders to process.
@@ -179,6 +178,7 @@ class Edd_Order_Privacy {
 					array( 'before' => $cutoff ),
 				),
 				'number'             => $batch_size + 1,
+				'groupby'            => 'id',
 				'orderby'            => 'date_created',
 				'order'              => 'ASC',
 				'meta_query'         => self::managed_meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded, date-filtered retention batch.
@@ -212,9 +212,9 @@ class Edd_Order_Privacy {
 	/**
 	 * Remove ClickTrail metadata from all orders for an explicit manual purge.
 	 *
-	 * Only orders that carry managed meta are visited. Cleaned orders leave the result set,
-	 * so the offset advances only past orders that could not be cleaned. The purchase-sent
-	 * marker stays unless `$with_sent_marker` is set, which only uninstall does.
+	 * Pages over every order. Reading the first page of a managed-meta query again would not work:
+	 * EDD answers a repeated query from its cache, which deleting order meta does not clear. The
+	 * purchase-sent marker stays unless `$with_sent_marker` is set, which only uninstall does.
 	 *
 	 * @param int  $batch_size       Number of orders fetched per page.
 	 * @param bool $with_sent_marker Also remove the purchase-sent marker.
@@ -229,11 +229,10 @@ class Edd_Order_Privacy {
 		while ( true ) {
 			$orders = $this->get_orders(
 				array(
-					'number'     => $batch_size,
-					'offset'     => $failed,
-					'orderby'    => 'id',
-					'order'      => 'ASC',
-					'meta_query' => self::managed_meta_query( $with_sent_marker ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Explicit manual purge, batched.
+					'number'  => $batch_size,
+					'offset'  => $processed,
+					'orderby' => 'id',
+					'order'   => 'ASC',
 				)
 			);
 			if ( empty( $orders ) ) {
@@ -242,7 +241,11 @@ class Edd_Order_Privacy {
 
 			$processed += count( $orders );
 			foreach ( $orders as $order ) {
-				if ( $this->remove_order_metadata( $this->order_id( $order ), $with_sent_marker ) ) {
+				$order_id = $this->order_id( $order );
+				if ( empty( $this->get_order_managed_meta( $order_id, $with_sent_marker ) ) ) {
+					continue;
+				}
+				if ( $this->remove_order_metadata( $order_id, $with_sent_marker ) ) {
 					++$removed;
 				} else {
 					++$failed;

@@ -136,6 +136,7 @@ Browser storage behavior:
 - a new touch replaces the whole last touch: before `lt_*` is written the script clears every `lt_` touch field (`source`, `medium`, `campaign`, `term`, `content`, `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `channel`, `referrer`) and every `lt_<click id>` (and the legacy `lt_sc_click_id`), then writes only what the new touch carries, with a fresh `lt_landing_page` and `lt_touch_timestamp`. `ft_*` stays write-once; top-level click IDs and `click_id_history` keep newest-per-key and are not cleared. Readers must treat any `lt_*` key as optional (`lt_campaign` and `lt_gclid` are absent after a touch without them). When the cookie and the localStorage mirror disagree (sibling subdomains sharing one `cookieDomain` cookie each keep their own mirror), `ClickTrail.getData()` takes the whole `lt_*` group from the copy with the newest `lt_touch_timestamp` (the cookie on a tie) instead of merging it key by key, so a stale mirror cannot bring deleted `lt_*` keys back or write them into the shared cookie. Matches `@vizuh/clicktrail-core` `mergeAttributionTouch` for UTM fields and its opt-in `clearLastTouchClickIds` for click IDs (specs/015-last-touch-replacement)
 - top-level click IDs (`gclid`, `fbclid`, ...) mirror the last touch: `lt_<id>` overwrites the top-level copy on read, on save, and in the PHP normalizers; `ft_<id>` fills it only when no last-touch or top-level value exists. Link decoration, the Calendly stamp, the cross-domain token, `ct_page_view`, injected hidden fields (`gclid` / `ct_gclid`), form entry meta (`ct_gclid`), and WooCommerce order meta (`_clicutcl_<id>`) read this mirror. Cookies written before 1.10.5 can still hold the first visit's value at the top level; every reader normalizes on read, so they resolve to the last touch
 - click-ID selection (D3, same contract as `clicktrail-js`): each touch that carries ad click IDs (`gclid`, `wbraid`, `gbraid`, `fbclid`, `ttclid`, `msclkid`, `twclid`, `li_fat_id`, `sccid`, `epik`) appends `{k, v, t}` entries to `click_id_history` (50 newest kept) and sets `attribution_selected_click_id` to the newest one, with `attribution_selected_click_id_reason` (`newest_valid` or `newest_valid_superseded_previous`). A touch without a click ID never clears the selection. `click_id_history` lives only inside the browser's localStorage/sessionStorage attribution envelope (it would overflow the 4 KB cookie), expires with that envelope (`cookie_days`), is cleared on consent withdrawal, and is never returned by `ClickTrail.getData()`, pushed to the `dataLayer` or posted with forms; the selected ID and reason ride the cookie, so forms, WooCommerce order meta (`_clicutcl_attribution_selected_click_id`) and the Calendly stamp can use them (with a selection the stamp carries only the selected click, never an older one from another platform; the fixed Google-first order applies only to payloads saved before 1.10.5). Extra captured IDs (`rdt_cid`, `pin_cid`, `snap_cid`, `mc_cid`, `mc_eid`, `dclid`) are stored but never selected
+- length: click IDs and `fbc` keep up to 255 characters in the browser, the server cookie, the cross-domain token and browser events, because a cut ID matches no click; an `fbc` that does not fit is left out. UTMs and the `gad_*` markers keep 128. The Calendly stamp leaves out an ID over 200. `selected_click_id` in the WhatsApp reference table holds 128, so lookups and exports read the whole ID from the row's snapshot. IDs already stored cut stay cut until the next click
 - browser-level identifiers such as `fbc`, `fbp`, `ttp`, `li_gc`, `ga_client_id`, and `ga_session_id` are stored at the top level of the attribution payload when available and permitted by consent
 - GA4 session fields (`ga_session_id`, `ga_session_number`; source-present / runtime-unverified, #135, parity with `clicktrail-js`): read from the `_ga_<property>` cookies, after consent (`canCapture()`), by `BrowserIdentifiers.parseGaSessionData()`. GS2 `GS2.1.s<id>$o<n>$g<0|1>$t<ts>$j<n>...` is read as `$`-separated tokens after the `GS2.<n>.` prefix (`s<id>`, at least six digits, is the session ID; `o<n>` the session number); GS1 `GS1.1.<id>.<n>...` as dot fields. Any other value, and a malformed field, yields nothing: there is no numeric-token fallback, because a wrong session ID splits the GA4 session and a missing one does not. A cookie without a session ID is skipped. With the `ga4_measurement_id` setting (one or more `G-` IDs, localized as `clicutcl_config.ga4MeasurementId`) only `_ga_<ID without G->` is read, in the configured order, and never another property's cookie; with the setting empty the first `_ga_*` cookie that has a session ID wins and, when several `_ga_*` cookies exist, the script fires one `ct:diagnostic` document event per page load with `code: 'ga_session_property_unpinned'` (cookie count only, no values). `ga_client_id` is parsed from `_ga` (last two numeric parts of `GA1.<n>.<a>.<b>`). When two cookies share a name the last occurrence is kept, unchanged
 - the plugin-minted `session_id` / `session_number` (see `Identity`) are not the GA4 session: GA4 session fields live under `ga_session_id` / `ga_session_number`, and no dataLayer push carries a flat `session_id`, `session_number`, `client_id`, `user_id`, `engagement_time_msec`, `timestamp_micros`, `page_location` or `page_referrer` (they are pushed as `ct_<name>`, see [EVENT-PIPELINE.md](EVENT-PIPELINE.md#datalayer-push-shape))
@@ -194,7 +195,7 @@ One row per `(event_name, event_id)` (unique key `event_name_event_id`). Row lif
 - `pending` (column default): `Queue::process()` picks due rows in pages of 10 until none are due or the time budget (`clicutcl_queue_time_budget`, default 45 s) runs out (`status = 'pending' AND next_attempt_at <= now`, oldest `next_attempt_at` first). A retryable failure increments `attempts` and sets `next_attempt_at` to now + `60 * 2^attempts` seconds (at least 60, at most 3600). A delivered row, a row the destination dedup already marked as sent, and a row whose payload is not valid JSON are deleted
 - `consent_unresolved` (a `last_error` marker on a `pending` row, not a `status` value): under required consent, when `clicutcl_queue_consent_snapshot` returns neither a valid, unexpired marketing grant nor an explicit denial (no resolver, a missing, expired or invalid snapshot, or a grant without marketing), the row stays `pending`, `next_attempt_at` moves 300 s ahead, `last_error` becomes `consent_unresolved`, and `attempts` is not incremented
 - `failed` (dead-letter): set after the fifth failed attempt (`Queue::MAX_ATTEMPTS`), immediately on a non-retryable result, and on an explicit `consent_denied` snapshot. The row keeps its payload, `attempts` and `last_error`. On a schema older than `clicutcl_db_version` 2 (no `status` column) such a row is deleted instead
-- replay: `Queue::requeue_failed()` (Diagnostics button "Retry Failed Deliveries", AJAX `clicutcl_requeue_failed_deliveries`) resets up to 50 `failed` rows per call, oldest `id` first, to `pending` with `attempts = 0` and `next_attempt_at = now`. Enqueueing the same event again also revives its `failed` row
+- replay: `Queue::requeue_failed()` (Diagnostics button "Retry Failed Deliveries", AJAX `clicutcl_requeue_failed_deliveries`) resets up to 50 `failed` rows per call, oldest `id` first, to `pending` with `attempts = 0` and `next_attempt_at = now`. In the same statement, a row whose `adapter` is the one configured now takes the endpoint configured now; a row of another adapter, or any row while no endpoint is configured, keeps its stored `endpoint`. Enqueueing the same event again also revives its `failed` row
 - retention: see [Cron Hooks](#cron-hooks); retention counts from `created_at`, which a replay does not reset
 
 Columns:
@@ -202,8 +203,8 @@ Columns:
 - `id`
 - `event_name`
 - `event_id`
-- `adapter`
-- `endpoint`
+- `adapter` -- the adapter's own name, which is the settings key except for `generic`, stored as `generic_collector`
+- `endpoint` -- URL configured when the event was queued. Automatic retries always use it; only a manual replay changes it (see replay above)
 - `payload`
 - `attempts`
 - `next_attempt_at`
@@ -214,6 +215,12 @@ Columns:
 Retention: rows not in the dead-letter state are deleted after `clicutcl_queue_retention_days`
 (default 7) by their own bounded DELETE; its affected-row count is reported as
 `queue_expired_pending` failure telemetry and the `clicutcl_queue_pending_expired` action.
+
+GDPR: the personal-data eraser deletes rows whose payload holds the subject's email, raw or SHA-256 hashed. A raw
+address must be the whole address: erasing `b@x.com` keeps a row that identifies `bob@x.com`. Listed unclear cases are
+erased, among them any URL that contains the address in a row without a hashed email (matching rules in
+[SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md)). The personal-data export does not include queue rows, and no
+reason for that is recorded (open question, listed in `tests/unit/PersonalDataTableCoverageTest.php`).
 
 ## `wp_clicutcl_touch_events`
 
@@ -409,7 +416,7 @@ Columns:
 
 Row creation and bounds: A row is created only after a visitor interacts with a WhatsApp link: first pointer-over, focus or pointer-down on the link, a click on it, or (touch screens, where a tap is too short to register in time) the first touch anywhere on a page that holds a WhatsApp link. A page view alone creates nothing; a visitor who never touches or hovers the page, or a page without a WhatsApp link, creates no row. The table is bounded (all three limits filterable, see [HOOKS-REFERENCE.md](../reference/HOOKS-REFERENCE.md)): at most 100 creations per client IP and 20 per (`visitor_id`, client IP) pair per 24 hours, and 50 000 rows in total. The two per-client limits are counters in transients `clicutcl_wa_ip_<hash>` and `clicutcl_wa_vis_<hash>` (`{count, expiry}`, the object cache when there is one) keyed on a keyed hash of the IP, so no IP address is stored in the table or in a key; they are fixed 24-hour windows updated without a lock (concurrent requests can overshoot slightly) and an empty `visitor_id` is counted on the IP alone. Over a per-client limit the route stores nothing. At the row ceiling the store first purges expired rows and, if still full, re-counts and deletes only the oldest rows needed, at most 500 per request (`ORDER BY id ASC LIMIT`), before inserting; only a failed eviction answers 503. The table-wide count is cached in the transient `clicutcl_whatsapp_refs_count` (5 minutes; inserts bump it, purges and evictions drop it).
 
-Retention and lifecycle: `Cleanup::run_cleanup()` deletes `expires_at < now` and `created_at < now - retention` rows in batches of 1000 (up to 20 per run); lookups ignore expired rows even before the purge; the Diagnostics purge truncates the table; uninstall drops it; `Privacy_Handler` exports and deletes the rows of the `visitor_id` values found in the subject's logged events (one matching rule for both). The daily purge runs before the events-table check, so a missing events table does not stop it. `Installer::DB_VERSION` is 5 and is recorded only when this table exists, like the touch-events table.
+Retention and lifecycle: `Cleanup::run_cleanup()` deletes `expires_at < now` and `created_at < now - retention` rows in batches of 1000 (up to 20 per run); lookups ignore expired rows even before the purge; the Diagnostics purge truncates the table; uninstall drops it; `Privacy_Handler` exports and deletes the rows of the `visitor_id` values found in the subject's logged events (one matching rule for both). The installed schema version (`clicutcl_db_version`, from `Installer::DB_VERSION`) is recorded only when this table exists, like the touch-events table.
 
 ## WooCommerce Order Meta Surfaces
 
@@ -441,7 +448,7 @@ The trace snapshot stores:
 EDD 3.x orders live in `edd_orders` with their own meta table; ClickTrail reads and writes it only through `edd_update_order_meta()`, `edd_get_order_meta()`, `edd_delete_order_meta()` and `edd_get_orders()`. The keys are the WooCommerce ones, so one allowlist (`Woo_Order_Privacy::is_managed_meta_key()`) governs both:
 
 - `_clicutcl_consent`: checkout consent snapshot, written for every customer-request order even when attribution is denied
-- `_clicutcl_{field}`, `_clicutcl_ft_{field}`, `_clicutcl_lt_{field}`: attribution fields, click IDs, visitor/session/trail IDs, written at `edd_built_order` only when `Attribution_Provider::should_populate()` allows; a key outside the allowlist is never written, so every stored key can be exported and erased
+- `_clicutcl_{field}`, `_clicutcl_ft_{field}`, `_clicutcl_lt_{field}`: attribution fields, click IDs, visitor/session/trail IDs, written at `edd_built_order` only when `Attribution_Provider::should_populate()` allows; as on WooCommerce, only keys `Woo_Order_Privacy::is_attribution_meta_key()` allows are written and read back into dispatched attribution (never `_clicutcl_consent`, `_clicutcl_tracking_sent`, `_clicutcl_woo_*` or an unknown `ft_`/`lt_` suffix), so every stored key can be exported and erased
 - `_clicutcl_tracking_sent`: receipt purchase marker, written only after a successful, skipped, or confirmed queued purchase attempt; in `purchase_trigger = paid` it takes the same `server` / `browser` / `yes` values as the WooCommerce marker (server copy from `edd_update_payment_status`, browser copy from the receipt)
 - `clicutcl_edd_purchase_lock_<order_id>`: the receipt dispatch lock, an option row or object-cache key with the same lifecycle as `clicutcl_purchase_lock_<order_id>` above
 
@@ -483,7 +490,7 @@ Cookies:
 - lightweight session ID fallback: `ct_session_id`
 - lightweight visitor ID fallback: `ct_visitor_id`
 - canonical session state cookie: `ct_session`
-- consent decision cookie for the server: `ct_consent_state`
+- consent decision cookie for the server: `ct_consent_state` (its `source` field tells a decision from a default; with consent required the server ignores a grant whose source is a default, missing, `server-cookie` or `gcm-datalayer`, see [SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md#which-consent-state-wins))
 
 Cookie scope: the `cookie_scope` attribution setting (`host` default for existing installs, `registrable` seeded on new installs, `custom` with `cookie_custom_domain`) resolves in PHP (`Cookie_Scope::resolve()`) to one `cookieDomain`. Every cookie above is written and expired from JavaScript with `; domain=<cookieDomain>` when that value is a suffix of `location.hostname`, and host-only otherwise (public suffixes, IPs, single-label hosts and a non-covering domain always fall back to host-only). PHP readers read `$_COOKIE` by name and are unaffected. `localStorage['ct_cookie_scope']` holds the last applied domain so `clicutcl-attribution.js` can migrate existing cookies once per origin (host-only to domain, domain to host, domain to domain); it is written only next to a domain-scoped cookie or a migration. The `localStorage` mirror of `attribution` stays per origin. Safety: a throwaway `ct_scope_probe` cookie is written and read back before any real cookie gets a `domain` (the public-suffix table is incomplete, so the probe is the real guard; a failing probe means host-only writes); every write expires the same name in the other scope and every removal expires both scopes, in all four scripts; the migration expires the previous copy, writes the new one only if no shared copy is still readable, and restores the old cookie (and skips the marker) if that write fails, so an already shared value wins. The probe is written only when a real cookie write is about to happen, never for removals or an empty/denied boot; write and removal also expire the domain recorded in `ct_cookie_scope`. Limit: `document.cookie` cannot distinguish same-named cookies, and the marker is per origin, so another subdomain's stale copy is cleaned only when that origin writes or removes the cookie.
 
@@ -540,10 +547,12 @@ Scheduled hooks:
 
 Cleanup behavior:
 
+- each step checks only its own table, so a missing table skips that step and the others still run
+  (`tests/unit/CleanupIndependentStepsTest.php`)
 - event rows retained according to attribution retention days
 - touch event rows retained for the same attribution retention days (default 90)
 - queue rows, by `created_at` (at most 1000 deleted per run): rows not in `failed` after `clicutcl_queue_retention_days` (default 7), so a row still `pending` at that age (including one held by `consent_unresolved` or just replayed from the dead-letter state) is deleted undelivered; `failed` (dead-letter) rows after `clicutcl_queue_dead_letter_retention_days` (default 30, never less than the queue retention)
-- Woo order metadata retained according to attribution retention days, in bounded batches
+- WooCommerce and Easy Digital Downloads order metadata, and registration user meta, retained according to attribution retention days, in batches of at most 100 per run
 
 ## Secret Handling
 
@@ -578,7 +587,9 @@ read, or sent marker. An order's historical grant cannot authorize this browser 
 - clears scheduled hooks
 - clears ClickTrail transients (`_transient_clicutcl_*`, `_transient_timeout_clicutcl_*`)
 - removes claim-lock option rows (`clicutcl_*_lock_*`, `clicutcl_form_claim_*`)
-- removes allowlisted ClickTrail Woo order metadata through the WooCommerce CRUD API
+- removes allowlisted ClickTrail order metadata from WooCommerce orders (WooCommerce CRUD API) and Easy Digital
+  Downloads orders; it loads `Attribution_Provider` first, so every field of the attribution mapping is covered
+  although the plugin itself is not loaded (`tests/unit/UninstallOrderMetaTest.php`)
 - drops the queue, events, touch events, and WhatsApp reference tables by default
 
 On multisite it runs the options, scheduled hooks, transients, claim rows, and table steps on every

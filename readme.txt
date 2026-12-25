@@ -312,6 +312,19 @@ On WordPress 6.9 and later, yes, once an administrator turns on ClickTrail > Set
 * Fix: the Diagnostics Conflict Scan no longer stops with a PHP error on sites with Gravity Forms, Formidable Forms or Forminator, and no longer flags correctly set-up Gravity Forms and WPForms fields.
 * Fix: link previews from VK and the W3C validator are recognised as bots.
 * Notice: after the first attributed conversion, administrators see a one-time request to review ClickTrail on WordPress.org. Dismiss hides it for good, and it stops showing after 14 days.
+* Fix (privacy): personal-data erase, retention and the attribution purge now clean every Easy Digital Downloads order; before, most orders could be missed. If you answered an erase request on such a store, run it again after updating.
+* Fix: deleting the plugin removes all ClickTrail fields from WooCommerce and Easy Digital Downloads orders; five used to stay behind.
+* Fix: turning off form capture for a form plugin also stops its browser events, and "Retry Failed Deliveries" uses the Collector URL you have configured now.
+* Fix: consent cookies that hold a simple value such as `1`, `yes` or `0` are read the same way in the browser and on the server.
+* Fix (privacy): where consent is required, a default never counts as a visitor's choice, including a Google Consent Mode default. Older saved consent that may have been a default stops counting until the visitor's consent is reported again, so such a site can send fewer server events right after updating.
+* Fix: the consent banner respects a late choice, and a visitor who once rejected can accept later.
+* Fix: orders and forms keep their campaign data when consent was given through an external consent tool.
+* Fix (privacy): where consent is required, a staff member's own cookie or location no longer sends the purchase of an Easy Digital Downloads order without saved buyer consent.
+* Fix (privacy): an erase request removes only the requested person's queued events and debug records, and an export no longer shows other people's debug records.
+* Fix: the Gravity Forms `{clicutcl_click_id}` tag prints every ad click ID ClickTrail captures, and canonical URLs drop them all.
+* Fix: Gravity Forms ClickTrail tags are filled in the first notification email. Unit-tested; not yet run on a live Gravity Forms site.
+* Fix: long click IDs, such as Meta's, are no longer cut at 128 characters, and cross-domain tokens are read whole.
+* Fix: previewing the Easy Digital Downloads receipt block in the editor no longer uses up a real order's purchase event.
 * Fix: form adapters load reliably, the Conflict Scan and setup wizard share one cache plugin list, and many smaller fixes; see the full changelog.
 
 = 1.16.0 =

@@ -26,6 +26,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 
 	/**
+	 * `utm_medium` values that name an unpaid visit. A medium outside this list (`display`, `cpm`,
+	 * `paid-social`) says nothing about the ad click ID next to it.
+	 *
+	 * @var string[]
+	 */
+	private const UNPAID_MEDIUMS = array( 'email', 'e-mail', 'newsletter', 'organic', 'referral', 'sms', 'push' );
+
+	/**
+	 * Entry meta keys that hold the IDs `log_submission()` returns.
+	 *
+	 * @var string[]
+	 */
+	private const ID_KEYS = array( 'event_id', 'lead_id' );
+
+	/**
 	 * Memoized Attribution_Settings instance (M-2).
 	 *
 	 * @var Attribution_Settings|null
@@ -52,6 +67,13 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	 * @var array
 	 */
 	private $refreshing_form = array();
+
+	/**
+	 * Attribution `on_entry_created()` wrote in this request, by entry ID.
+	 *
+	 * @var array<string,array>
+	 */
+	private $written_payloads = array();
 
 	/**
 	 * Lazy getter for the shared Attribution_Settings instance.
@@ -102,6 +124,8 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		add_filter( 'gform_entry_meta', array( $this, 'register_entry_meta' ), 10, 2 );
 		add_filter( 'gform_field_value', array( $this, 'populate_fields_dynamic' ), 10, 3 );
 		add_action( 'gform_pre_submission', array( $this, 'refresh_submitted_fields' ), 10, 1 );
+		// Notifications and confirmations read the entry meta, and `gform_after_submission` runs after both.
+		add_action( 'gform_entry_created', array( $this, 'on_entry_created' ), 10, 2 );
 		add_action( 'gform_after_submission', array( $this, 'on_submission' ), 10, 2 );
 		add_action( 'gform_after_update_entry', array( $this, 'restore_tracking_meta_after_edit' ), 10, 3 );
 
@@ -117,7 +141,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	 * @return string[]
 	 */
 	private function tracking_meta_keys() {
-		return array_merge( Attribution_Provider::get_field_mapping(), array( 'event_id', 'lead_id' ) );
+		return array_merge( Attribution_Provider::get_field_mapping(), self::ID_KEYS );
 	}
 
 	/**
@@ -288,7 +312,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	protected function submission_channel( array $payload ) {
 		$channel = isset( $payload['lt_channel'] ) && is_scalar( $payload['lt_channel'] ) && '' !== (string) $payload['lt_channel']
 			? (string) $payload['lt_channel']
-			: $this->resolve_channel_fallback( $payload );
+			: $this->last_touch_channel_fallback( $payload );
 
 		return (string) apply_filters( 'clicutcl_gf_channel_label', $channel, $payload, array(), $this->refreshing_form );
 	}
@@ -304,27 +328,87 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 	}
 
 	/**
-	 * Handle form submission: persist attribution to entry meta and log.
+	 * Write the attribution to the entry as soon as it exists (`gform_entry_created`), so the merge tags of
+	 * its notifications and confirmation find it. The lead itself is logged by `on_submission()`.
+	 *
+	 * @param array $entry Entry data.
+	 * @param array $form  Form object.
+	 */
+	public function on_entry_created( $entry, $form ) {
+		if ( ! is_array( $entry ) || empty( $entry['id'] ) || ! is_array( $form ) ) {
+			return;
+		}
+
+		$payload = $this->submission_payload( $entry, $form );
+		if ( empty( $payload ) ) {
+			return;
+		}
+
+		// The two IDs come from `log_submission()`, never from the visitor's cookie.
+		$meta = array_diff_key( $this->without_derived_keys( $payload ), array_flip( self::ID_KEYS ) );
+		foreach ( $meta as $key => $value ) {
+			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
+		}
+		$this->written_payloads[ (string) $entry['id'] ] = $payload;
+	}
+
+	/**
+	 * Handle form submission: log the lead, and write what the entry meta still lacks.
 	 *
 	 * @param array $arg1 Entry data.
 	 * @param array $arg2 Form object.
 	 */
 	public function on_submission( $arg1, $arg2 ) {
-		// Submission-time consent is authoritative for both provider and legacy modes.
-		if ( ! $this->should_populate() || ( Consent::is_required() && ! Consent::marketing_allowed() ) ) {
-			return;
-		}
-
 		$entry = $arg1;
 		$form  = $arg2;
 
-		if ( null !== $this->settings_tab && ! $this->settings_tab->is_enabled( absint( $form['id'] ), $form ) ) {
+		$entry_id = (string) ( $entry['id'] ?? '' );
+		$written  = $this->written_payloads[ $entry_id ] ?? array();
+		$payload  = ! empty( $written ) ? $written : $this->submission_payload( $entry, $form );
+		if ( empty( $payload ) ) {
 			return;
+		}
+
+		// Log first: the entry meta carries the IDs it returns. A repeat of the same entry writes
+		// only the IDs the entry lacks (the first call wrote the rest, or died before it could).
+		$logged = $this->log_submission( 'gravityforms', $form['id'], $payload, $this->extract_identity_from_entry( $entry, $form ), $entry['id'] ?? null );
+		$meta   = $this->entry_meta_to_write(
+			$logged,
+			$payload,
+			static function ( $meta_key ) use ( $entry ) {
+				return '' !== (string) \gform_get_meta( $entry['id'], $meta_key );
+			}
+		);
+
+		if ( ! empty( $written ) ) {
+			$meta = array_intersect_key( $meta, array_flip( self::ID_KEYS ) );
+		}
+
+		foreach ( $meta as $key => $value ) {
+			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
+		}
+	}
+
+	/**
+	 * Attribution to store for an entry, with both channel labels; empty when nothing may be stored.
+	 *
+	 * @param array $entry Entry data.
+	 * @param array $form  Form object.
+	 * @return array
+	 */
+	private function submission_payload( $entry, $form ): array {
+		// Submission-time consent is authoritative for both provider and legacy modes.
+		if ( ! $this->should_populate() || ( Consent::is_required() && ! Consent::marketing_allowed() ) ) {
+			return array();
+		}
+
+		if ( null !== $this->settings_tab && ! $this->settings_tab->is_enabled( absint( $form['id'] ), $form ) ) {
+			return array();
 		}
 
 		$payload = $this->get_attribution_payload();
 		if ( empty( $payload ) ) {
-			return;
+			return array();
 		}
 
 		// Server-side channel fallback when JS attribution was unavailable.
@@ -345,7 +429,7 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 		}
 
 		if ( empty( $payload['lt_channel'] ) ) {
-			$payload['lt_channel'] = $this->resolve_channel_fallback( $payload );
+			$payload['lt_channel'] = $this->last_touch_channel_fallback( $payload );
 		}
 
 		$payload['lt_channel'] = (string) apply_filters(
@@ -360,20 +444,73 @@ class Gravity_Forms_Adapter extends Abstract_Form_Adapter {
 			$payload['lt_channel'] = 'Unknown';
 		}
 
-		// Log first: the entry meta carries the IDs it returns. A repeat of the same entry writes
-		// only the IDs the entry lacks (the first call wrote the rest, or died before it could).
-		$logged = $this->log_submission( 'gravityforms', $form['id'], $payload, $this->extract_identity_from_entry( $entry, $form ), $entry['id'] ?? null );
-		$meta   = $this->entry_meta_to_write(
-			$logged,
-			$payload,
-			static function ( $meta_key ) use ( $entry ) {
-				return '' !== (string) \gform_get_meta( $entry['id'], $meta_key );
-			}
-		);
+		return $payload;
+	}
 
-		foreach ( $meta as $key => $value ) {
-			\gform_add_meta( $entry['id'], $this->get_field_name( $key ), $value );
+	/**
+	 * Last-touch channel for a cookie without `lt_channel`.
+	 *
+	 * The `lt_*` keys decide, as on every other adapter. Unprefixed click IDs are read only when the
+	 * last touch leaves the network open and the cookie has no click ID of either touch: a cookie
+	 * restored from a cross-domain token alone, or written before the prefixed click IDs, cannot say
+	 * which touch an ID belongs to. Such an ID may be older than the last touch. A payload with no
+	 * `lt_*` value at all records a single touch, which is then also the last one.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return string Channel label.
+	 */
+	private function last_touch_channel_fallback( array $payload ): string {
+		$has_last_touch = false;
+		foreach ( $payload as $key => $value ) {
+			if ( 0 === strpos( (string) $key, 'lt_' ) && ! empty( $value ) ) {
+				$has_last_touch = true;
+				break;
+			}
 		}
+		if ( ! $has_last_touch ) {
+			return $this->resolve_channel_fallback( $payload );
+		}
+
+		$channel = parent::submission_channel( $payload );
+		if ( ! in_array( $channel, array( 'Unknown', 'Paid Search', 'Paid Social' ), true ) ) {
+			return $channel;
+		}
+		foreach ( Attribution_Provider::get_click_id_fields() as $field ) {
+			if ( ! empty( $payload[ 'ft_' . $field ] ) || ! empty( $payload[ 'lt_' . $field ] ) ) {
+				return $channel;
+			}
+		}
+
+		return $this->resolve_channel_fallback( $this->last_touch_signals( $payload ) );
+	}
+
+	/**
+	 * Unprefixed signals of a payload with the source and medium of its last touch. When the last touch
+	 * names an unpaid medium, an ad click ID came with an earlier touch; Mailchimp IDs mark email and stay.
+	 *
+	 * @param array $payload Attribution cookie payload.
+	 * @return array Resolver payload without `ft_*` / `lt_*` keys.
+	 */
+	private function last_touch_signals( array $payload ): array {
+		$source = (string) ( $payload['lt_source'] ?? '' );
+		$medium = (string) ( $payload['lt_medium'] ?? '' );
+
+		$signals = array();
+		foreach ( $payload as $key => $value ) {
+			if ( 1 !== preg_match( '/^[fl]t_/', (string) $key ) ) {
+				$signals[ $key ] = $value;
+			}
+		}
+		if ( in_array( strtolower( trim( $medium ) ), self::UNPAID_MEDIUMS, true ) ) {
+			$signals = array_intersect_key( $signals, array_flip( array( 'mc_cid', 'mc_eid' ) ) );
+		}
+
+		if ( '' !== $source || '' !== $medium ) {
+			$signals['utm_source'] = $source;
+			$signals['utm_medium'] = $medium;
+		}
+
+		return $signals;
 	}
 
 	/**

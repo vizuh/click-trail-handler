@@ -71,8 +71,7 @@ class GTM_Lead_Magnet {
 	 */
 	public static function maybe_render_banner(): void {
 		// Only on ClickTrail admin screens.
-		$screen = get_current_screen();
-		if ( ! $screen || false === strpos( $screen->id, 'click-trail' ) ) {
+		if ( ! Admin_Screen::is_clicktrail() ) {
 			return;
 		}
 

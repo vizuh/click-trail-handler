@@ -44,6 +44,30 @@ class Privacy_Handler {
 	);
 
 	/**
+	 * Whether a text holds an email address, see email_presence(). Ordered: a higher value is surer.
+	 */
+	private const EMAIL_ABSENT  = 0;
+	private const EMAIL_GLUED   = 1;
+	private const EMAIL_PRESENT = 2;
+
+	/**
+	 * A URL in a text: from the first `/` or `?` of a word to its end.
+	 */
+	private const URL_WORD = '/[\/?][^\s"<>]*+/';
+
+	/**
+	 * What may stand before an email address, see address_match().
+	 *
+	 * CLEAR: nothing that can belong to the address. `b@x.com` is not in `bob@x.com`, `a.b@x.com` or `a+b@x.com`.
+	 * Characters that are legal in an address but in practice separate it (`/`, `=`, `&`, `?` and similar) may.
+	 *
+	 * LOOSE: also a `-`, `_`, `+` or `.` with nothing before it, as in a list, and an ID prefix that
+	 * Event::normalize() adds to a value (`lead_b@x.com`).
+	 */
+	private const CLEAR_BEFORE = '(?<![%1$s_.+-])(?<![%1$s]\')';
+	private const LOOSE_BEFORE = '(?:(?<![%1$s])(?<![%1$s_+-][_.+-])(?<![%1$s]\')|(?<=(?<![%1$s_.+-])evt_|(?<![%1$s_.+-])trl_|(?<![%1$s_.+-])anon_|(?<![%1$s_.+-])lead_))';
+
+	/**
 	 * Register privacy hooks.
 	 */
 	public function register_hooks(): void {
@@ -333,18 +357,35 @@ class Privacy_Handler {
 		$rows      = array();
 		$scan_done = true;
 
-		$user_id = (int) email_exists( $email );
-		if ( $this->table_exists( $table ) ) {
+		$user_id  = (int) email_exists( $email );
+		$exists   = $this->table_exists( $table );
+		$retained = $this->last_query_failed();
+		if ( $exists ) {
 			$scan      = $this->select_subject_rows_for_erase( esc_sql( $table ), $this->build_event_match_where( $email, $user_id ), $email, $user_id );
 			$rows      = $scan['rows'];
 			$scan_done = $scan['done'];
+			$retained  = $scan['failed'];
 		}
 
 		$table_escaped = esc_sql( $table );
 
 		$removed_any = false;
-		$retained    = false;
-		$messages    = array();
+		$messages    = $retained ? array( __( 'Some ClickTrail event records could not be deleted.', 'click-trail-handler' ) ) : array();
+
+		// WhatsApp reference rows hold a random browser visitor ID and no email, so they are reached only
+		// through the visitor IDs recorded in this subject's logged events. They go first: when that fails, the
+		// events stay too, so that a repeated request still finds them. It ends here, as after a failed read.
+		$wa_deleted = \CLICUTCL\Database\Whatsapp_Ref_Store::delete_by_visitor_ids(
+			\CLICUTCL\Database\Whatsapp_Ref_Store::visitor_ids_from_event_rows( $rows )
+		);
+		if ( false === $wa_deleted ) {
+			$rows       = array();
+			$scan_done  = true;
+			$retained   = true;
+			$messages[] = __( 'Some ClickTrail WhatsApp reference records could not be deleted.', 'click-trail-handler' );
+		} elseif ( $wa_deleted > 0 ) {
+			$removed_any = true;
+		}
 
 		$event_ids = array_values(
 			array_filter(
@@ -419,18 +460,6 @@ class Privacy_Handler {
 			$messages = array_merge( $messages, $touch_events['messages'] );
 		}
 
-		// WhatsApp reference rows hold a random browser visitor ID and no email, so they are reached
-		// through the visitor IDs recorded in this subject's logged events.
-		$wa_deleted = \CLICUTCL\Database\Whatsapp_Ref_Store::delete_by_visitor_ids(
-			\CLICUTCL\Database\Whatsapp_Ref_Store::visitor_ids_from_event_rows( $rows )
-		);
-		if ( false === $wa_deleted ) {
-			$retained   = true;
-			$messages[] = __( 'Some ClickTrail WhatsApp reference records could not be deleted.', 'click-trail-handler' );
-		} elseif ( $wa_deleted > 0 ) {
-			$removed_any = true;
-		}
-
 		$woo = ( new Woo_Order_Privacy() )->erase_order_data( $email, $page );
 		$edd = ( new Edd_Order_Privacy() )->erase_order_data( $email, $page );
 		if ( ! empty( $woo['items_removed'] ) || ! empty( $edd['items_removed'] ) ) {
@@ -489,19 +518,32 @@ class Privacy_Handler {
 	}
 
 	/**
+	 * Whether the query that just ran failed. `wpdb` clears its error at the start of every query, so an older
+	 * error does not count.
+	 *
+	 * @return bool
+	 */
+	private function last_query_failed(): bool {
+		global $wpdb;
+
+		return ! empty( $wpdb->last_error );
+	}
+
+	/**
 	 * Select up to one page of event rows that exactly belong to the subject, for erasure.
 	 *
 	 * The SQL match is a substring prefilter, so rows are verified in PHP. Candidates are read by
 	 * `id` cursor (not by page): a page of look-alike rows that are not deleted would otherwise be
 	 * re-read forever. The scan stops once a page of verified rows is collected or the table is
 	 * exhausted; `done` is true only for the latter, so the eraser is called again after a full page
-	 * and always makes progress (each call deletes the rows it returns).
+	 * and always makes progress (each call deletes the rows it returns). A failed read ends the scan with
+	 * `failed`, because asking for another page would repeat it for as long as the database is broken.
 	 *
 	 * @param string                                     $table_escaped Escaped events table name.
 	 * @param array{sql:string,params:array<int,string>} $where         Prefilter from build_event_match_where().
 	 * @param string                                     $email         Email address.
 	 * @param int                                        $user_id       WordPress user ID (0 when none).
-	 * @return array{rows:array<int,array<string,mixed>>,done:bool}
+	 * @return array{rows:array<int,array<string,mixed>>,done:bool,failed:bool}
 	 */
 	private function select_subject_rows_for_erase( string $table_escaped, array $where, string $email, int $user_id ): array {
 		global $wpdb;
@@ -521,6 +563,7 @@ class Privacy_Handler {
 				ARRAY_A
 			);
 			$candidates = is_array( $candidates ) ? $candidates : array();
+			$failed     = $this->last_query_failed();
 
 			foreach ( $candidates as $candidate ) {
 				$last_id = max( $last_id, absint( $candidate['id'] ?? 0 ) );
@@ -531,16 +574,18 @@ class Privacy_Handler {
 				$matched[] = $candidate;
 				if ( count( $matched ) >= self::PAGE_SIZE ) {
 					return array(
-						'rows' => $matched,
-						'done' => false,
+						'rows'   => $matched,
+						'done'   => false,
+						'failed' => $failed,
 					);
 				}
 			}
 
 			if ( count( $candidates ) < self::PAGE_SIZE ) {
 				return array(
-					'rows' => $matched,
-					'done' => true,
+					'rows'   => $matched,
+					'done'   => true,
+					'failed' => $failed,
 				);
 			}
 		}
@@ -718,8 +763,9 @@ class Privacy_Handler {
 		$items   = array();
 
 		foreach ( self::RELATED_TRANSIENT_KEYS as $key ) {
-			$stored = get_transient( $key );
-			if ( false === $stored || ! $this->value_matches_markers( $stored, $markers ) ) {
+			$stored  = get_transient( $key );
+			$records = false === $stored ? null : $this->exportable_records( $stored, $markers, $email, $user_id );
+			if ( null === $records ) {
 				continue;
 			}
 
@@ -738,7 +784,7 @@ class Privacy_Handler {
 					),
 					array(
 						'name'  => __( 'Data Snapshot', 'click-trail-handler' ),
-						'value' => $this->value_to_snapshot( $stored ),
+						'value' => $this->value_to_snapshot( $records ),
 					),
 				),
 			);
@@ -746,8 +792,9 @@ class Privacy_Handler {
 
 		$missing = new \stdClass();
 		foreach ( self::RELATED_OPTION_KEYS as $key ) {
-			$stored = get_option( $key, $missing );
-			if ( $missing === $stored || ! $this->value_matches_markers( $stored, $markers ) ) {
+			$stored  = get_option( $key, $missing );
+			$records = $missing === $stored ? null : $this->exportable_records( $stored, $markers, $email, $user_id );
+			if ( null === $records ) {
 				continue;
 			}
 
@@ -766,13 +813,87 @@ class Privacy_Handler {
 					),
 					array(
 						'name'  => __( 'Data Snapshot', 'click-trail-handler' ),
-						'value' => $this->value_to_snapshot( $stored ),
+						'value' => $this->value_to_snapshot( $records ),
 					),
 				),
 			);
 		}
 
 		return $items;
+	}
+
+	/**
+	 * The records of a debug value that an export may show to the subject.
+	 *
+	 * ClickTrail writes a list of records, or one flat record (the last error). Any other value is not shown,
+	 * because nothing tells where one person's data ends. An erase deletes such a value whole.
+	 *
+	 * @param mixed             $stored  Stored value.
+	 * @param array<int,string> $markers Marker strings.
+	 * @param string            $email   Email address.
+	 * @param int               $user_id WordPress user ID (0 when none).
+	 * @return array|null Null when there is nothing to show.
+	 */
+	private function exportable_records( $stored, array $markers, string $email, int $user_id ): ?array {
+		if ( ! is_array( $stored ) ) {
+			return null;
+		}
+
+		if ( $this->is_list_array( $stored ) ) {
+			$own = array();
+			foreach ( $stored as $record ) {
+				$own[] = is_array( $record ) ? $this->exportable_record( $record, $markers, $email, $user_id ) : null;
+			}
+			$own = array_values( array_filter( $own ) );
+
+			return empty( $own ) ? null : $own;
+		}
+
+		foreach ( $stored as $field ) {
+			if ( is_array( $field ) || is_object( $field ) ) {
+				return null;
+			}
+		}
+
+		return $this->exportable_record( $stored, $markers, $email, $user_id );
+	}
+
+	/**
+	 * A debug record as an export shows it, or null when it is not surely the subject's.
+	 *
+	 * The whole record decides whether it is the subject's. Its `message` can be the answer of a remote server,
+	 * which can name anybody in any form, so a note takes its place. In what is left every address must be exactly
+	 * the subject's, and so must every user ID and hash: `lead_b@x.com` is good enough to erase, not to show.
+	 *
+	 * @param array             $record  Record.
+	 * @param array<int,string> $markers Marker strings.
+	 * @param string            $email   Email address.
+	 * @param int               $user_id WordPress user ID (0 when none).
+	 * @return array|null
+	 */
+	private function exportable_record( array $record, array $markers, string $email, int $user_id ): ?array {
+		if ( ! $this->value_matches_markers( $record, $markers, self::EMAIL_PRESENT ) ) {
+			return null;
+		}
+
+		if ( isset( $record['message'] ) ) {
+			$record['message'] = __( 'Left out: this text can come from another server and can name other people.', 'click-trail-handler' );
+		}
+
+		$json  = strtolower( (string) wp_json_encode( $record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
+		$email = strtolower( trim( $email ) );
+		if ( false === preg_match_all( '/[^\s"<>(),:;]*(?:@|%(?:25)*40)[^\s"<>(),:;]*/', $json, $addresses )
+			|| false === preg_match_all( '/"(?:user_id|user_hash|hashed_email)":"?([^",}\]]*)/', $json, $ids ) ) {
+			return null;
+		}
+
+		$own = array( $email, '', '0', 'null', $this->hashed_email( $email ) );
+		if ( $user_id > 0 ) {
+			$own[] = (string) $user_id;
+			$own[] = hash( 'sha256', (string) $user_id . wp_salt( 'auth' ) );
+		}
+
+		return array() === array_diff( array_merge( $addresses[0], $ids[1] ), $own ) ? $record : null;
 	}
 
 	/**
@@ -788,13 +909,17 @@ class Privacy_Handler {
 		$retained    = false;
 		$messages    = array();
 
+		$changed        = false;
+		$removed_record = false;
 		foreach ( self::RELATED_TRANSIENT_KEYS as $key ) {
 			$stored = get_transient( $key );
 			if ( false === $stored || ! $this->value_matches_markers( $stored, $markers ) ) {
 				continue;
 			}
 
-			if ( delete_transient( $key ) ) {
+			$others  = is_array( $stored ) ? $this->scrub_storage_data( $stored, $markers, $changed, $removed_record ) : array();
+			$updated = empty( $others ) ? delete_transient( $key ) : set_transient( $key, $others, $this->transient_seconds_left( $key ) );
+			if ( $updated ) {
 				$removed_any = true;
 			} else {
 				$retained   = true;
@@ -846,11 +971,44 @@ class Privacy_Handler {
 	}
 
 	/**
+	 * Seconds until a transient expires, so that rewriting it does not keep other people's records longer.
+	 *
+	 * A site with an external object cache does not tell. One hour is then used, the shortest life ClickTrail
+	 * gives these buffers.
+	 *
+	 * @param string $key Transient key.
+	 * @return int
+	 */
+	private function transient_seconds_left( string $key ): int {
+		$left = (int) get_option( '_transient_timeout_' . $key, 0 ) - time();
+
+		return $left > 0 ? $left : HOUR_IN_SECONDS;
+	}
+
+	/**
+	 * Eraser result when table_exists() found no table: nothing to erase, unless the check itself failed.
+	 *
+	 * @param string $message Message for a failed check.
+	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>}
+	 */
+	private function missing_table_result( string $message ): array {
+		$failed = $this->last_query_failed();
+
+		return array(
+			'items_removed'  => false,
+			'items_retained' => $failed,
+			'messages'       => $failed ? array( $message ) : array(),
+		);
+	}
+
+	/**
 	 * Erase queued server-side delivery records for a subject.
 	 *
-	 * The `clicutcl_queue` payload carries the SHA-256 hashed email (CAPI identity) and
-	 * may carry the raw email plus a transient IP; match both hashed and raw email and
-	 * delete the rows so no identifiable delivery payload lingers at rest.
+	 * The payload normally identifies the person by the SHA-256 hashed email. Such a row is deleted in SQL:
+	 * a digest cannot be part of somebody else's value. A raw address can only sit inside other text (a landing
+	 * page URL, a field an extension added), where a substring match for `b@x.com` also hits `bob@x.com`. So the
+	 * raw match is only a prefilter, read by `id` cursor one page at a time and verified in PHP before deletion.
+	 * An unclear match is deleted: missing the subject's row is worse than deleting one row too many.
 	 *
 	 * @param string $email Email address.
 	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>}
@@ -860,39 +1018,202 @@ class Privacy_Handler {
 
 		$table = $wpdb->prefix . 'clicutcl_queue';
 		if ( ! $this->table_exists( $table ) ) {
-			return array(
-				'items_removed'  => false,
-				'items_retained' => false,
-				'messages'       => array(),
-			);
+			return $this->missing_table_result( __( 'Some ClickTrail queued delivery records could not be deleted.', 'click-trail-handler' ) );
 		}
-		$table_escaped = esc_sql( $table );
-
-		$hashed_email = hash( 'sha256', strtolower( trim( $email ) ) );
-		$like_email   = '%' . $this->escape_like( $email ) . '%';
-		$like_hash    = '%' . $this->escape_like( $hashed_email ) . '%';
-
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned.
-		$delete_query = "DELETE FROM {$table_escaped} WHERE payload LIKE %s OR payload LIKE %s";
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
-		$deleted = $wpdb->query(
-			$wpdb->prepare( $delete_query, $like_email, $like_hash ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $delete_query built above.
-		);
+		$deleted     = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE LOWER( payload ) LIKE %s', $table, '%' . $this->hashed_email( $email ) . '%' ) );
+		$removed_any = is_int( $deleted ) && $deleted > 0;
+		$failed      = false === $deleted;
+		$last_id     = 0;
 
-		if ( false === $deleted ) {
-			return array(
-				'items_removed'  => false,
-				'items_retained' => true,
-				'messages'       => array( __( 'Some ClickTrail queued delivery records could not be deleted.', 'click-trail-handler' ) ),
-			);
-		}
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
+			$candidates = $wpdb->get_results( $wpdb->prepare( 'SELECT id, payload FROM %i WHERE id > %d AND LOWER( payload ) LIKE %s ORDER BY id ASC LIMIT %d', $table, $last_id, $this->loose_email_like( $email ), self::PAGE_SIZE ), ARRAY_A );
+			$candidates = is_array( $candidates ) ? $candidates : array();
+			$fetched    = count( $candidates );
+			$failed     = $failed || $this->last_query_failed();
+
+			foreach ( $candidates as $candidate ) {
+				$last_id = absint( $candidate['id'] );
+				if ( ! $this->queue_payload_is_erasable( (string) $candidate['payload'], $email ) ) {
+					continue;
+				}
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Required for privacy erasure callbacks.
+				$deleted     = $wpdb->delete( $table, array( 'id' => $last_id ), array( '%d' ) );
+				$failed      = $failed || false === $deleted;
+				$removed_any = $removed_any || ( is_int( $deleted ) && $deleted > 0 );
+			}
+		} while ( self::PAGE_SIZE === $fetched );
 
 		return array(
-			'items_removed'  => $deleted > 0,
-			'items_retained' => false,
-			'messages'       => array(),
+			'items_removed'  => $removed_any,
+			'items_retained' => $failed,
+			'messages'       => $failed ? array( __( 'Some ClickTrail queued delivery records could not be deleted.', 'click-trail-handler' ) ) : array(),
 		);
+	}
+
+	/**
+	 * LIKE pattern, for a lower-cased column, that hits every text in which email_presence() can find the address.
+	 *
+	 * Letters, digits, `.`, `_` and `-` are stored as they are. Any other character of an address (`@`, `/`,
+	 * `+`, `'`, non-ASCII) can be stored as a JSON or URL escape, so it becomes a wildcard.
+	 *
+	 * @param string $email Email address.
+	 * @return string
+	 */
+	private function loose_email_like( string $email ): string {
+		$literals = preg_split( '/[^a-z0-9._-]+/', strtolower( trim( $email ) ) );
+
+		return '%' . implode( '%', array_map( array( $this, 'escape_like' ), is_array( $literals ) ? $literals : array() ) ) . '%';
+	}
+
+	/**
+	 * Whether a queue payload that does not hold the subject's hashed email is erased for the raw address.
+	 *
+	 * An unclear address (EMAIL_GLUED) can be the subject's or somebody else's. The row's own hashed email
+	 * decides: rows with the subject's hash are already deleted, so a hash found here is another person's.
+	 *
+	 * @param string $payload Queue payload.
+	 * @param string $email   Email address.
+	 * @return bool
+	 */
+	private function queue_payload_is_erasable( string $payload, string $email ): bool {
+		$presence = $this->email_presence( $payload, $email );
+		if ( self::EMAIL_GLUED === $presence ) {
+			return 1 !== preg_match( '/"hashed_email"\s*:\s*"[0-9a-f]{64}"/i', $payload );
+		}
+
+		return self::EMAIL_PRESENT === $presence;
+	}
+
+	/**
+	 * Whether a text (JSON, valid or not, or anything else) holds this email address, and not merely a longer
+	 * address that contains it.
+	 *
+	 * The text is read as stored, with JSON escapes resolved (three levels, for JSON kept as a string inside
+	 * JSON) and with URL encoding resolved (three times). Case is ignored.
+	 *
+	 * - EMAIL_PRESENT: it does, or that is likely, or the text could not be checked. Good enough to erase. An
+	 *   export needs more, see exportable_record().
+	 *   Outside a URL a LOOSE_BEFORE is enough, because missing the subject's row is worse than deleting one row
+	 *   too many.
+	 * - EMAIL_GLUED: only in a URL, and what stands before it can belong to the address or not: `?u=lead_b@x.com`,
+	 *   a `+` that can be a space, or any text where octets were removed, see stripped_url_holds_email().
+	 * - EMAIL_ABSENT: not there, or only as part of somebody else's address.
+	 *
+	 * @param string $text  Text.
+	 * @param string $email Email address.
+	 * @return int One of the EMAIL_* constants.
+	 */
+	private function email_presence( string $text, string $email ): int {
+		$email = trim( $email );
+		$best  = self::EMAIL_ABSENT;
+		if ( '' === $email ) {
+			return $best;
+		}
+
+		for ( $level = 0; $level <= 3; $level++ ) {
+			$plain = $text;
+			$form  = $text;
+			for ( $pass = 0; $pass <= 3; $pass++ ) {
+				if ( $this->address_match( self::CLEAR_BEFORE, $plain, $email )
+					|| $this->address_match( self::LOOSE_BEFORE, (string) preg_replace( self::URL_WORD, ' ', $plain ), $email ) ) {
+					return self::EMAIL_PRESENT;
+				}
+
+				// Form encoding writes a space as `+`, but a `+` can also belong to an address. After n decoding
+				// passes that is still open only for a URL nested n deep, so in the query after its own `?`.
+				$form = (string) preg_replace_callback(
+					'/(?:\?[^\s"<>?]*+){' . $pass . '}\K\?[^\s"<>]*+/',
+					static function ( array $query ): string {
+						return str_replace( '+', ' ', $query[0] );
+					},
+					$form
+				);
+				if ( $this->address_match( self::LOOSE_BEFORE, $form, $email ) ) {
+					$best = self::EMAIL_GLUED;
+				}
+
+				$decoded = rawurldecode( $plain );
+				if ( $decoded === $plain ) {
+					break;
+				}
+				$plain = $decoded;
+				$form  = rawurldecode( $form );
+			}
+
+			if ( false === strpos( $text, '\\' ) ) {
+				break;
+			}
+
+			$text = preg_replace_callback(
+				'/\\\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\\\u[dD][c-fC-F][0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)/s',
+				static function ( array $escape ): string {
+					$character = json_decode( '"' . $escape[0] . '"' );
+					return is_string( $character ) ? $character : ' ';
+				},
+				$text
+			);
+			if ( null === $text ) {
+				return self::EMAIL_PRESENT;
+			}
+		}
+
+		return $this->stripped_url_holds_email( $text, $email ) ? self::EMAIL_GLUED : $best;
+	}
+
+	/**
+	 * Whether a URL holds the address in any way and can have lost octets.
+	 *
+	 * `sanitize_text_field()` deletes `%20`, `%3C` and every other octet before an event is queued, so
+	 * `?text=Hi%20b@x.com` is stored as `?text=Hib@x.com` and `?text=b@x.com.%20Thanks` as `?text=b@x.com.Thanks`.
+	 * By their text those are other addresses. A URL that still has an octet was not stripped and is taken as
+	 * written.
+	 *
+	 * @param string $text  Text without JSON escapes.
+	 * @param string $email Email address, trimmed and not empty.
+	 * @return bool
+	 */
+	private function stripped_url_holds_email( string $text, string $email ): bool {
+		preg_match_all( self::URL_WORD, $text, $urls );
+		foreach ( $urls[0] ?? array() as $url ) {
+			if ( false !== stripos( $url, $email ) && 1 !== preg_match( '/%[0-9a-f]{2}/i', $url ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Match an email address that does not continue after its domain, with a condition on the text before it.
+	 *
+	 * In the condition `%1$s` stands for the letters and digits of an address: Latin, Greek and Cyrillic, with
+	 * combining accents. Other scripts do not continue an address, because Chinese or Japanese text has no spaces.
+	 *
+	 * @param string $before CLEAR_BEFORE or LOOSE_BEFORE.
+	 * @param string $text   Text.
+	 * @param string $email  Email address, trimmed and not empty.
+	 * @return bool True also when PCRE could not check the text.
+	 */
+	private function address_match( string $before, string $text, string $email ): bool {
+		if ( false === stripos( $text, $email ) ) {
+			return false;
+		}
+
+		// An unresolved `\u` escape after the address can be a letter that continues it; the next JSON level tells.
+		$pattern = '/' . $before . str_replace( '%', '%%', preg_quote( $email, '/' ) ) . '(?!\\\\+u[0-9a-f]{4})(?!(?:\.|-+)?[%1$s])/i';
+
+		// Fullwidth letters and digits are left out: they are used in Chinese and Japanese text, not in addresses.
+		$found = preg_match( sprintf( $pattern, '0-9a-z\x{C0}-\x{D6}\x{D8}-\x{F6}\x{F8}-\x{24F}\x{300}-\x{36F}\x{1E00}-\x{1EFF}\p{Greek}\p{Cyrillic}' ) . 'u', $text );
+		if ( false === $found ) {
+			// Not valid UTF-8, for example a decoded Latin-1 URL: compare bytes.
+			$found = preg_match( sprintf( $pattern, '0-9a-z' ), $text );
+		}
+
+		return 0 !== $found;
 	}
 
 	/**
@@ -1052,11 +1373,7 @@ class Privacy_Handler {
 
 		$table = $this->get_touch_events_table_name();
 		if ( ! $this->table_exists( $table ) ) {
-			return array(
-				'items_removed'  => false,
-				'items_retained' => false,
-				'messages'       => array(),
-			);
+			return $this->missing_table_result( __( 'Some ClickTrail touch event records could not be deleted.', 'click-trail-handler' ) );
 		}
 		$table_escaped = esc_sql( $table );
 		$hashed_email  = hash( 'sha256', strtolower( trim( $email ) ) );
@@ -1110,9 +1427,10 @@ class Privacy_Handler {
 	 *
 	 * @param mixed             $value   Stored value.
 	 * @param array<int,string> $markers Marker strings.
+	 * @param int               $least   Lowest email_presence() that counts. An erase also takes an unclear one.
 	 * @return bool
 	 */
-	private function value_matches_markers( $value, array $markers ): bool {
+	private function value_matches_markers( $value, array $markers, int $least = self::EMAIL_GLUED ): bool {
 		$haystack = '';
 		if ( is_array( $value ) || is_object( $value ) ) {
 			$json     = wp_json_encode( $value );
@@ -1127,7 +1445,11 @@ class Privacy_Handler {
 
 		$haystack = strtolower( $haystack );
 		foreach ( $markers as $marker ) {
-			if ( '' !== $marker && false !== strpos( $haystack, $marker ) ) {
+			// `b@x.com` is not `bob@x.com`, and `"user_id":5` is not `"user_id":55`.
+			$found = false !== strpos( $marker, '@' )
+				? $this->email_presence( $haystack, $marker ) >= $least
+				: 0 !== preg_match( '/' . preg_quote( $marker, '/' ) . '(?![0-9])/', $haystack );
+			if ( $found ) {
 				return true;
 			}
 		}

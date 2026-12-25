@@ -23,6 +23,7 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/Consent/class-resolver-v1.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Consent/class-snapshot-v1.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-consent.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/support/class-feature-registry.php';
@@ -377,6 +378,29 @@ namespace {
 			$this->assertSame( 64, strlen( $this->db->rows['1:ABCD2345']['visitor_id'] ) );
 		}
 
+		public function test_a_long_click_id_is_stored_and_looked_up_whole(): void {
+			$fbclid = 'IwAR' . str_repeat( 'x', 196 );
+			$this->create(
+				$this->body(
+					array(
+						'selected_click_id_key' => 'fbclid',
+						'data'                  => array(
+							'fbclid'      => $fbclid,
+							'lt_fbclid'   => $fbclid,
+							'lt_campaign' => str_repeat( 'c', 200 ),
+						),
+					)
+				)
+			);
+			$this->assertLessThanOrEqual( 128, strlen( $this->db->rows['1:ABCD2345']['selected_click_id'] ), 'The column is varchar(128).' );
+
+			$found = ( new Tracking_Controller() )->lookup_whatsapp_ref( new \WP_REST_Request( array(), '', '/', array( 'code' => 'ABCD2345' ) ) )['data'];
+
+			$this->assertSame( array( 'key' => 'fbclid', 'value' => $fbclid ), $found['selected_click_id'] );
+			$this->assertSame( $fbclid, $found['attribution']['last_touch']['fbclid'] );
+			$this->assertSame( 128, strlen( $found['attribution']['last_touch']['campaign'] ), 'Campaign values keep their limit.' );
+		}
+
 		// ----- Lookup -----
 
 		public function test_lookup_is_admin_only(): void {
@@ -670,6 +694,13 @@ namespace {
 		// ----- Daily purge independent of the events table -----
 
 		public function test_the_daily_cleanup_purges_reference_rows_even_when_the_events_table_is_missing(): void {
+			// The cleanup goes on to order and user meta, so the classes and get_users() it calls must exist.
+			require_once dirname( __DIR__ ) . '/helpers/user-meta-stubs.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-ultimate-member.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-woo-order-privacy.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-edd-order-privacy.php';
+			require_once dirname( __DIR__, 2 ) . '/includes/privacy/class-user-registration-privacy.php';
 			$this->db->rows['1:AAAAAAAA'] = array(
 				'blog_id'    => '1',
 				'code'       => 'AAAAAAAA',

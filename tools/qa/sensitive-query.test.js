@@ -281,6 +281,23 @@ const tests = {
     assertNoSecrets({ data, writes: result.writes, dataLayer: result.dataLayer });
   },
 
+  // The minimum real token is about 280 characters; getQueryParams() cut every value at 256.
+  async 'a cross-domain token reaches the verify endpoint whole'() {
+    const token = 'p'.repeat(900) + '.' + 's'.repeat(43);
+    const result = boot({
+      url: BASE + '/landing/?ct_token=' + token,
+      verifyData: { ft_source: 'partner' },
+      config: {
+        linkAppendToken: true,
+        tokenParam: 'ct_token',
+        tokenVerifyUrl: BASE + '/wp-json/clicutcl/v2/attribution-token/verify',
+        eventsToken: 'e',
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.strictEqual(result.window.ClickTrail.getData().ft_source, 'partner');
+  },
+
   // Second page of the issue scenario: same-origin, so no referrer is stored and the events
   // script falls back to the raw document.referrer, which is the full landing URL.
   'events: a lead after a same-origin hop carries the landing URL without email, token and phone'() {

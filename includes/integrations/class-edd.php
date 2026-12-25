@@ -7,6 +7,7 @@
 
 namespace CLICUTCL\Integrations;
 
+use CLICUTCL\Consent\Decision_V1;
 use CLICUTCL\Consent\Snapshot_V1;
 use CLICUTCL\Core\Attribution_Provider;
 use CLICUTCL\Privacy\Edd_Order_Privacy;
@@ -68,6 +69,13 @@ class Edd {
 	private const PURCHASE_CHANNEL_BROWSER = 'browser';
 
 	/**
+	 * Order the current request built at checkout, or 0.
+	 *
+	 * @var int
+	 */
+	private $built_order_id = 0;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public function init() {
@@ -93,6 +101,8 @@ class Edd {
 			return;
 		}
 
+		$this->built_order_id = $order_id;
+
 		// Persist the buyer's consent snapshot regardless of attribution presence so
 		// later requests without a visitor cookie can still honor checkout-time consent.
 		$this->update_meta( $order_id, self::CONSENT_META_KEY, wp_json_encode( Consent::snapshot() ) );
@@ -105,9 +115,10 @@ class Edd {
 		foreach ( Attribution_Provider::get_payload() as $key => $value ) {
 			$meta_key = '_clicutcl_' . sanitize_key( (string) $key );
 
-			// The provider sanitizes values but does not allowlist keys. Only keys the
-			// export, erase and retention lifecycle manage are ever written.
-			if ( ! is_scalar( $value ) || ! Woo_Order_Privacy::is_managed_meta_key( $meta_key ) ) {
+			// The cookie payload is client-controlled and the provider does not allowlist keys:
+			// write only attribution keys the privacy lifecycle manages, never plugin state such as
+			// the consent snapshot just stored or the sent marker.
+			if ( ! is_scalar( $value ) || ! Woo_Order_Privacy::is_attribution_meta_key( $meta_key ) ) {
 				continue;
 			}
 
@@ -123,6 +134,12 @@ class Edd {
 	 */
 	public function push_purchase_event( $order, $args = array() ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Parameter provided by the edd_order_receipt_before_table hook signature.
 		if ( ! is_object( $order ) || empty( $order->id ) || 'sale' !== (string) ( $order->type ?? 'sale' ) ) {
+			return;
+		}
+
+		// A buyer opens the receipt as a page. A REST request that renders one is the block editor: EDD's receipt
+		// block previews a random completed order there, and that order's purchase must not be used up.
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
 			return;
 		}
 
@@ -376,12 +393,22 @@ class Edd {
 	}
 
 	/**
-	 * Decide who holds consent authority for a server `purchase` (same rule as WooCommerce orders).
+	 * Decide who holds consent authority for a server `purchase`.
 	 *
 	 * A customer request with a live consent state keeps live semantics (null). A customer request without
 	 * one (a gateway callback) and every other request (wp-admin, cron, WP-CLI) are decided by the order's
-	 * checkout snapshot, so an administrator's own cookie never decides the buyer's consent. A missing
-	 * snapshot fails closed when consent is required.
+	 * checkout snapshot. A missing snapshot fails closed when consent is required.
+	 *
+	 * admin-ajax and REST count as customer requests because EDD checks out through them, but they can also be
+	 * a staff member's, so there the order decides before the cookie does. An unexpired denial stored at
+	 * checkout is final, and where consent is required only an unexpired stored grant lets the request go on to
+	 * its cookie, which can then only withdraw it. In geo mode the requester's location says nothing about the
+	 * buyer's, so it counts as required there; a checkout from outside the consent region stored that no
+	 * consent was needed, which is such a grant. Without one the answer is no: imports, orders made by EDD's
+	 * REST ability and orders whose data was erased have no snapshot, an unanswered checkout stored no decision,
+	 * and an expired one no longer proves any. A checkout stores its snapshot while EDD builds the order, before
+	 * it can complete. On the front end the cookie decides: the consent bridge also stores a denial when the
+	 * banner timed out unanswered, and the buyer may have answered since.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return bool|null
@@ -391,12 +418,25 @@ class Edd {
 
 		if ( $this->is_customer_request_context() ) {
 			if ( Consent::has_state() ) {
-				return null;
+				if ( ! $this->is_ajax_or_rest_request() ) {
+					return null;
+				}
+
+				$current = ! empty( $snapshot ) && ( null === $snapshot['expires_at'] || $snapshot['expires_at'] > time() );
+				if ( $current && ! empty( $snapshot['marketing'] ) ) {
+					return null;
+				}
+				if ( $current && Decision_V1::DECISION_DENIED === $snapshot['decision'] ) {
+					return false;
+				}
+
+				return Consent::is_required_for_queue() ? false : null;
 			}
 			if ( ! empty( $snapshot ) ) {
 				return ! empty( $snapshot['marketing'] );
 			}
-			$required = Consent::is_required();
+			// The front end is the buyer's receipt: their own location counts.
+			$required = $this->is_ajax_or_rest_request() ? Consent::is_required_for_queue() : Consent::is_required();
 		} else {
 			$required = Consent::is_required_for_queue();
 		}
@@ -565,6 +605,33 @@ class Edd {
 	}
 
 	/**
+	 * Whether this is an admin-ajax or REST request: EDD checks out through both, and staff use both.
+	 *
+	 * @return bool
+	 */
+	private function is_ajax_or_rest_request(): bool {
+		return ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+	}
+
+	/**
+	 * Whether this request is the checkout of this order: it built the order, or its EDD session holds the
+	 * order's purchase key (PayPal and Stripe can complete an order in a second request).
+	 *
+	 * @param object $order EDD order.
+	 * @return bool
+	 */
+	private function is_buyers_checkout_request( $order ): bool {
+		if ( $this->built_order_id && absint( $order->id ) === $this->built_order_id ) {
+			return true;
+		}
+
+		$session = function_exists( 'edd_get_purchase_session' ) ? edd_get_purchase_session() : null;
+		$key     = (string) ( $order->payment_key ?? '' );
+
+		return '' !== $key && is_array( $session ) && (string) ( $session['purchase_key'] ?? '' ) === $key;
+	}
+
+	/**
 	 * Whether the dispatch outcome should consume the one-shot marker.
 	 *
 	 * The browser push has already been printed, so a skipped dispatch (delivery off,
@@ -603,15 +670,12 @@ class Edd {
 		foreach ( (array) edd_get_order_meta( $order_id ) as $key => $values ) {
 			$key   = (string) $key;
 			$value = is_array( $values ) ? reset( $values ) : $values;
-			if ( 0 !== strpos( $key, '_clicutcl_' ) || ! is_scalar( $value ) || ! Woo_Order_Privacy::is_managed_meta_key( $key ) ) {
+			// Plugin state (consent, sent markers, `_clicutcl_woo_*`) and unknown keys never leave as attribution.
+			if ( ! is_scalar( $value ) || ! Woo_Order_Privacy::is_attribution_meta_key( $key ) ) {
 				continue;
 			}
 
 			$field = substr( $key, 10 );
-			if ( in_array( $field, array( 'tracking_sent', 'consent' ), true ) ) {
-				continue;
-			}
-
 			if ( 0 === strpos( $field, 'ft_' ) ) {
 				$attribution['first_touch'][ substr( $field, 3 ) ] = (string) $value;
 			} elseif ( 0 === strpos( $field, 'lt_' ) ) {
@@ -837,6 +901,10 @@ class Edd {
 	 *
 	 * Outside the buyer's own request the marketing flag comes from the order snapshot, not the requester.
 	 *
+	 * On an admin-ajax or REST request that is not shown to be the buyer's, the user agent is left out, and so
+	 * is the stored IP address of an order without a checkout snapshot: EDD fills an empty one with the address
+	 * of whoever inserts the order (`EDD\Database\Queries\Order::add_item()`), such as staff importing it.
+	 *
 	 * @param object    $order     EDD order.
 	 * @param bool|null $authority Explicit consent decision, or null for live consent.
 	 * @return array
@@ -849,13 +917,17 @@ class Edd {
 			'country' => sanitize_text_field( (string) ( $address->country ?? '' ) ),
 		);
 
-		$ip = (string) $order->ip;
+		$maybe_staff = $this->is_ajax_or_rest_request() && ! $this->is_buyers_checkout_request( $order );
+		$ip          = (string) $order->ip;
+		if ( $maybe_staff && empty( Snapshot_V1::normalize( (string) edd_get_order_meta( absint( $order->id ), self::CONSENT_META_KEY, true ) ) ) ) {
+			$ip = '';
+		}
 		if ( '' !== $ip ) {
 			$input['ip'] = $ip;
 		}
 
 		// Only the buyer's own request carries the buyer's user agent.
-		if ( null === $authority && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+		if ( null === $authority && ! $maybe_staff && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized by Identity_Resolver.
 			$input['user_agent'] = wp_unslash( $_SERVER['HTTP_USER_AGENT'] );
 		}

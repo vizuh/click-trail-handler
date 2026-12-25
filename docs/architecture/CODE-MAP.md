@@ -41,7 +41,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/class-autoloader.php`
 - `includes/Core/class-attribution-cookie-reissue.php`: `Attribution_Cookie_Reissue`, the strict value check and `Set-Cookie` builder behind `POST /clicutcl/v2/cookie-refresh` (#141)
 - `includes/Core/class-cookie-scope.php`: `Cookie_Scope::resolve()`, the single resolver for the `cookieDomain` localized to the four front-end scripts
-- `includes/clicutcl-canonical.php`
+- `includes/clicutcl-canonical.php`: removes tracking parameters from the core and Yoast canonical URL
 
 ### Admin
 
@@ -50,6 +50,7 @@ This map is organized around the active code paths first, then compatibility and
 - `includes/admin/class-conversions-page.php` (Conversions screen, filters, CSV export handler)
 - `includes/admin/class-conversions-list-table.php` (`WP_List_Table` for the Conversions screen)
 - `includes/admin/class-conversions-query.php` (touch-events SQL, trust and status rules, CSV row building)
+- `includes/admin/class-admin-screen.php` (whether the current admin screen is one of ClickTrail's)
 - `includes/admin/class-review-request.php` (one-time review request after the first trusted attributed conversion)
 - `includes/admin/class-utm-link-builder.php` (UTM link builder logic for the ClickTrail > Link Builder screen; #261)
 - `includes/admin/class-form-field-connector.php` (one-click `ct_*` field setup for Gravity Forms, WPForms Pro, Formidable, Forminator; #247)
@@ -176,7 +177,8 @@ Outside the plugin zip (excluded by `.distignore`):
 
 - `tools/qa/smoke.js`: structural smoke harness for registry-backed capabilities
 - `tools/qa/check-typing-policy.php`: repository typing policy check
-- `tools/qa/consent-bridge.test.js`, `tools/qa/cmp-transition.test.js`, `tools/qa/hubspot-form-capture.test.js`: consent bridge, CMP transition, and HubSpot embedded form capture checks (`npm run test:consent`)
+- `tools/qa/consent-bridge.test.js`, `tools/qa/cmp-transition.test.js`, `tools/qa/hubspot-form-capture.test.js`: consent bridge, CMP transition, and HubSpot embedded form capture checks (`npm run test:consent`); the server applies the same source ranking, pinned with the bridge's source lists in `tests/unit/ConsentGateAgreementTest.php`
+- `tools/qa/consent-token.test.js`: every plain and JSON consent cookie value through the bridge, the banner script and the two script fallbacks (`npm run test:consent`); the PHP readers run the same `tests/fixtures/consent-token/cases.json` in `tests/unit/ConsentTokenParityTest.php`
 - `tools/qa/payment-referrer.test.js`: payment-return referrer checks for the attribution script (`npm run test:attribution`)
 - `tools/qa/cookie-reissue.test.js`: restore from the localStorage mirror and the re-issue request/marker (`npm run test:attribution`); PHP side in `tests/unit/AttributionCookieReissueTest.php`; wire proof in `tools/qa/e2e/cookie-reissue.sh`
 - `tools/qa/cookie-scope.test.js`: cookie `domain` attribute and one-time scope migration across the four scripts (`npm run test:attribution`); PHP side in `tests/unit/CookieScopeSettingsTest.php`

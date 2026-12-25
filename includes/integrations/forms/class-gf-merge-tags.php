@@ -4,7 +4,7 @@
  *
  * Registers and resolves the `{clicutcl_*}` merge tags surfaced in GF
  * notification and confirmation builders. Reads values from entry meta written
- * by `Gravity_Forms_Adapter::on_submission()`.
+ * by `Gravity_Forms_Adapter::on_entry_created()`, before Gravity Forms sends the notifications.
  *
  * @package ClickTrail
  */
@@ -39,6 +39,12 @@ class Gf_Merge_Tags {
 	/**
 	 * Entry meta keys checked in order to resolve `{clicutcl_click_id}`.
 	 *
+	 * The first eight keep their place, so an entry that has one of them prints the same value as
+	 * before the others were added. The rest follow the click-ID selection order (DATA-MODEL.md, D3),
+	 * then `ct_dclid`, which is never selected.
+	 *
+	 * `ct_mc_eid` is left out: it identifies a Mailchimp subscriber, not a click.
+	 *
 	 * @var string[]
 	 */
 	private const CLICK_ID_META_KEYS = array(
@@ -50,6 +56,13 @@ class Gf_Merge_Tags {
 		'ct_pin_cid',
 		'ct_snap_cid',
 		'ct_mc_cid',
+		'ct_wbraid',
+		'ct_gbraid',
+		'ct_fbclid',
+		'ct_twclid',
+		'ct_sccid',
+		'ct_epik',
+		'ct_dclid',
 	);
 
 	/**

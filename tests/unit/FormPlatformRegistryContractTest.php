@@ -177,16 +177,56 @@ final class FormPlatformRegistryContractTest extends TestCase {
 	}
 
 	/**
+	 * Browser provider key => platform slug, from Core::disabled_form_capture_providers().
+	 *
+	 * @return array<string,string>
+	 */
+	private static function browser_provider_map(): array {
+		$source = self::read( 'includes/class-clicutcl-core.php' );
+		self::assertSame( 1, preg_match( '/function disabled_form_capture_providers\(\).*?\$slugs\s*=\s*array\((.*?)\);/s', $source, $block ) );
+		preg_match_all( "/'([a-z0-9_]+)'\s*=>\s*'([a-z0-9_-]+)'/", $block[1], $pairs );
+		self::assertNotEmpty( $pairs[1] );
+		$map = array_combine( $pairs[1], $pairs[2] );
+		self::assertCount( count( $pairs[1] ), $map, 'the browser map repeats a key' );
+		return $map;
+	}
+
+	/**
 	 * Every value of the browser provider map is a PLATFORM_KEYS slug.
 	 */
 	public function test_browser_provider_map_values_are_platform_keys(): void {
-		$source = self::read( 'includes/class-clicutcl-core.php' );
-		self::assertSame( 1, preg_match( '/function disabled_form_capture_providers\(\).*?\$slugs\s*=\s*array\((.*?)\);/s', $source, $block ) );
-		preg_match_all( "/'[a-z0-9_]+'\s*=>\s*'([a-z0-9_-]+)'/", $block[1], $pairs );
-		self::assertNotEmpty( $pairs[1] );
-		foreach ( $pairs[1] as $slug ) {
+		foreach ( self::browser_provider_map() as $slug ) {
 			self::assertContains( $slug, self::platform_keys(), "browser map slug {$slug} is not a PLATFORM_KEYS value" );
 		}
+	}
+
+	/**
+	 * The browser provider map covers every platform once, so each capture switch reaches the browser.
+	 */
+	public function test_browser_provider_map_covers_exactly_the_platform_keys(): void {
+		$mapped = array_values( self::browser_provider_map() );
+		$slugs  = array_values( self::platform_keys() );
+		sort( $mapped );
+		sort( $slugs );
+		self::assertSame( $slugs, $mapped, 'disabled_form_capture_providers() and PLATFORM_KEYS differ' );
+	}
+
+	/**
+	 * The keys PHP sends in `disabledForms` are exactly the names detectFormProvider() can return.
+	 */
+	public function test_browser_provider_map_keys_equal_the_detected_providers(): void {
+		$script = self::read( 'assets/js/clicutcl-events.js' );
+		self::assertSame( 1, preg_match( '/const FORM_PROVIDER_MARKERS = \[(.*?)\n    \];/s', $script, $block ) );
+		preg_match_all( "/provider: '([^']+)'/", $block[1], $detected );
+		self::assertSame( 1, preg_match( '/\n        detectFormProvider\(form\) \{(.*?)\n        \}/s', $script, $body ) );
+		self::assertStringContainsString( 'FORM_PROVIDER_MARKERS.find(', $body[1] );
+		self::assertSame( 0, preg_match( "/return '[^']+'/", $body[1] ), 'detectFormProvider() returns a name that is not in FORM_PROVIDER_MARKERS' );
+
+		$keys  = array_keys( self::browser_provider_map() );
+		$names = $detected[1];
+		sort( $keys );
+		sort( $names );
+		self::assertSame( $names, $keys, 'disabled_form_capture_providers() and FORM_PROVIDER_MARKERS differ' );
 	}
 
 	/**

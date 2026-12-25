@@ -355,7 +355,7 @@ Relevant destination keys now include:
 
 Form capture and form-event identity keys:
 
-- `form_capture`: one switch per form platform, keyed by the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`). Default `1`. `0` registers no submission hooks for that platform, so its submissions are not logged, deduplicated or dispatched, and Elementor's `ct_*` hidden-field fill stops too. The browser events script also sends nothing for that platform: the Contact Form 7 lead, and the `form_start` and `form_submit_attempt` events for a form detected as Contact Form 7, Gravity Forms, WPForms, Ninja Forms, Fluent Forms, Elementor Forms or Formidable.
+- `form_capture`: one switch per form platform, keyed by the slug written to `clicutcl_events` (`contact-form-7`, `elementor_forms`, `everestforms`, `fluentform`, `formidable`, `forminator`, `gravityforms`, `jetformbuilder`, `kadence_forms`, `metform`, `ninjaforms`, `sureforms`, `wpforms`). Default `1`. `0` registers no submission hooks for that platform, so its submissions are not logged, deduplicated or dispatched, and Elementor's `ct_*` hidden-field fill stops too. The browser scripts also send nothing for that platform: the Contact Form 7 `lead` and `lead_submit`, and the `form_start` and `form_submit_attempt` events for a form it recognizes as that plugin's by the plugin's own markup (every platform listed here; see [INTEGRATIONS.md](../reference/INTEGRATIONS.md#forms)).
 - `identity_policy.form_submission_identity`: `hashed` (default) keeps the hashed email and phone on form-submission events; `none` stores and dispatches no identity for form submissions. Unknown values fall back to `hashed`.
 
 There is no admin control for `form_capture` and `identity_policy` in this release; set them in the `clicutcl_tracking_v2` option.
@@ -434,6 +434,20 @@ and a reminder about consent; filtered no-results.
 
 The setup wizard now saves first, then redirects here and shows a one-time success notice (per-user
 transient `clicutcl_wizard_done_<user_id>`, 10 minutes).
+
+## Notices on ClickTrail Screens
+
+`Admin_Screen` (`includes/admin/class-admin-screen.php`) answers whether the current screen is one of
+ClickTrail's, the setup wizard included: its ID contains `clicutcl`. On those screens `Notice_Suppressor`
+removes every callback on the admin notice actions at `in_admin_header` priority 1. A ClickTrail notice
+must therefore be added to `admin_notices` later (both use `in_admin_header` priority 20) and carry the
+`clicutcl-notice` class. Two do:
+
+- the review request (below);
+- the plaintext-secrets warning, `Admin::display_encryption_notice()`: shown to `manage_options` users on
+  every ClickTrail site-admin screen (not the network settings page) while "Encrypt saved secrets" is requested (the setting or the
+  `clicutcl_encrypt_settings_secrets` filter) and the server's OpenSSL has no AES-256-GCM. It cannot be
+  dismissed, and it shows even when no secret is stored yet, because the next one saved would be plaintext.
 
 ## Review Request
 

@@ -733,7 +733,7 @@
           "patterns": [
             "edd_built_order",
             "save_order_attribution",
-            "is_managed_meta_key"
+            "is_attribution_meta_key"
           ]
         },
         {

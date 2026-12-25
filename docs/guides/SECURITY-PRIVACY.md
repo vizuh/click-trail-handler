@@ -18,8 +18,8 @@ and [integration evidence ledger](../reference/integration-capabilities.json).
 These are not claims that the behavior is fixed. They are release gates for the next runtime changes:
 
 - The browser bridge stores a versioned canonical decision in `localStorage`, mirrors it to
-  `ct_consent_state` with its authority timestamp, and treats legacy plugin-cookie and plugin-banner values
-  as fallbacks only. A canonical withdrawal clears the plugin cookie and cannot be resurrected by a stale copy
+  `ct_consent_state` with its authority timestamp, and treats the legacy plugin cookie as a fallback only
+  (ranking: [Which consent state wins](#which-consent-state-wins)). A canonical withdrawal clears the plugin cookie and cannot be resurrected by a stale copy
   on reload.
 - Same-tab listeners receive `ct:consentResolved`; other tabs receive the canonical decision through the
   browser `storage` event. Browser/CMP and queue/retry coverage below remains a focused VM boundary test,
@@ -79,6 +79,39 @@ Supported consent sources:
 - `custom`
 
 When the plugin is the source, ClickTrail can render its own lightweight consent banner.
+
+### Which consent state wins
+
+- A state nobody chose is a default: `mode-default-granted`, `timeout-fallback-granted`, `timeout-fallback-denied` and
+  `gcm-default-denied`, also with `storage:` in front (older versions stored that for another tab's state). Any
+  decision replaces a default, a default never replaces a decision, and defaults do not travel between tabs.
+- With consent required, a default grant counts as no decision, in the browser and on the server. The same holds for a
+  stored grant whose origin is unknown: no source or `server-cookie` (1.8.13 to 1.10.0 stored no source, for defaults
+  and decisions alike) and `gcm-datalayer` (releases before 2.0.0 stored a gtag default command under it). Such a
+  visitor counts as not having answered until a source reports a grant again. The banner cookie and the supported CMPs
+  do that on page load. A custom integration that calls `ClickTrailConsent.grant()` only on the click does not: that
+  visitor stays denied until they choose again, so call `grant()` or `deny()` on every page.
+- A stored refusal applies whatever its source, until a later grant is accepted under the rules below.
+- The configured source decides. With a CMP configured, its decision replaces the old banner answer. A CMP that allows
+  marketing and refuses analytics keeps analytics off, in the browser and on the server, also beside an old Accept in
+  the banner cookie. With `plugin`, the banner's answer replaces an earlier CMP decision.
+- An old Reject in the banner cookie carries no date. When it and a later CMP grant are both found after the update,
+  ClickTrail cannot tell which came last: in `auto` the refusal wins and the banner asks again. With `plugin` the
+  refusal wins too, but the cookie keeps the banner away. With a CMP configured, that CMP's grant counts.
+- In `auto`, Accept on the banner has no effect while another source's refusal was reported on the open page, there or
+  in another tab. A refusal that is only stored does not block Accept: it can come from a CMP the site removed or from
+  the banner of an older version.
+- In `auto`, a CMP grant has no effect while the banner's refusal is the last answer. A CMP refusal after it takes its
+  place, and from then on the CMP decides: Reject on the banner, then decline and accept in the CMP, ends in a grant.
+- A grant through `ClickTrailConsent.grant()` with no name, or with a name of the site's own, is the site's statement
+  that the visitor agreed. It counts over any earlier refusal and removes one from the banner cookie.
+- After Reject the banner asks again on the next page. Only with `plugin` as source and consent not required it stays
+  away. When the banner cookie is named `ct_consent_state`, it asks again there too: the bridge keeps defaults and
+  refusals in that cookie, so only a grant that is not a default counts as an answer.
+- CMP states active before the visitor clicks (OneTrust groups on load, Complianz by region) are the CMP's own policy
+  decision, set by the site owner there. ClickTrail accepts them as decisions.
+- Where consent is not required, the server processes requests whatever the cookie says; the browser scripts still
+  follow a recorded refusal.
 
 The Cookiebot bridge stays subscribed to `CookiebotOnConsentReady`, `CookiebotOnAccept`, and
 `CookiebotOnDecline`, so an in-page change or withdrawal (Cookiebot's renew dialog) clears ClickTrail
@@ -265,6 +298,59 @@ the WhatsApp reference rows: a value equal to the requested email (whole value, 
 `bob@x.com`), a `hashed_email` field equal to the SHA-256 of the email (form submissions store `identity.hashed_email`: plain SHA-256 of the trimmed, lower-cased address, no salt, `Identity_Resolver::resolve()`), a `user_id` field equal to the user's ID (`5` does not match `55`), or a `user_hash` field equal to the user's
 salted hash. Paging is unchanged: the exporter pages over the candidate query and reports `done` from the fetched page, and
 the eraser scans candidates by `id` cursor, skipping look-alike rows, until it has a page of exact matches or reaches the end of the table.
+
+Queued events are erased but not listed in a personal data export: the exporter does not read `clicutcl_queue`.
+
+Queue matching covers the whole payload, whatever the field. A payload that contains the SHA-256 of the email is
+deleted in SQL. For the raw address, SQL is only a prefilter: candidate rows are read 50 at a time and checked in PHP.
+
+- The address may stand inside other text, such as a URL or `Bob <b@x.com>`, in any letter case, JSON-escaped (up to
+  three levels of JSON kept as a string) or URL-encoded (up to three times). A payload that is not valid JSON is checked
+  as text.
+- A longer address does not match. Outside a URL, a row that only holds `bob@x.com`, `a.b@x.com`, `a+b@x.com` or
+  `b@x.com.au` is kept, and so is one that only holds `form_b@x.com`, `Hib@x.com`, `b@x.com-17000` or `b@x.com.json`,
+  because each reads as another address. So is an address that only shows after more than three levels of JSON or URL
+  decoding.
+- These unclear cases are erased, whoever the row belongs to:
+  - The address follows a character that is legal in an address but in practice separates it (`/`, `=`, `&`, `?` and
+    similar).
+  - Outside a URL, the address follows a `-`, `_`, `+` or `.` that has nothing before it, as in a list, or a prefix
+    ClickTrail adds to trail IDs (`lead_`, `evt_`, `trl_`, `anon_`).
+  - The address touches a letter or digit that is not Latin, Greek or Cyrillic, as in Chinese or Japanese text without
+    spaces.
+  - PHP cannot check the payload because its regular expression limit is reached.
+- In a URL (from the first `/` or `?` of a word to its end) any other occurrence is erased only when the payload carries
+  no `hashed_email`. A hash found there is another person's, because rows with the subject's are already deleted, and
+  such a row is kept.
+  - WordPress sanitizing removes `%20` and similar, so `?text=Hi%20b@x.com` is stored as `?text=Hib@x.com` and
+    `/contact%3Ab@x.com` as `/contactb@x.com`. The address therefore counts wherever it stands in the URL. For a request
+    of `b@x.com`, `?u=bob@x.com` and `?u=b@x.com.au` are erased too when nothing in the row says whose it is.
+  - A URL that still has a `%xx` was not sanitized and is read as written: `?u=bob%40x.com` is kept. A `+` in a query
+    can mean a space, so `?u=bob+b%40x.com` is still unclear, and so are `?u=_b%40x.com` and `?u=lead_b%40x.com`.
+- If the check for the events, queue, touch-event or WhatsApp reference table fails, or a read or delete in one of them,
+  the eraser reports retained data with a message, and the request has to be run again. When the WhatsApp reference rows
+  cannot be deleted, the subject's events are kept too, because only they lead to those rows. A table that does not exist
+  counts as nothing to erase.
+- An export cannot say that it is incomplete. WordPress accepts data from an exporter, or an error that stops the whole
+  export for every plugin. ClickTrail does not send that error, so after a failed read the export is shorter without
+  a notice.
+
+The debug records (dispatch log, last error, intake buffer) are matched by the raw address or the user ID, and the record
+of user `55` does not match user `5`.
+
+- Erase removes the subject's records from a list and keeps the others, with the expiry the list already had (one hour
+  when an object cache hides it). Unclear cases, also in a URL, are erased. A matching value that is not a list is deleted
+  whole.
+- Two erase requests that run at the same moment can overwrite each other's list, so a record that one of them removed
+  can come back until the list expires or the request is run again.
+- Export shows a record when the address stands alone anywhere in it, or the user ID matches. The `message` of the record
+  is always replaced by a note, because it can be the answer of a remote server and can name other people. It is the only
+  field with such text: `reason` and `code` are fixed codes, and the rest comes from the event or the site's own settings.
+- A record is not exported when another address, another user ID or another person's hash stands outside `message`. An
+  unclear address there also blocks it, so a record with only `lead_b@x.com` or `?u=b@x.com` is erased on request but not
+  listed.
+- A list of records and one flat record (the last error) are the only forms exported. A plain text, records under names
+  and objects are not, because nothing tells where one person's data ends. ClickTrail itself writes only the first two.
 
 Ultimate Member registration attribution (`_clicutcl_*` user meta, see [DATA-MODEL.md](../architecture/DATA-MODEL.md))
 is written only with marketing consent, from the attribution cookie sent with the registration request; no `$_POST`
@@ -484,9 +570,12 @@ WooCommerce order-meta lifecycle. Live runtime evidence is still required to pro
 - purge/export/erase/uninstall cover every ClickTrail-owned storage key in a live installation; expired Woo metadata
   is processed in bounded cleanup batches.
 
+In code, each daily cleanup step checks only its own table, so a missing table does not stop retention of other data
+(`tests/unit/CleanupIndependentStepsTest.php`, PHPUnit with an in-memory database). This has not been run on a live site.
+
 The Woo lifecycle (`Woo_Order_Privacy`) finds the orders to clean with one anchored `meta_key REGEXP` clause built from the key allowlist, not one `EXISTS` clause per key: the earlier 107-clause query made WooCommerce join `wc_orders_meta` 107 times on HPOS and MariaDB refused it (reproduced on HPOS only; posts storage never failed and is regression coverage) ("can only use 61 tables in a join"), so the eraser and retention cleanup silently processed no orders (#206). Every order's keys are still re-checked against the allowlist before anything is deleted. The purchase-sent marker `_clicutcl_tracking_sent` and the milestone markers `_clicutcl_woo_milestone_sent_*` hold no personal data (a flag or a timestamp) and are kept by subject erase, retention and the Diagnostics purge (export still lists them; only uninstall removes them), so a later status change cannot re-send `order_paid`, `order_refunded` or `order_cancelled`; the thank-you page also emits no purchase for an order whose paid (else created) date is older than the retention window, so a late visit cannot push a second copy once the marker is gone. Checkout writes only allowlisted attribution keys from the attribution cookie or posted fields, never the consent snapshot, sent markers or `_clicutcl_woo_*` state, so a crafted cookie cannot overwrite the stored checkout consent or suppress a purchase.
 
-Easy Digital Downloads orders carry the same `_clicutcl_*` keys and the same lifecycle (`Edd_Order_Privacy`: personal-data export and erase by billing email, bounded retention, Diagnostics purge, uninstall). Attribution is written at `edd_built_order` only for customer-context requests and only when `Attribution_Provider::should_populate()` allows; only keys the allowlist can erase are written (the attribution cookie parser does not allowlist keys itself); a denied or withdrawn checkout stores just the consent snapshot, and the receipt never pushes or dispatches a purchase without current marketing consent. Runtime evidence: Store gateway, EDD 3.7.3, `tools/qa/e2e/edd-ci.sh` (export, erase, retention and purge against real EDD order queries). Evidence status: source-present, staged E2E for the Store gateway only, Stripe/PayPal runtime-unverified.
+Easy Digital Downloads orders carry the same `_clicutcl_*` keys and the same lifecycle (`Edd_Order_Privacy`: personal-data export and erase by billing email, bounded retention, Diagnostics purge, uninstall). Attribution is written at `edd_built_order` only for customer-context requests and only when `Attribution_Provider::should_populate()` allows; only known attribution keys the allowlist can erase are written (the attribution cookie parser does not allowlist keys itself), never the consent snapshot or the sent marker, so a crafted cookie cannot overwrite the stored checkout consent or suppress a purchase; a denied or withdrawn checkout stores just the consent snapshot, on `admin-ajax.php` and REST requests that stored denial blocks the server `purchase` whatever consent cookie the request carries (it can be a staff member's), an order with no unexpired stored grant is not sent from such a request either while consent is required (imports, orders created by EDD's REST ability, erased data), such a request adds its user agent only when it is that order's own checkout and leaves out the stored IP address of an order no checkout built (it can be the staff member's), and the receipt follows the visitor's current consent cookie (a stored denial can also mean the banner timed out unanswered) and never pushes or dispatches a purchase without current marketing consent. Runtime evidence: Store gateway, EDD 3.7.3, `tools/qa/e2e/edd-ci.sh` (export, erase, retention and purge against real EDD order queries). Evidence status: source-present, staged E2E for the Store gateway only, Stripe/PayPal runtime-unverified.
 
 ## Trusted Proxies and Request Identity
 

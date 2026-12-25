@@ -205,7 +205,25 @@ Managed by:
 
 - `includes/integrations/class-form-integration-manager.php`
 
-Each adapter is activated only when its plugin is present and `form_capture.<platform>` in `clicutcl_tracking_v2` is not `0` (default on), and the `clicutcl_form_capture_enabled` filter returns true. A disabled adapter registers no submission hooks, so no submission is logged, deduplicated or dispatched for that platform. The same switch gates the browser events script for the matching provider (`disabledForms` in `clicutclEventsConfig`). This is the per-platform off switch for form plugins that ClickTrail would otherwise hook automatically.
+Each adapter is activated only when its plugin is present and `form_capture.<platform>` in `clicutcl_tracking_v2` is not `0` (default on), and the `clicutcl_form_capture_enabled` filter returns true. A disabled adapter registers no submission hooks, so no submission is logged, deduplicated or dispatched for that platform. The same switch gates the browser events script for the matching provider (`disabledForms` in `clicutclEventsConfig`) and the Contact Form 7 `lead_submit` push of the attribution script (`disabledForms` in `clicutcl_config`). This is the per-platform off switch for form plugins that ClickTrail would otherwise hook automatically.
+
+The events script names the form plugin in `lead_context.provider` and `marketing_trail.form.provider` of `form_start` and `form_submit_attempt`, in the dataLayer push and in the event posted to `/clicutcl/v2/events/batch`. `data-form-provider` or `data-provider` on the `<form>` wins; otherwise `detectFormProvider()` matches whole class names from the plugin's markup (`FORM_PROVIDER_MARKERS`), and a form it does not recognize has an empty provider and is not affected by any switch. Source-present / runtime-unverified:
+
+| Browser provider | Switch (`form_capture`) | Marker |
+|---|---|---|
+| `cf7` | `contact-form-7` | form class `wpcf7-form` |
+| `elementor_forms` | `elementor_forms` | form class `elementor-form` |
+| `everest_forms` | `everestforms` | form class `everest-form` |
+| `fluent_forms` | `fluentform` | form class `frm-fluent-form` |
+| `formidable` | `formidable` | form class `frm-show-form` |
+| `forminator` | `forminator` | form class `forminator-ui`, `forminator-custom-form`, `forminator-poll` or `forminator-quiz` |
+| `gravity_forms` | `gravityforms` | inside `.gform_wrapper` (the form tag has no class by default) |
+| `jetformbuilder` | `jetformbuilder` | form class `jet-form-builder` |
+| `kadence_forms` | `kadence_forms` | form class `kb-advanced-form`, or `kb-form` (the older Form block, which has no server adapter) |
+| `metform` | `metform` | form class `metform-form-content` |
+| `ninja_forms` | `ninjaforms` | inside `.nf-form-cont` (the form tag has no attributes) |
+| `sureforms` | `sureforms` | form class `srfm-form` |
+| `wpforms` | `wpforms` | form class `wpforms-form` |
 
 Source-present form adapters (runtime-unverified in this audit):
 
@@ -301,6 +319,26 @@ Settings > Forms > Form field setup adds the standard `ct_*` set (`ct_ft_source`
 
 The result tells the operator to reload a form editor open in another tab, since a save from that stale editor can drop the new fields. Unit coverage with stubbed builder APIs: `tests/unit/FormFieldConnectorTest.php`. No live builder run yet (runtime-unverified for all four).
 
+### Gravity Forms click ID merge tag
+
+`{clicutcl_click_id}` prints one click ID from the entry meta: the first non-empty of `ct_gclid`, `ct_msclkid`,
+`ct_ttclid`, `ct_li_fat_id`, `ct_rdt_cid`, `ct_pin_cid`, `ct_snap_cid`, `ct_mc_cid`, `ct_wbraid`, `ct_gbraid`,
+`ct_fbclid`, `ct_twclid`, `ct_sccid`, `ct_epik`, `ct_dclid`. The tag does not say which platform the ID belongs to,
+and the order is fixed: it is not the newest click (`ct_attribution_selected_click_id`).
+
+- The last seven were added later and stay last, so an entry that has one of the first eight prints the same value
+  as before. They follow the click-ID selection order (`DATA-MODEL.md`, D3), then `dclid`, which is never selected.
+- `ct_mc_eid` is stored but not printed: it identifies a Mailchimp subscriber, not a click, and notification text can
+  leave the site. Mailchimp's campaign ID (`ct_mc_cid`) is printed.
+- The paid markers (`gad_source`, `gad_campaignid`, `oppref`) are not click IDs and are not printed.
+
+All `{clicutcl_*}` tags read the entry meta. The attribution meta is written on `gform_entry_created`, which Gravity
+Forms documents as running before notifications and confirmations; `gform_after_submission` runs after them, so
+values written there were missing from the first email. The lead is still logged on `gform_after_submission`, which
+also adds `ct_event_id` and `ct_lead_id`: those two are not available to the first notification.
+
+Unit coverage: `tests/unit/GravityFormsClickIdMergeTagTest.php`; no live Gravity Forms run yet.
+
 ### Channel and source summary fields (`ct_channel`, `ct_source_summary`)
 
 Two form-only fields (#259) give a person reading a lead notification the source in one line. Add a hidden field
@@ -335,9 +373,20 @@ cookie sent with the submit (`derived_values()`), only when the form carries one
   (`/` for a bare host, `(not set)` when empty or unparsable). Examples: `Google Ads / spring-sale / /landing`,
   `Google Organic / (not set) / /blog/post/`, `Unknown / (not set) / /`. A campaign containing ` / ` is kept as is
   (the summary is for people, not for parsing). Capped at 255 bytes without splitting a character.
-- Gravity Forms: `ct_channel` is computed like the `ct_lt_channel` entry meta: `lt_channel`, else the adapter's
-  resolver fallback, then the `clicutcl_gf_channel_label` filter (called with an empty `$entry`, because
-  `gform_pre_submission` runs before the entry exists).
+- Gravity Forms: `ct_channel` is computed like the `ct_lt_channel` entry meta: `lt_channel`, else the last-touch
+  fallback below, then the `clicutcl_gf_channel_label` filter (called with an empty `$entry`, because
+  `gform_pre_submission` runs before the entry exists). `ct_ft_channel` keeps its own fallback on the
+  unprefixed and `ft_*` keys.
+  - The `lt_*` keys decide, as on every adapter. No `ft_*` value sets the label while the cookie has any
+    `lt_*` value.
+  - When they give only `Unknown`, `Paid Search` or `Paid Social`, and the cookie has no `ft_<click id>` or
+    `lt_<click id>`, unprefixed click IDs are read too, except ad click IDs when the last touch names an unpaid
+    medium (`email`, `newsletter`, `organic`, `referral`, `sms`, `push`). Such a cookie does not say which touch
+    the ID belongs to, so the label can come from an earlier ad click.
+  - This is rare: the browser script writes `lt_channel` on every visit it can classify. It is missing in older
+    cookies and after a cross-domain token arrival whose URL lost its parameters and has no referrer.
+  - A cookie with no `lt_*` value at all records one touch, so its unprefixed and `ft_*` keys are used.
+  - Entries saved before this rule keep the label they were stored with.
 - Posted values for the two fields are always ignored. No cookie, no consent (`refresh_allowed()` false) or a
   consent-blocked submit: both blank, even with `ct_fill_source=js`.
 - Rendered HTML for both is always empty, even when `clicutcl_render_server_attribution_values` opts in.
@@ -474,6 +523,12 @@ At checkout, ClickTrail writes attribution order metadata only when
 2. If no cookie payload is available, accept only nonce-verified `ct_*` POST fields.
 3. With required consent denied or unresolved, or with an invalid or missing checkout nonce, write no attribution fields.
 
+`should_populate()` returns `Consent::marketing_allowed()`, so storing attribution and sending events use one
+decision: the banner cookie first, then `ct_consent_state` (the only cookie the bridge writes for an external CMP).
+A refusal the bridge recorded in `ct_consent_state`, also one of analytics alone, wins over a grant still in the
+banner cookie. A grant nobody is known to have chosen counts as no decision once consent is required; the sources are listed in
+[SECURITY-PRIVACY.md](../guides/SECURITY-PRIVACY.md#which-consent-state-wins).
+
 The metadata is in the database before any gateway redirect:
 
 - Classic checkout: `woocommerce_checkout_create_order`; WooCommerce saves the order right after the hook and before payment processing.
@@ -505,6 +560,14 @@ Consent source for server-side order events (`order_paid`, `order_refunded`,
   snapshot (e.g. some express-checkout flows) that request's own consent policy
   applies, including its geography in geo mode; under required consent it
   sends nothing
+- the IP address and user agent in the identity are the ones WooCommerce stored
+  on the order. An order without them (created in wp-admin, by the REST API or
+  by an import) takes them from the current request only when that request is
+  the buyer's own: a front-end page, or the Store API request paying that order.
+  wp-admin, cron, WP-CLI and other REST requests send neither. A `?wc-api=`
+  request without a consent cookie is treated as the payment provider's and also
+  sends neither, even when it is the buyer returning from the payment page: for
+  an order with no stored IP address, that event carries no IP or user agent
 - a consent-skipped order event writes no trace snapshot; it increments the
   `consent_denied` failure-telemetry counter
 - this rule decides the first send only. A queued retry follows the queue's own
@@ -593,10 +656,11 @@ Behavior:
 - `edd_built_order` writes `_clicutcl_consent` (always) and the `_clicutcl_*` attribution keys (only when `Attribution_Provider::should_populate()` allows, and only keys the privacy allowlist recognizes; the provider does not allowlist cookie keys itself)
 - requests from cron, WP-CLI and plain admin screens write nothing; `admin-ajax.php` and REST requests count as the buyer's, because EDD checks out through them
 - the receipt emits one `purchase` only for a complete `sale` order (`complete`, `completed`, `publish`; refunded and revoked orders excluded), only while current marketing consent is granted, once per order and only for orders created within the retention window (the cookie duration, default 90 days; an older order, or one with an unreadable creation date, emits nothing because retention already expired its data): `Claim_Lock` key `clicutcl_edd_purchase_lock_<order_id>` plus `_clicutcl_tracking_sent`, re-read after the lock is won; winning the lock deletes the order's `edd_order_meta` object-cache entry first, because `edd_get_order_meta()` reads through `get_metadata()` and would answer from this request's copy (the receipt and the `paid` status hook alike)
-- the receipt's server copy follows the order consent rule (see "Consent source for server-side order events" above): a receipt request with no consent cookie sends it only when the order's `_clicutcl_consent` snapshot grants marketing, so a buyer who denied at checkout gets no server copy even where the receipt request itself needs no consent (geo mode). The browser push still follows current consent. In `thankyou` mode that consent skip still sets the marker; in `paid` mode it leaves the server channel open
+- the receipt's server copy follows the order consent rule (see "Consent source for server-side order events" above): a front-end receipt request with a consent cookie follows that cookie, also when the order's `_clicutcl_consent` snapshot holds a denial. That denial can be the consent bridge's own: when no answer arrives within its timeout (3 seconds by default) it stores marketing as denied, and the snapshot does not record whether the buyer refused or had not answered. A receipt request with no consent cookie sends the server copy only when the snapshot grants marketing, so a buyer who denied at checkout gets no server copy even where the receipt request itself needs no consent (geo mode). The browser push still follows current consent. In `thankyou` mode that consent skip still sets the marker; in `paid` mode it leaves the server channel open
 - an order that is still `pending` when the receipt loads pushes no `purchase`; in `thankyou` mode the purchase is emitted by a later receipt load once the order is complete. The customer-request context guard is a denylist: cron, WP-CLI and plain admin screens are excluded, everything else counts as the buyer's request
 - every receipt load that passes the consent and bot gates pushes `ct_thank_you_view` (`event_id` `thank_you_view_edd_<order_id>`, `thank_you.context = order_confirmation`, status, `payment_state`, order number) once per order per tab (`ct_thankyou_view_edd_<order_id>`), for any status
-- with `purchase_trigger = paid` (spec 014), `edd_update_payment_status( $order_id, $new_status, $old_status )` also dispatches the server `purchase` when a `sale` order becomes `complete`, `completed` or `publish` (renewals in `edd_subscription` and refund rows never count), with the same event ID, lock, marker values (`server` / `browser` / `yes`, as for WooCommerce), a creation-date retention guard, and the order's consent snapshot deciding outside the buyer's own request. Source-present on EDD 3.7.3: `EDD\Database\Query::transition_item()` fires `edd_transition_order_status` on every order status write, and `includes/orders/functions/transitions.php` relays it as `edd_update_payment_status`; not yet run in the harness (spec 014 T013/T025). The receipt then pushes the browser copy once without a second dispatch
+- with `purchase_trigger = paid` (spec 014), `edd_update_payment_status( $order_id, $new_status, $old_status )` also dispatches the server `purchase` when a `sale` order becomes `complete`, `completed` or `publish` (renewals in `edd_subscription` and refund rows never count), with the same event ID, lock, marker values (`server` / `browser` / `yes`, as for WooCommerce), a creation-date retention guard, and the order's consent snapshot deciding outside the buyer's own request. On `admin-ajax.php` and REST requests, which EDD checks out through but staff can also make (for example EDD's order-status ability over REST), the order decides before any consent cookie on the request: an unexpired denial in the snapshot is final, and while consent is required the purchase is sent only when the snapshot holds an unexpired grant (a denied cookie on the request still blocks it). Imported orders, orders created by EDD's REST ability, orders whose ClickTrail data was erased, orders an add-on creates with EDD's `EDD_Payment` class (it never fires `edd_built_order`), a checkout stored before the buyer answered and an expired snapshot hold no grant, so nothing is sent from such a request; the server channel stays open and the buyer's own receipt can still send the purchase. While consent is not required, only a stored denial blocks. Geo mode counts as consent-required on these requests, as for WooCommerce, because the requester's location is not the buyer's; a checkout from outside the consent region stored that no consent was needed, which is a grant, so it is still sent. The identity on such a request carries the request's user agent only when the request is that order's checkout: it built the order, or its EDD session holds the order's purchase key (PayPal and Stripe can complete an order in a second request). The IP address is the one EDD stored; for an order without a consent snapshot it is left out unless the request is that checkout, because EDD stores the address of whoever inserts an order when none is given. Source-present on EDD 3.7.3: `EDD\Database\Query::transition_item()` fires `edd_transition_order_status` on every order status write, and `includes/orders/functions/transitions.php` relays it as `edd_update_payment_status`; not yet run in the harness (spec 014 T013/T025). The receipt then pushes the browser copy once without a second dispatch
+- a receipt rendered in a REST request emits nothing, takes no lock and writes no marker: EDD's receipt block previews a random completed order in the block editor that way. A buyer opens the receipt as a page
 - a receipt request whose own user agent matches `clicutcl_thank_you_bot_user_agents` (crawlers and link-preview fetchers, same list as the WooCommerce thank-you page) emits nothing, takes no lock and writes no marker, so the buyer's later receipt load still emits the purchase (#257, spec 031)
 - the purchase-sent marker `_clicutcl_tracking_sent` holds no personal data and is kept by subject erase, retention and the Diagnostics purge, so a receipt revisited afterwards cannot push or dispatch a second copy; only uninstall removes it
 - the browser push and `Dispatcher::dispatch_commerce_event()` share one payload (`event_id` `purchase_edd_<order ID>`, `transaction_id` the EDD order number, value, currency, items, stored first/last touch, checkout consent snapshot). A failed, unqueued dispatch leaves the marker unset so a reload retries
@@ -697,6 +761,31 @@ CookieYes and WP Consent API (#245):
   two vendors' documented globals and events, read from their WordPress.org source; PHPUnit
   `WpConsentApiCookiesTest` (registration against the storage inventory). Not run against a real CookieYes or WP
   Consent API install.
+
+Google Consent Mode (`gtm` and `auto`): only `gtag('consent', 'update', ...)` commands, `consent_update` pushes and the
+`ct:gtmConsentUpdate` event are decisions, and the last update wins. `gtag('consent', 'default', ...)` is the state
+before anyone chose, and any decision replaces it:
+
+- Consent required: a granted default grants nothing. A denied one, for any `region`, denies until a decision arrives
+  (`gcm-default-denied`).
+- Consent not required: the first default in the `dataLayer` applies, as the site's own default. A global grant followed
+  by a denial for some regions therefore grants. A regional denial that comes first, or stands alone, denies every
+  visitor, because the browser does not know the visitor's region: put the global default first. Visitors already
+  denied by a stored regional default stay denied after you reorder the commands, until they or the CMP decide.
+
+CMP states that are active before the visitor clicks count as decisions. OneTrust can load with groups already active,
+and Complianz can allow categories by region: that is the CMP's own policy, set by the site owner in the CMP, and
+ClickTrail follows it. If marketing must wait for a click, configure the CMP that way.
+
+After a move from the ClickTrail banner to a CMP, set the consent source to that CMP. The visitor's old banner answer
+stands until the CMP reports its own decision, which then replaces it. With the source set, Cookiebot, Complianz and
+CookieYes may load after ClickTrail.
+
+OneTrust reports through the global function `OptanonWrapper`. ClickTrail wraps the one it finds when the HTML has been
+parsed (`DOMContentLoaded`), so a OneTrust snippet anywhere in the page's HTML works. The snippet usually defines
+`function OptanonWrapper() { }`: when it is added later, for example by a tag manager, that definition replaces
+ClickTrail's hook and no OneTrust decision is read on that page, so an old answer or the default stays in place. Put
+the OneTrust snippet in the HTML.
 
 Implementation note:
 
@@ -1015,6 +1104,10 @@ A buyer who reached checkout with no prior attribution (no UTMs, click ID, or ex
 GA4 is separate. GA4 reads the referrer itself, so the return page starts a GA4 session sourced to the payment host and the `purchase` event lands in that session. Add the same domains in GA4 under **Admin → Data streams → (web stream) → Configure tag settings → Show all → List unwanted referrals** ([Google help](https://support.google.com/analytics/answer/10327750)). ClickTrail's `purchase` `dataLayer` push carries the stored `ft_*` / `lt_*` fields and click IDs, and a GTM tag can send them as event parameters, but event parameters do not change GA4's session source.
 
 See also: [Cross-Domain Limitations](../guides/IMPLEMENTATION-PLAYBOOK.md#cross-domain-limitations) in the Implementation Playbook.
+
+## Canonical URL Clean-Up
+
+`includes/clicutcl-canonical.php` runs on the core `get_canonical_url` filter and Yoast's `wpseo_canonical` filter (priority 20) and removes these query parameters from the URL it receives: the captured `utm_*` parameters, every captured click ID and paid marker, the Snapchat names `ScCid` and `sc_click_id`, and `campaign_id`, `adgroup_id`, `ad_id` and `target_id`. Names are matched exactly, including letter case. Other parameters are kept. The query is always rebuilt with PHP's `parse_str()` and `http_build_query()`, which can rewrite unusual ones: `a.b=1` becomes `a_b=1`, `x=1&x=2` becomes `x=2` and `foo` becomes `foo=`. The click-ID part of the list is compared with the captured set by `tools/qa/click-id-parity.test.js`.
 
 ## WhatsApp
 

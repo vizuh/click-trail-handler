@@ -15,6 +15,10 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/Core/class-cookie-scope.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/support/class-feature-registry.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/tracking/class-settings.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/integrations/class-form-integration-manager.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/class-clicutcl-core.php';
 
 	use CLICUTCL\Admin\Admin;

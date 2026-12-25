@@ -32,10 +32,30 @@
     var resolved = false;
     var consentState = { marketing: false, analytics: false };
     var resolvedBy = 'unknown';
+    var isDefaultState = false;
     var authoritativeAt = 0;
     var authoritativeSource = '';
     var CONSENT_STORAGE_VERSION = 1;
     var CONSENT_STORAGE_KEY = String(CONFIG.storageKey || 'ct_consent_v1');
+
+    // States nobody chose. They stand in until a visitor or CMP decision arrives and never outrank one.
+    var DEFAULT_SOURCES = ['mode-default-granted', 'timeout-fallback-granted', 'timeout-fallback-denied', 'gcm-default-denied'];
+
+    // Grants with these stored sources can be defaults too: 1.8.13 to 1.10.0 stored no source (later rewritten as
+    // `server-cookie`), and releases before 2.0.0 stored a gtag default command as `gcm-datalayer`.
+    // Both lists match Consent::DEFAULT_SOURCES and Consent::UNVERIFIED_SOURCES in PHP.
+    var UNVERIFIED_SOURCES = ['', 'server-cookie', 'gcm-datalayer'];
+
+    // Another tab's decision arrives as `storage:<source>`, and older versions stored that prefix.
+    function baseSource(source) {
+        return String(source || '').replace(/^(?:storage:)+/, '');
+    }
+
+    function isDecision(state, source) {
+        var base = baseSource(source);
+        if (DEFAULT_SOURCES.indexOf(base) !== -1) return false;
+        return !(state.marketing && UNVERIFIED_SOURCES.indexOf(base) !== -1);
+    }
 
     // The plugin cookie is a compatibility fallback. Once a CMP, the native
     // banner, or another tab has made a decision, this envelope is the
@@ -58,7 +78,7 @@
             if (!state || typeof state !== 'object') return null;
             return {
                 state: normalizeConsent(state),
-                source: String(parsed.source || 'canonical'),
+                source: String(parsed.source || ''),
                 updatedAt: updatedAt
             };
         } catch (e) {
@@ -66,37 +86,51 @@
         }
     }
 
-    function readCanonical() {
+    function readStored() {
         try {
-            var stored = window.localStorage && window.localStorage.getItem(getCanonicalStorageKey());
-            var parsed = parseCanonical(stored);
-            if (parsed) return parsed;
+            return parseCanonical(window.localStorage && window.localStorage.getItem(getCanonicalStorageKey()));
         } catch (e) {
             // localStorage may be blocked; the server cookie remains a fallback.
+            return null;
         }
+    }
 
-        var serverRaw = readCookie(CONFIG.serverCookieName || 'ct_consent_state');
-        var serverState = parseConsentToken(serverRaw);
-        if (serverState !== null) {
-            var serverSource = 'server-cookie';
-            var serverUpdatedAt = 1;
-            try {
-                var serverParsed = JSON.parse(serverRaw);
-                if (serverParsed && typeof serverParsed === 'object') {
-                    var parsedAt = Number(serverParsed.updatedAt || 0);
-                    if (Number.isFinite(parsedAt) && parsedAt > 0) serverUpdatedAt = parsedAt;
-                    if (serverParsed.source) serverSource = String(serverParsed.source);
-                }
-            } catch (e) {
-                // Legacy server cookies have no timestamp and use the safe sentinel.
+    function readServerCookie() {
+        var raw = readCookie(CONFIG.serverCookieName || 'ct_consent_state');
+        var state = parseConsentToken(raw);
+        if (state === null) return null;
+
+        var source = 'server-cookie';
+        var updatedAt = 1;
+        try {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                var parsedAt = Number(parsed.updatedAt || 0);
+                if (Number.isFinite(parsedAt) && parsedAt > 0) updatedAt = parsedAt;
+                if (parsed.source) source = String(parsed.source);
             }
-            return {
-                state: serverState,
-                source: serverSource,
-                updatedAt: serverUpdatedAt
-            };
+        } catch (e) {
+            // Legacy server cookies have no timestamp and use the safe sentinel.
         }
-        return null;
+        return { state: state, source: source, updatedAt: updatedAt };
+    }
+
+    // The newest stored decision, or null. The cookie can be newer than this origin's localStorage when
+    // another subdomain shares its scope.
+    function readDecision() {
+        return [readStored(), readServerCookie()].reduce(function (best, entry) {
+            if (!entry || !isDecision(entry.state, entry.source)) return best;
+            return !best || entry.updatedAt > best.updatedAt ? entry : best;
+        }, null);
+    }
+
+    // A stored state nobody chose, or null. A default grant is worth nothing once consent is required.
+    function readStoredDefault() {
+        return [readStored(), readServerCookie()].reduce(function (best, entry) {
+            if (!entry || isDecision(entry.state, entry.source)) return best;
+            if (entry.state.marketing && !CONFIG.fallbackGranted) return best;
+            return !best || (best.state.marketing && !entry.state.marketing) ? entry : best;
+        }, null);
     }
 
     function persistCanonical(state, source, updatedAt) {
@@ -196,7 +230,12 @@
         allAttrs().forEach(function (attr) { expireVariant(name, attr); });
     }
 
+    // The settings allow the banner cookie to carry the server cookie's name. Then there is one cookie, and the
+    // bridge owns it.
+    var SHARED_COOKIE = String(CONFIG.cookieName || 'ct_consent') === String(CONFIG.serverCookieName || 'ct_consent_state');
+
     function clearPluginCookie() {
+        if (SHARED_COOKIE) return;
         expireCookieEverywhere(String(CONFIG.cookieName || 'ct_consent'));
     }
 
@@ -253,13 +292,13 @@
         debugLog('Consent resolved:', consentState, 'via', resolvedBy);
     }
 
-    function writeServerCookie() {
+    function writeServerCookie(updatedAt) {
         var name = String(CONFIG.serverCookieName || 'ct_consent_state');
         var value = encodeURIComponent(JSON.stringify({
             marketing: !!consentState.marketing,
             analytics: !!consentState.analytics,
-            updatedAt: authoritativeAt > 0 ? authoritativeAt : Date.now(),
-            source: authoritativeSource || resolvedBy
+            updatedAt: updatedAt > 0 ? updatedAt : Date.now(),
+            source: baseSource(authoritativeSource || resolvedBy)
         }));
         var expires = new Date(Date.now() + (365 * 24 * 60 * 60 * 1000)).toUTCString();
         var secure = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
@@ -271,22 +310,114 @@
         scopes.forEach(function (attr) { if (attr !== domainAttr) expireVariant(name, attr); });
     }
 
+    function configuredSource() {
+        return String(CONFIG.cmpSource || 'auto').toLowerCase();
+    }
+
+    // Sources that report a CMP's state, which they also repeat on every page load.
+    var CMP_SOURCES = [
+        'cookiebot', 'onetrust', 'complianz', 'complianz-sync', 'cookieyes', 'wp-consent-api',
+        'gcm-datalayer-update', 'gcm-datalayer-push', 'gcm-event'
+    ];
+
+    // Another source than the banner refused while this page was open, here or in another tab. `manual` is the
+    // site's own deny() link: a visitor act, not a state a CMP repeats.
+    var refusedOnThisPage = false;
+
+    // The configured source decides. In `auto` neither the banner nor a detected CMP is configured. A banner grant
+    // then yields to a refusal reported on this page, but not to one only found in storage: that can come from a
+    // CMP the site removed or from the banner of an older version, and nothing else could ever lift it. A CMP
+    // grant yields to a banner refusal.
+    function undoesRefusal(state, source) {
+        if (!state.marketing || !resolved || consentState.marketing) return false;
+        var base = baseSource(authoritativeSource);
+        if (source === 'plugin-banner') {
+            if (configuredSource() === 'auto') return refusedOnThisPage;
+            return authoritativeAt > 0 && base !== 'plugin-banner' && configuredSource() !== 'plugin';
+        }
+        return configuredSource() === 'auto' &&
+            CMP_SOURCES.indexOf(source) !== -1 &&
+            (resolvedBy === 'plugin-cookie' || base === 'plugin-banner');
+    }
+
+    // Removing the banner cookie brings the banner back. Where consent is not required, a visitor who rejected on
+    // the configured banner is not asked again.
+    function keepsBannerAway(source) {
+        if (baseSource(source) !== 'plugin-banner' || configuredSource() !== 'plugin' || !CONFIG.fallbackGranted) return false;
+        var answer = readPluginCookie();
+        return answer !== null && !answer.marketing;
+    }
+
+    function restoreDecision(entry) {
+        authoritativeAt = entry.updatedAt;
+        authoritativeSource = entry.source;
+        // Without the prefix: `storage:` means another tab is reporting now.
+        resolve(entry.state, baseSource(entry.source), true, false, entry.updatedAt);
+    }
+
+    // Applies a state nobody chose, only where nothing better exists. A stored one is restored as it was.
+    function resolveDefault(state, source, updatedAt) {
+        var normalized = normalizeConsent(state);
+        if (authoritativeAt > 0 || (resolved && !(isDefaultState && consentState.marketing && !normalized.marketing))) return;
+
+        // Another tab may have decided since this page loaded.
+        var decision = readDecision();
+        if (decision) {
+            restoreDecision(decision);
+            return;
+        }
+        var cookieState = readPluginCookie();
+        if (cookieState !== null) {
+            resolve(cookieState, 'plugin-cookie');
+            return;
+        }
+
+        resolved = true;
+        isDefaultState = true;
+        consentState = normalized;
+        resolvedBy = source;
+        if (CONFIG.enabled !== false) writeServerCookie(updatedAt);
+        dispatchResolved();
+    }
+
     function resolve(nextConsent, source, force, persistDecision, decisionAt) {
         var nextSource = String(source || 'unknown');
         var normalized = normalizeConsent(nextConsent);
         var nextAt = Number(decisionAt || Date.now());
 
         // Plugin cookies are only a legacy fallback. They must never overwrite
-        // a decision already made by a CMP or another tab. The native banner
-        // may revise its own native-banner decision, but not a CMP withdrawal.
-        if (nextSource === 'plugin-cookie' && authoritativeAt > 0) {
+        // a decision already made by a CMP or another tab.
+        if (nextSource === 'plugin-cookie' && (authoritativeAt > 0 || (SHARED_COOKIE && normalized.marketing))) {
             return;
         }
-        if (nextSource === 'plugin-banner' && authoritativeAt > 0 && authoritativeSource !== 'plugin-banner') {
+        if (undoesRefusal(normalized, nextSource)) {
+            // PHP reads the banner cookie first, so a grant that was not accepted may not stay in it.
+            if (nextSource === 'plugin-banner') {
+                if (SHARED_COOKIE) writeServerCookie(authoritativeAt);
+                else clearPluginCookie();
+            }
             return;
         }
-        if (nextSource.indexOf('storage:') === 0 && nextAt < authoritativeAt) {
+        var fromOtherTab = nextSource.indexOf('storage:') === 0;
+        if (fromOtherTab && nextAt < authoritativeAt) {
             return;
+        }
+        if (
+            !normalized.marketing &&
+            (fromOtherTab || persistDecision !== false) &&
+            ['plugin-banner', 'plugin-cookie', 'manual'].indexOf(baseSource(nextSource)) === -1
+        ) {
+            refusedOnThisPage = true;
+        }
+        // Without `force` a source only fills in for a default or the plugin cookie.
+        if (resolved && !force && authoritativeAt > 0) {
+            return;
+        }
+        // PHP reads the banner cookie first, and the next page would restore it: an old refusal there would hide
+        // this decision.
+        if (normalized.marketing && persistDecision !== false && nextSource !== 'plugin-banner' && nextSource !== 'plugin-cookie') {
+            var bannerAnswer = readPluginCookie();
+            if (bannerAnswer !== null && !bannerAnswer.marketing) clearPluginCookie();
         }
         if (
             resolved &&
@@ -296,26 +427,25 @@
         ) {
             return;
         }
-        if (resolved && !force) {
-            return;
-        }
 
         var isPluginFallback = nextSource === 'plugin-cookie';
-        var shouldPersist = CONFIG.enabled !== false && persistDecision !== false && !isPluginFallback && nextSource.indexOf('storage:') !== 0;
+        var shouldPersist = CONFIG.enabled !== false && persistDecision !== false && !isPluginFallback && !fromOtherTab;
         resolved = true;
+        isDefaultState = false;
         consentState = normalized;
         resolvedBy = nextSource;
+        if (consentState.marketing) refusedOnThisPage = false;
         if (shouldPersist) {
             authoritativeAt = nextAt;
             authoritativeSource = nextSource;
             persistCanonical(consentState, nextSource, authoritativeAt);
-        } else if (nextSource.indexOf('storage:') === 0) {
+        } else if (fromOtherTab) {
             authoritativeAt = Math.max(authoritativeAt, nextAt);
             authoritativeSource = nextSource;
         }
         if (CONFIG.enabled !== false && !isPluginFallback) {
-            writeServerCookie();
-            if (!consentState.marketing) {
+            writeServerCookie(authoritativeAt);
+            if (!consentState.marketing && !keepsBannerAway(nextSource)) {
                 clearPluginCookie();
             }
         }
@@ -366,6 +496,11 @@
     }
 
     function readPluginCookie() {
+        if (SHARED_COOKIE) {
+            // Only the banner writes this cookie without a source, and a grant there may be an old default.
+            var shared = readServerCookie();
+            return shared && shared.source === 'server-cookie' && !shared.state.marketing ? shared.state : null;
+        }
         var raw = readCookie(CONFIG.cookieName || 'ct_consent');
         if (!raw) return null;
         return parseConsentToken(raw);
@@ -377,12 +512,16 @@
             if (!event || event.key !== getCanonicalStorageKey() || !event.newValue) return;
             var canonical = parseCanonical(event.newValue);
             if (!canonical) return;
-            resolve(canonical.state, 'storage:' + canonical.source, true, false, canonical.updatedAt);
+            // Only decisions cross tabs. Every tab works out its own default.
+            if (!isDecision(canonical.state, canonical.source)) return;
+            resolve(canonical.state, 'storage:' + baseSource(canonical.source), true, false, canonical.updatedAt);
         });
     }
 
-    function tryCookiebot() {
-        if (typeof window.Cookiebot === 'undefined') {
+    // Cookiebot, OneTrust and Complianz are connected when they are on the page, or when the site chose them
+    // (`configured`): a chosen CMP may load after this script.
+    function tryCookiebot(configured) {
+        if (typeof window.Cookiebot === 'undefined' && !configured) {
             return false;
         }
 
@@ -411,8 +550,9 @@
         return true;
     }
 
-    function tryOneTrust() {
-        if (typeof window.OneTrust === 'undefined' && typeof window.OptanonWrapper === 'undefined') {
+    // OneTrust groups can be active before the visitor clicks. That is the site's OneTrust policy and it counts.
+    function tryOneTrust(configured) {
+        if (typeof window.OneTrust === 'undefined' && typeof window.OptanonWrapper === 'undefined' && !configured) {
             return false;
         }
 
@@ -439,8 +579,8 @@
         return true;
     }
 
-    function tryComplianz() {
-        if (typeof window.complianz === 'undefined') {
+    function tryComplianz(configured) {
+        if (typeof window.complianz === 'undefined' && !configured) {
             return false;
         }
 
@@ -577,28 +717,14 @@
         return typeof window.wp_has_consent === 'function' || typeof window.consent_api !== 'undefined';
     }
 
-    function extractGcmState(entry, key) {
-        if (!entry) return null;
-
-        // gtag push style: ['consent', 'update', {...}]
-        if (Array.isArray(entry) && entry[0] === 'consent' && entry[2] && typeof entry[2][key] !== 'undefined') {
-            return entry[2][key] === 'granted';
+    // Consent values of a dataLayer entry: gtag('consent', <command>, {...}) or an event-shaped push.
+    function readGcmEntry(entry) {
+        if (!entry || typeof entry !== 'object') return null;
+        if (entry[0] === 'consent' || entry.event === 'consent') {
+            if (!entry[2] || typeof entry[2] !== 'object') return null;
+            return { isDefault: entry[1] === 'default', values: entry[2] };
         }
-
-        // object style fallback
-        if (typeof entry === 'object' && entry !== null) {
-            if (entry[0] === 'consent' && entry[2] && typeof entry[2][key] !== 'undefined') {
-                return entry[2][key] === 'granted';
-            }
-            if (entry.event === 'consent' && entry[2] && typeof entry[2][key] !== 'undefined') {
-                return entry[2][key] === 'granted';
-            }
-            if (entry.event === 'consent_update' && typeof entry[key] !== 'undefined') {
-                return entry[key] === 'granted';
-            }
-        }
-
-        return null;
+        return entry.event === 'consent_update' ? { isDefault: false, values: entry } : null;
     }
 
     function tryGoogleConsentMode() {
@@ -606,24 +732,55 @@
         var dl = window.dataLayer;
         var targetKey = String(CONFIG.gtmConsentKey || 'analytics_storage');
 
-        function readState(entry) {
-            var analytics = extractGcmState(entry, targetKey);
-            var marketing = extractGcmState(entry, 'ad_storage');
-            if (analytics === null && marketing === null) return null;
-            return { analytics: analytics === true, marketing: marketing === true };
+        // `update` commands are the CMP's decision; a later one replaces the keys it names. A `default` command is
+        // the state before anyone chose. The browser does not know the visitor's region, so `region` is not used.
+        function readState(entries) {
+            var updated = {};
+            var firstDefault = null;
+            var deniedByDefault = false;
+            for (var i = 0; i < entries.length; i++) {
+                var command = readGcmEntry(entries[i]);
+                if (!command) continue;
+                var named = [targetKey, 'ad_storage'].filter(function (key) {
+                    return typeof command.values[key] !== 'undefined';
+                });
+                if (!named.length) continue;
+                if (!command.isDefault) {
+                    named.forEach(function (key) { updated[key] = command.values[key] === 'granted'; });
+                    continue;
+                }
+                firstDefault = firstDefault || {
+                    analytics: command.values[targetKey] === 'granted',
+                    marketing: command.values.ad_storage === 'granted'
+                };
+                deniedByDefault = deniedByDefault || named.some(function (key) { return command.values[key] !== 'granted'; });
+            }
+            return {
+                decision: Object.keys(updated).length ? { analytics: updated[targetKey] === true, marketing: updated.ad_storage === true } : null,
+                firstDefault: firstDefault,
+                deniedByDefault: deniedByDefault
+            };
         }
 
-        for (var i = 0; i < dl.length; i++) {
-            var state = readState(dl[i]);
-            if (state !== null) {
-                resolve(state, 'gcm-datalayer');
-                return true;
-            }
+        var initial = readState(dl);
+        if (initial.decision) {
+            // Pages repeat this command on load, so a grant may not undo another source's stored refusal.
+            var force = configuredSource() === 'gtm' || !initial.decision.marketing || baseSource(authoritativeSource).indexOf('gcm-') === 0;
+            resolve(initial.decision, 'gcm-datalayer-update', force);
+        } else if (CONFIG.fallbackGranted && initial.firstDefault) {
+            // Consent is not required here: the first default is the site's own answer for a visitor who has not
+            // chosen. A later one for some regions does not deny everyone.
+            resolveDefault(initial.firstDefault, initial.firstDefault.marketing ? 'mode-default-granted' : 'gcm-default-denied');
+        } else if (initial.deniedByDefault) {
+            // Consent is required: any denied default is a refusal, and a granted one is nothing.
+            resolveDefault(false, 'gcm-default-denied');
         }
 
         // Optional bridge from external code (for custom integrations).
         document.addEventListener('ct:gtmConsentUpdate', function (e) {
             var detail = e && e.detail ? e.detail : {};
+            // The ClickTrail banner reports its answer through update(), with its own rank.
+            if (detail.ct_source === 'clicktrail-banner') return;
             if (typeof detail[targetKey] !== 'undefined' || typeof detail.ad_storage !== 'undefined') {
                 resolve({
                     analytics: detail[targetKey] === 'granted',
@@ -637,13 +794,11 @@
             var self = this;
             if (!self) return;
 
-            var state = readState(self);
-            if (state !== null) {
-                resolve(state, 'gcm-datalayer-push', true);
+            var state = readState([self]);
+            if (state.decision) {
+                resolve(state.decision, 'gcm-datalayer-push', true);
             }
         });
-
-        return false;
     }
 
     function startTimeoutFallback() {
@@ -655,7 +810,7 @@
 
         window.setTimeout(function () {
             if (!resolved) {
-                resolve(fallbackGranted, fallbackGranted ? 'timeout-fallback-granted' : 'timeout-fallback-denied');
+                resolveDefault(fallbackGranted, fallbackGranted ? 'timeout-fallback-granted' : 'timeout-fallback-denied');
             }
         }, timeout);
     }
@@ -666,23 +821,30 @@
             return;
         }
 
-        var source = String(CONFIG.cmpSource || 'auto').toLowerCase();
-        var canonical = readCanonical();
-        if (canonical) {
-            authoritativeAt = canonical.updatedAt;
-            authoritativeSource = canonical.source;
-            resolve(canonical.state, canonical.source, true, false, canonical.updatedAt);
-        }
-
+        var source = configuredSource();
+        var decision = readDecision();
         var cookieState = readPluginCookie();
-        if (cookieState !== null && !canonical) {
+        var storedDefault = readStoredDefault();
+        // Older versions could drop the banner's refusal, after a default denial or a grant, and leave it only in
+        // the banner cookie. That cookie keeps the banner away.
+        var bannerRefused = cookieState !== null && !cookieState.marketing && (source === 'auto' || source === 'plugin');
+        var droppedRefusal = bannerRefused && decision && decision.state.marketing;
+        var droppedAfterDefault = bannerRefused && !decision && storedDefault;
+        if (droppedAfterDefault || (droppedRefusal && source === 'auto')) {
+            // Record it as if it had not been dropped, so that the banner is there to change it.
+            resolve(cookieState, 'plugin-banner', true);
+        } else if (decision && !droppedRefusal) {
+            restoreDecision(decision);
+        } else if (cookieState !== null) {
+            // Stands in until the configured CMP reports its own decision.
             resolve(cookieState, 'plugin-cookie');
-            return;
+        } else if (storedDefault) {
+            resolveDefault(storedDefault.state, storedDefault.source, storedDefault.updatedAt);
         }
 
         if (source === 'plugin') {
             if (CONFIG.fallbackGranted) {
-                resolve(true, 'mode-default-granted');
+                resolveDefault(true, 'mode-default-granted');
                 return;
             }
             startTimeoutFallback();
@@ -690,24 +852,24 @@
         }
         if (source === 'custom') {
             if (CONFIG.fallbackGranted) {
-                resolve(true, 'mode-default-granted');
+                resolveDefault(true, 'mode-default-granted');
                 return;
             }
             startTimeoutFallback();
             return;
         }
         if (source === 'cookiebot') {
-            tryCookiebot();
+            tryCookiebot(true);
             startTimeoutFallback();
             return;
         }
         if (source === 'onetrust') {
-            tryOneTrust();
+            tryOneTrust(true);
             startTimeoutFallback();
             return;
         }
         if (source === 'complianz') {
-            tryComplianz();
+            tryComplianz(true);
             startTimeoutFallback();
             return;
         }

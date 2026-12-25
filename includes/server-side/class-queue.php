@@ -560,6 +560,10 @@ class Queue {
 	/**
 	 * Requeue dead-letter rows for another round of attempts.
 	 *
+	 * A manual replay follows a settings fix, so rows queued for the adapter configured now
+	 * take the endpoint configured now. Rows of another adapter, and every row while no
+	 * endpoint is configured, keep the endpoint they were stored with.
+	 *
 	 * @param int $limit Max rows to requeue.
 	 * @return int Number of rows requeued.
 	 */
@@ -573,12 +577,20 @@ class Queue {
 		$limit      = max( 1, min( 500, absint( $limit ) ) );
 		$table_name = self::get_table_name();
 		$now        = current_time( 'mysql', true );
+		$endpoint   = Dispatcher::get_endpoint();
+
+		// Rows store the adapter's own name, not the settings key ('generic' is stored as
+		// 'generic_collector'). No endpoint means no adapter, and '' matches no row.
+		$adapter      = Dispatcher::build_adapter( Dispatcher::get_adapter_key(), $endpoint, Dispatcher::get_timeout() );
+		$adapter_name = $adapter ? sanitize_key( (string) $adapter->get_name() ) : '';
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table ($wpdb->prefix + fixed name); queue mutation.
 		$updated = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$table_name} SET status = 'pending', attempts = 0, next_attempt_at = %s WHERE status = 'failed' ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned.
+				"UPDATE {$table_name} SET status = 'pending', attempts = 0, next_attempt_at = %s, endpoint = CASE WHEN adapter = %s THEN %s ELSE endpoint END WHERE status = 'failed' ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is plugin-owned.
 				$now,
+				$adapter_name,
+				$endpoint,
 				$limit
 			)
 		);

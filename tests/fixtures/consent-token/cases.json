@@ -1,0 +1,40 @@
+{
+  "notes": "Consent cookie values and the decision every reader must give (audit finding A7). Read by tools/qa/consent-token.test.js (bridge, clicutcl-attribution.js and clicutcl-events.js fallbacks) and tests/unit/ConsentTokenParityTest.php (Consent::get_state and Attribution_Provider::should_populate). `value` is the decoded cookie value. `granted` and `denied` are recorded decisions; `none` means the value is not a decision, so it grants nothing where consent is required.",
+  "cases": [
+    { "id": "granted", "value": "granted", "expected": "granted" },
+    { "id": "one", "value": "1", "expected": "granted" },
+    { "id": "true", "value": "true", "expected": "granted" },
+    { "id": "yes", "value": "yes", "expected": "granted" },
+    { "id": "granted-mixed-case", "value": "Granted", "expected": "granted" },
+    { "id": "true-upper-case", "value": "TRUE", "expected": "granted" },
+    { "id": "yes-upper-case", "value": "YES", "expected": "granted" },
+    { "id": "one-with-spaces", "value": " 1 ", "expected": "granted" },
+    { "id": "true-with-tab-and-newline", "value": "\ttrue\n", "expected": "granted" },
+    { "id": "yes-with-spaces", "value": "  yes ", "expected": "granted" },
+    { "id": "denied", "value": "denied", "expected": "denied" },
+    { "id": "zero", "value": "0", "expected": "denied" },
+    { "id": "false", "value": "false", "expected": "denied" },
+    { "id": "no", "value": "no", "expected": "denied" },
+    { "id": "denied-upper-case", "value": "DENIED", "expected": "denied" },
+    { "id": "false-mixed-case", "value": "False", "expected": "denied" },
+    { "id": "no-mixed-case", "value": "No", "expected": "denied" },
+    { "id": "zero-with-spaces", "value": " 0 ", "expected": "denied" },
+    { "id": "no-with-spaces", "value": "  no ", "expected": "denied" },
+    { "id": "json-both-granted", "value": "{\"marketing\":true,\"analytics\":true}", "expected": "granted" },
+    { "id": "json-marketing-only", "value": "{\"marketing\":true,\"analytics\":false}", "expected": "granted", "analytics": false },
+    { "id": "json-both-denied", "value": "{\"marketing\":false,\"analytics\":false}", "expected": "denied" },
+    { "id": "json-analytics-only", "value": "{\"marketing\":false,\"analytics\":true}", "expected": "denied", "analytics": true },
+    { "id": "json-without-marketing", "value": "{\"analytics\":true}", "expected": "denied", "analytics": true },
+    { "id": "json-empty-object", "value": "{}", "expected": "denied" },
+    { "id": "garbage-word", "value": "maybe", "expected": "none" },
+    { "id": "garbage-token-prefix", "value": "granted!", "expected": "none" },
+    { "id": "garbage-two-tokens", "value": "yes no", "expected": "none" },
+    { "id": "garbage-broken-json", "value": "{\"marketing\":tru", "expected": "none" }
+  ],
+  "never_granted": [
+    { "id": "json-quoted-granted", "value": "\"granted\"" },
+    { "id": "json-null", "value": "null" },
+    { "id": "json-number-two", "value": "2" },
+    { "id": "json-list", "value": "[true]" }
+  ]
+}
