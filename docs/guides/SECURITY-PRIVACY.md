@@ -87,12 +87,22 @@ When the plugin is the source, ClickTrail can render its own lightweight consent
   decision replaces a default, a default never replaces a decision, and defaults do not travel between tabs.
 - With consent required, a default grant counts as no decision, in the browser and on the server. The same holds for a
   stored grant whose origin is unknown: no source or `server-cookie` (1.8.13 to 1.10.0 stored no source, for defaults
-  and decisions alike) and `gcm-datalayer` (releases before 2.0.0 stored a gtag default command under it). The visitor's
-  CMP or banner answer is read again on the next page. A stored refusal always counts, whatever its source.
-- The configured source decides. With a CMP configured, its decision replaces the old banner answer and removes the
-  `ct_consent` cookie. With `plugin`, the banner's answer replaces an earlier CMP decision.
-- In `auto`, a grant from the banner does not undo a CMP refusal, and a grant from a detected CMP does not undo a banner
-  refusal.
+  and decisions alike) and `gcm-datalayer` (releases before 2.0.0 stored a gtag default command under it). Such a
+  visitor counts as not having answered until a source reports a grant again. The banner cookie and the supported CMPs
+  do that on page load. A custom integration that calls `ClickTrailConsent.grant()` only on the click does not: that
+  visitor stays denied until they choose again, so call `grant()` or `deny()` on every page.
+- A stored refusal applies whatever its source, until a later grant is accepted under the rules below.
+- The configured source decides. With a CMP configured, its decision replaces the old banner answer. With `plugin`, the
+  banner's answer replaces an earlier CMP decision.
+- In `auto`, Accept on the banner has no effect while another source's refusal was reported on the open page, there or
+  in another tab. A refusal that is only stored does not block Accept: it can come from a CMP the site removed or from
+  the banner of an older version.
+- In `auto`, a CMP grant has no effect while the banner's refusal is the last answer. A CMP refusal after it takes its
+  place, and from then on the CMP decides: Reject on the banner, then decline and accept in the CMP, ends in a grant.
+- A grant through `ClickTrailConsent.grant()` with no name, or with a name of the site's own, is the site's statement
+  that the visitor agreed. It counts over any earlier refusal and removes one from the banner cookie.
+- After Reject the banner asks again on the next page. Only with `plugin` as source and consent not required it stays
+  away.
 - CMP states active before the visitor clicks (OneTrust groups on load, Complianz by region) are the CMP's own policy
   decision, set by the site owner there. ClickTrail accepts them as decisions.
 - Where consent is not required, the server processes requests whatever the cookie says; the browser scripts still

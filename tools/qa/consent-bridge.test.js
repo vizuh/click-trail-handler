@@ -463,6 +463,15 @@ function testDefaultsNeverCrossTabsOverADecision() {
   assert.strictEqual(waiting.window.ClickTrailConsent.isGranted(), true, 'the timeout must see the decision of another tab');
   assert.strictEqual(serverCookie(jar).marketing, true, 'the timeout must not overwrite it');
 
+  // The same with a CMP grant, which leaves no banner cookie to fall back on.
+  const cmpJar = Object.create(null);
+  const cmpStorage = new Storage();
+  const cmpWaiting = timedContext(cmpStorage, cmpJar, { cmpSource: 'cookiebot' });
+  makeContext(cmpStorage, cmpJar, { cmpSource: 'cookiebot' }).window.ClickTrailConsent.grant('cookiebot');
+  cmpWaiting.expire();
+  assert.strictEqual(cmpWaiting.window.ClickTrailConsent.isGranted(), true, 'the timeout must see the CMP grant of another tab');
+  assert.strictEqual(serverCookie(cmpJar).source, 'cookiebot');
+
   clickBanner(answered, jar, REJECT);
   answered.window.dispatchEvent({ type: 'storage', key: 'ct_consent_v1', newValue: envelope(true, 'timeout-fallback-granted', Date.now() + 1000) });
   assert.strictEqual(answered.window.ClickTrailConsent.isGranted(), false, 'a newer default from another tab must not undo a refusal');
@@ -516,6 +525,17 @@ function testMoveFromBannerToCmp() {
     assert.strictEqual(jar.ct_consent, undefined, cmpSource + ': the old banner cookie must go');
   });
 
+  // OneTrust and Complianz can load after the bridge too. OneTrust calls the wrapper that is in place then.
+  const oldGrantJar = () => { const jar = Object.create(null); jar.ct_consent = pluginConsent(ACCEPT); return jar; };
+  const oneTrust = makeContext(new Storage(), oldGrantJar(), { cmpSource: 'onetrust' });
+  assert.strictEqual(typeof oneTrust.window.OptanonWrapper, 'function', 'the wrapper must wait for OneTrust');
+  oneTrust.window.OnetrustActiveGroups = ',C0001,';
+  oneTrust.window.OptanonWrapper();
+  assert.strictEqual(oneTrust.window.ClickTrailConsent.isGranted(), false, 'a late OneTrust refusal must be heard');
+  const complianz = makeContext(new Storage(), oldGrantJar(), { cmpSource: 'complianz' });
+  complianz.document.dispatchEvent({ type: 'cmplz_status_change', detail: { categories: ['functional'] } });
+  assert.strictEqual(complianz.window.ClickTrailConsent.isGranted(), false, 'a late Complianz refusal must be heard');
+
   // The chosen CMP can load after the bridge.
   const lateJar = Object.create(null);
   lateJar.ct_consent = pluginConsent(ACCEPT);
@@ -526,13 +546,13 @@ function testMoveFromBannerToCmp() {
   assert.strictEqual(late.window.ClickTrailConsent.isGranted(), false, 'a CMP that loads late must be heard');
 
   // PHP reads the banner cookie first, so an old refusal there would hide the CMP grant.
-  const refusedJar = Object.create(null);
-  refusedJar.ct_consent = pluginConsent(REJECT);
-  const regranted = makeContext(new Storage(), refusedJar, { cmpSource: 'cookiebot' }, (w) => {
+  const oldRefusalJar = Object.create(null);
+  oldRefusalJar.ct_consent = pluginConsent(REJECT);
+  const regranted = makeContext(new Storage(), oldRefusalJar, { cmpSource: 'cookiebot' }, (w) => {
     w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true } };
   });
   assert.strictEqual(regranted.window.ClickTrailConsent.isGranted(), true);
-  assert.strictEqual(refusedJar.ct_consent, undefined);
+  assert.strictEqual(oldRefusalJar.ct_consent, undefined);
 }
 
 function testBannerAcceptLiftsAStoredRefusal() {
@@ -551,6 +571,14 @@ function testBannerAcceptLiftsAStoredRefusal() {
     assert.strictEqual(serverCookie(jar).marketing, true);
     assert.strictEqual(makeContext(storage, jar, { cmpSource: 'auto' }).window.ClickTrailConsent.isGranted(), true, source + ': and survive a reload');
   });
+
+  // With the banner as consent source its answer replaces a CMP refusal.
+  const movedJar = Object.create(null);
+  const movedStorage = new Storage();
+  movedStorage.setItem('ct_consent_v1', envelope(false, 'cookiebot'));
+  const moved = makeContext(movedStorage, movedJar, { cmpSource: 'plugin' });
+  clickBanner(moved, movedJar, ACCEPT);
+  assert.strictEqual(moved.window.ClickTrailConsent.isGranted(), true, 'after a move from a CMP to the banner');
 
   // The site's own deny() link, then Accept.
   const linkJar = Object.create(null);
@@ -601,8 +629,16 @@ function testSiteGrantReplacesAnOldBannerRefusal() {
   jar.ct_consent = pluginConsent(REJECT);
   const storage = new Storage();
   storage.setItem('ct_consent_v1', envelope(true, 'my-cmp'));
-  makeContext(storage, jar, { cmpSource: 'custom' }).window.ClickTrailConsent.grant('my-cmp');
+  const repaired = makeContext(storage, jar, { cmpSource: 'custom' });
+  assert.ok(jar.ct_consent, 'restoring the stored grant alone does not remove the refusal');
+  repaired.window.ClickTrailConsent.grant('my-cmp');
   assert.strictEqual(jar.ct_consent, undefined, 'a repeated grant clears it too');
+
+  // An accepted banner answer stays, so the banner does not come back.
+  const acceptedJar = Object.create(null);
+  acceptedJar.ct_consent = pluginConsent(ACCEPT);
+  makeContext(new Storage(), acceptedJar, { cmpSource: 'plugin' }).window.ClickTrailConsent.grant('my-cmp');
+  assert.ok(acceptedJar.ct_consent, 'a grant in the banner cookie stays');
 
   // In auto mode a CMP or a Google consent update repeats its grant on every page. That is no new answer.
   [
@@ -636,6 +672,14 @@ function testBannerCookieNamedLikeTheServerCookie() {
   const required = makeContext(new Storage(), defaultJar, shared('plugin'));
   required.window.ClickTrailConsent.update(ACCEPT, 'plugin-cookie');
   assert.strictEqual(required.window.ClickTrailConsent.isGranted(), false, 'a default grant must not count once consent is required');
+
+  // Nor is a default denial: it must not hold off the CMP. A grant without a source is a default where none is required.
+  const timeoutJar = Object.create(null);
+  timeoutJar.ct_consent_state = encodeURIComponent(JSON.stringify({ marketing: false, analytics: false, updatedAt: 1700000000000, source: 'timeout-fallback-denied' }));
+  assert.strictEqual(makeContext(new Storage(), timeoutJar, shared('auto'), granted).window.ClickTrailConsent.isGranted(), true);
+  const legacyJar = Object.create(null);
+  legacyJar.ct_consent_state = pluginConsent(ACCEPT);
+  assert.strictEqual(makeContext(new Storage(), legacyJar, Object.assign(shared('cookiebot'), { fallbackGranted: true })).window.ClickTrailConsent.isGranted(), true);
 
   // A refusal an older version left there without a source still beats a stored CMP grant.
   const refusedJar = Object.create(null);
@@ -698,14 +742,48 @@ function testBannerStaysAwayAfterRejectWithoutConsentRequired() {
   [1, 2].forEach((page) => assert.strictEqual(bannerShown(storage, jar, relaxed), false, `page ${page}: the banner must not ask again`));
   assert.strictEqual(makeContext(storage, jar, relaxed).window.ClickTrailConsent.isGranted(), false, 'the refusal holds');
 
+  // A stale grant in the banner cookie still goes.
+  jar.ct_consent = pluginConsent(ACCEPT);
+  makeContext(storage, jar, relaxed);
+  assert.strictEqual(jar.ct_consent, undefined, 'only a refusal is kept');
+
   // Unchanged: these ask again after Reject.
   [{ cmpSource: 'plugin' }, { cmpSource: 'auto' }, { cmpSource: 'auto', fallbackGranted: true }].forEach((config) => {
     assert.strictEqual(bannerShown(...reject(config), config), true, JSON.stringify(config));
   });
 }
 
+function testRepeatedUpdateAndStoredStates() {
+  const granted = (w) => { w.dataLayer = [{ 0: 'consent', 1: 'update', 2: { ad_storage: 'granted', analytics_storage: 'granted' } }]; };
+  const load = (cmpSource, stored, setup = granted) => {
+    const storage = new Storage();
+    storage.setItem('ct_consent_v1', stored);
+    return makeContext(storage, Object.create(null), { cmpSource }, setup).window.ClickTrailConsent;
+  };
+  // In auto mode the page's Google consent update must not undo a refusal another source stored.
+  assert.strictEqual(load('auto', envelope(false, 'cookieyes')).isGranted(), false, 'a repeated update must not undo a stored refusal');
+  const withdrawn = (w) => { w.dataLayer = [{ 0: 'consent', 1: 'update', 2: { ad_storage: 'denied', analytics_storage: 'denied' } }]; };
+  assert.strictEqual(load('auto', envelope(true, 'cookieyes'), withdrawn).isGranted(), false, 'a refusal always counts');
+  assert.strictEqual(load('auto', envelope(false, 'gcm-datalayer-update')).isGranted(), true, 'it replaces an older update');
+  assert.strictEqual(load('gtm', envelope(false, 'cookieyes')).isGranted(), true, 'the configured source decides');
+  // A stored default is no refusal, so the update fills in for it.
+  assert.strictEqual(load('auto', envelope(false, 'timeout-fallback-denied')).isGranted(), true, 'an update replaces a stored default denial');
+
+  // localStorage and the cookie can disagree when another subdomain shares the cookie: the newest decision wins.
+  const pair = (storedGrant, storedAt, cookieAt) => {
+    const storage = new Storage();
+    storage.setItem('ct_consent_v1', envelope(storedGrant, 'cookiebot', storedAt));
+    const jar = Object.create(null);
+    jar.ct_consent_state = encodeURIComponent(JSON.stringify({ marketing: !storedGrant, analytics: !storedGrant, updatedAt: cookieAt, source: 'cookiebot' }));
+    return makeContext(storage, jar, { cmpSource: 'cookiebot' }).window.ClickTrailConsent.isGranted();
+  };
+  assert.strictEqual(pair(true, 1000, 2000), false, 'a newer refusal in the cookie wins');
+  assert.strictEqual(pair(false, 2000, 1000), false, 'a newer refusal in localStorage wins');
+}
+
 let failures = 0;
 [
+  testRepeatedUpdateAndStoredStates,
   testBannerStaysAwayAfterRejectWithoutConsentRequired,
   testGoogleConsentDefaultsWithoutConsentRequired,
   testBannerCookieNamedLikeTheServerCookie,

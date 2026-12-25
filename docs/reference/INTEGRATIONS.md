@@ -771,7 +771,14 @@ and Complianz can allow categories by region: that is the CMP's own policy, set 
 ClickTrail follows it. If marketing must wait for a click, configure the CMP that way.
 
 After a move from the ClickTrail banner to a CMP, set the consent source to that CMP. The visitor's old banner answer
-stands until the CMP reports its own decision, which then replaces it, also when the CMP loads after ClickTrail.
+stands until the CMP reports its own decision, which then replaces it. With the source set, Cookiebot, Complianz and
+CookieYes may load after ClickTrail.
+
+OneTrust reports through the global function `OptanonWrapper`. ClickTrail wraps the one it finds when the HTML has been
+parsed (`DOMContentLoaded`), so a OneTrust snippet anywhere in the page's HTML works. The snippet usually defines
+`function OptanonWrapper() { }`: when it is added later, for example by a tag manager, that definition replaces
+ClickTrail's hook and no OneTrust decision is read on that page, so an old answer or the default stays in place. Put
+the OneTrust snippet in the HTML.
 
 Implementation note:
 

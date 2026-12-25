@@ -421,7 +421,6 @@
         }
         if (
             resolved &&
-            !isDefaultState &&
             consentState.marketing === normalized.marketing &&
             consentState.analytics === normalized.analytics &&
             resolvedBy === nextSource
