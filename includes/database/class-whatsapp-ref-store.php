@@ -469,6 +469,8 @@ class Whatsapp_Ref_Store {
 	private static function format_row( array $row ): array {
 		$snapshot = json_decode( (string) $row['snapshot'], true );
 		$snapshot = is_array( $snapshot ) ? $snapshot : array();
+		$key      = (string) $row['selected_click_id_key'];
+		$selected = $snapshot['click_ids'][ $key ] ?? null;
 
 		return array(
 			'code'              => 'CT-' . $row['code'],
@@ -477,7 +479,8 @@ class Whatsapp_Ref_Store {
 			'visitor_id'        => $row['visitor_id'],
 			'selected_click_id' => array(
 				'key'   => $row['selected_click_id_key'],
-				'value' => $row['selected_click_id'],
+				// The column holds 128 characters; the snapshot holds the whole ID.
+				'value' => is_string( $selected ) && '' !== $selected ? $selected : $row['selected_click_id'],
 			),
 			'attribution'       => array(
 				'first_touch' => isset( $snapshot['first_touch'] ) && is_array( $snapshot['first_touch'] ) ? $snapshot['first_touch'] : array(),

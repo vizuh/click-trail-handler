@@ -11,6 +11,10 @@
     const STORAGE_ENVELOPE_VERSION = 1;
     const PENDING_SS_KEY = 'ct_pending_v1';
     const MAX_COOKIE_VALUE_BYTES = 3800;
+    // Click IDs and the `fbc` built from one: a cut ID no longer matches the click, and Meta's pass
+    // 128 characters. Same cap as Attribution_Provider::sanitize() in PHP.
+    const CLICK_ID_MAX_LENGTH = 255;
+    const TOKEN_MAX_LENGTH = 2048;
     const TOUCH_QUERY_FIELD_MAP = Object.freeze({
         utm_source: 'source',
         utm_medium: 'medium',
@@ -281,8 +285,8 @@
         }
         if (!Array.isArray(parsed)) return [];
         return parsed
-            .filter((e) => e && D3_CLICK_ID_KEYS.includes(e.k) && sanitizeValue(e.v, 128))
-            .map((e) => ({ k: e.k, v: sanitizeValue(e.v, 128), t: sanitizeValue(e.t, 40) }))
+            .filter((e) => e && D3_CLICK_ID_KEYS.includes(e.k) && sanitizeValue(e.v, CLICK_ID_MAX_LENGTH))
+            .map((e) => ({ k: e.k, v: sanitizeValue(e.v, CLICK_ID_MAX_LENGTH), t: sanitizeValue(e.t, 40) }))
             .slice(-CLICK_ID_HISTORY_LIMIT);
     }
 
@@ -681,7 +685,8 @@
                     continue;
                 }
                 const key = sanitizeKey(rawKey);
-                const value = sanitizeValue(rawValue, 256);
+                // A signed cross-domain token is longer than any other value, and a cut one never verifies.
+                const value = sanitizeValue(rawValue, key === sanitizeKey(CONFIG.tokenParam || 'ct_token') ? TOKEN_MAX_LENGTH : 256);
                 if (key && value !== '') {
                     params[key] = value;
                 }
@@ -1171,8 +1176,8 @@
             const out = {};
             allow.forEach((k) => {
                 if (normalized && normalized[k]) {
-                    const v = String(normalized[k]);
-                    out[k] = v.length > 128 ? v.slice(0, 128) : v;
+                    const max = CLICK_ID_KEYS.includes(k) ? CLICK_ID_MAX_LENGTH : 128;
+                    out[k] = String(normalized[k]).slice(0, max);
                 }
             });
             if (!Object.keys(out).length) return null;
@@ -1251,7 +1256,7 @@
         },
 
         verifySignedToken: function (token) {
-            const rawToken = sanitizeValue(token || '', 2048);
+            const rawToken = sanitizeValue(token || '', TOKEN_MAX_LENGTH);
             if (!this.isSignedTokenFormat(rawToken)) {
                 return Promise.resolve(null);
             }
@@ -1429,14 +1434,15 @@
                 out.fbp = fbp;
             }
 
-            let fbc = sanitizeValue(cookies._fbc || cookies.fbc || params.fbc || params._fbc || '', 128);
+            let fbc = sanitizeValue(cookies._fbc || cookies.fbc || params.fbc || params._fbc || '');
             if (!fbc) {
-                const fbclid = sanitizeValue(params.fbclid || '', 128);
+                const fbclid = sanitizeValue(params.fbclid || '');
                 if (fbclid) {
                     fbc = 'fb.1.' + Date.now() + '.' + fbclid;
                 }
             }
-            if (fbc) {
+            // One that does not fit is left out: Meta cannot match a cut one.
+            if (fbc && fbc.length <= CLICK_ID_MAX_LENGTH) {
                 out.fbc = fbc;
             }
 
@@ -2796,7 +2802,7 @@
                     key === 'sccid'
                         ? (params.sccid || params.sc_click_id || '')
                         : (params[key] || ''),
-                    128
+                    key.indexOf('gad_') === 0 ? 128 : CLICK_ID_MAX_LENGTH
                 );
                 if (value) {
                     out[key] = value;

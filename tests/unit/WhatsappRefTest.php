@@ -23,6 +23,7 @@ namespace {
 	require_once dirname( __DIR__, 2 ) . '/includes/Consent/class-resolver-v1.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Consent/class-snapshot-v1.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/server-side/class-consent.php';
+	require_once dirname( __DIR__, 2 ) . '/includes/Core/class-attribution-provider.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/Core/Storage/class-option-cache.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/settings/class-attribution-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/includes/support/class-feature-registry.php';
@@ -375,6 +376,29 @@ namespace {
 		public function test_visitor_id_is_capped(): void {
 			$this->create( $this->body( array( 'visitor_id' => str_repeat( 'v', 200 ) ) ) );
 			$this->assertSame( 64, strlen( $this->db->rows['1:ABCD2345']['visitor_id'] ) );
+		}
+
+		public function test_a_long_click_id_is_stored_and_looked_up_whole(): void {
+			$fbclid = 'IwAR' . str_repeat( 'x', 196 );
+			$this->create(
+				$this->body(
+					array(
+						'selected_click_id_key' => 'fbclid',
+						'data'                  => array(
+							'fbclid'      => $fbclid,
+							'lt_fbclid'   => $fbclid,
+							'lt_campaign' => str_repeat( 'c', 200 ),
+						),
+					)
+				)
+			);
+			$this->assertLessThanOrEqual( 128, strlen( $this->db->rows['1:ABCD2345']['selected_click_id'] ), 'The column is varchar(128).' );
+
+			$found = ( new Tracking_Controller() )->lookup_whatsapp_ref( new \WP_REST_Request( array(), '', '/', array( 'code' => 'ABCD2345' ) ) )['data'];
+
+			$this->assertSame( array( 'key' => 'fbclid', 'value' => $fbclid ), $found['selected_click_id'] );
+			$this->assertSame( $fbclid, $found['attribution']['last_touch']['fbclid'] );
+			$this->assertSame( 128, strlen( $found['attribution']['last_touch']['campaign'] ), 'Campaign values keep their limit.' );
 		}
 
 		// ----- Lookup -----

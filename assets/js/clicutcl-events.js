@@ -591,7 +591,9 @@
             const out = {};
             allow.forEach((key) => {
                 if (!Object.prototype.hasOwnProperty.call(data, key)) return;
-                const v = this.safeText(data[key], 128);
+                // Click IDs and the `fbc` built from one are useless when cut (CLICK_ID_MAX_LENGTH in clicutcl-attribution.js).
+                const isClickId = key === 'fbc' || /(clid|braid|li_fat_id|sccid|sc_click_id|epik)$/.test(key);
+                const v = this.safeText(data[key], isClickId ? 255 : 128);
                 if (v) out[key] = v;
             });
             return out;
